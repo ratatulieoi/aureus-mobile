@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
@@ -98,9 +99,10 @@ internal fun MonthPicker(initial: YearMonth, onDismiss: () -> Unit, onAll: (() -
 @Composable
 internal fun DateButton(date: LocalDate, enabled: Boolean, onDate: (LocalDate) -> Unit) {
     val context = LocalContext.current
+    val currentConfiguration = LocalConfiguration.current
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     OutlinedButton(enabled = enabled, onClick = {
-        val configuration = Configuration(context.resources.configuration).apply { setLocale(Indonesian) }
+        val configuration = Configuration(currentConfiguration).apply { setLocale(Indonesian) }
         val themed = ContextThemeWrapper(context, if (dark) android.R.style.Theme_Material_Dialog_Alert else android.R.style.Theme_Material_Light_Dialog_Alert).apply {
             applyOverrideConfiguration(configuration)
         }
