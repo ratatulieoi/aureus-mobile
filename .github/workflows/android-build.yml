@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   validate:
-    name: Web and Android gates
+    name: Native Android gates
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
@@ -56,19 +56,16 @@ jobs:
       - name: Install exact npm graph
         run: npm ci
 
-      - name: Run aggregate application gate
+      - name: Run native source and workflow policies
         run: npm run check
 
-      - name: Enforce dependency audit policy
+      - name: Audit retained npm tooling graph, not APK dependencies
         run: |
           npm run audit:prod
           npm run audit:all
 
-      - name: Generate deterministic npm SBOM
+      - name: Generate tooling-only npm SBOM, not APK SBOM
         run: npm run sbom
-
-      - name: Sync Capacitor Android
-        run: npx cap sync android
 
       - name: Check npm lockfile drift
         run: |
@@ -83,21 +80,35 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug processDebugMainManifest
 
-      - name: Assert merged manifest security policy
-        run: node scripts/assert-merged-manifest.mjs android/app/build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml
+      - name: Assert merged debug manifest security policy
+        run: node scripts/assert-merged-manifest.mjs android/app/build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml debug
+
+      - name: Run Android release unit tests, lint, and unsigned assembly
+        working-directory: android
+        run: ./gradlew --no-daemon testReleaseUnitTest lintRelease assembleRelease processReleaseMainManifest
+
+      - name: Assert merged release manifest security policy
+        run: node scripts/assert-merged-manifest.mjs android/app/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml release
 
       - name: Verify diagnostic APK
         run: |
           test -s android/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs android/app/build/outputs/apk/debug/app-debug.apk
+          unzip -Z1 android/app/build/outputs/apk/debug/app-debug.apk > "$RUNNER_TEMP/aureus-debug-apk-entries.txt"
+          grep -Fxq 'assets/migration/legacy-webstorage.html' "$RUNNER_TEMP/aureus-debug-apk-entries.txt"
+          if grep -Eq '^assets/(public/|capacitor\.(config|plugins)\.json$)' "$RUNNER_TEMP/aureus-debug-apk-entries.txt"; then
+            echo 'Native APK contains an obsolete web runtime bundle'
+            exit 1
+          fi
           sha256sum android/app/build/outputs/apk/debug/app-debug.apk > app-debug.apk.sha256
 
-      - name: Upload diagnostic APK and SBOM
+      - name: Upload diagnostic APK and tooling-only SBOM
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: aureus-debug-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
           path: |
             android/app/build/outputs/apk/debug/app-debug.apk
             app-debug.apk.sha256
-            aureus-sbom.cdx.json
+            aureus-tooling-sbom.cdx.json
           if-no-files-found: error
           retention-days: 7

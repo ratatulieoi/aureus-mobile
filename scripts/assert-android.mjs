@@ -3,144 +3,138 @@ import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertManifestPolicy } from './assert-merged-manifest.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (relativePath) => readFile(path.join(root, relativePath), 'utf8');
+const sourceRoot = 'android/app/src/main';
+const packageRoot = `${sourceRoot}/java/com/aureus/moneytracking`;
 
-const [manifest, filePaths, legacyRules, extractionRules, exportAdapter, buildGradle, styles, api27Styles, capacitorConfig, packageSource, appSource, backHandlerSource, launcherBackground, adaptiveIcon, adaptiveRoundIcon, vectorForeground] = await Promise.all([
-  read('android/app/src/main/AndroidManifest.xml'),
-  read('android/app/src/main/res/xml/file_paths.xml'),
-  read('android/app/src/main/res/xml/backup_rules.xml'),
-  read('android/app/src/main/res/xml/data_extraction_rules.xml'),
-  read('src/platform/export-file.ts'),
-  read('android/app/build.gradle'),
-  read('android/app/src/main/res/values/styles.xml'),
-  read('android/app/src/main/res/values-v27/styles.xml'),
-  read('capacitor.config.ts'),
-  read('package.json'),
-  read('src/App.tsx'),
-  read('src/hooks/use-mobile-back-dismiss.ts'),
-  read('android/app/src/main/res/values/ic_launcher_background.xml'),
-  read('android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml'),
-  read('android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml'),
-  read('android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml'),
+// Check migration map, not proof of runtime behavior:
+// export-file.ts -> platform/BackupFiles.kt and FileProvider; React Back -> Compose BackHandler.
+// Capacitor plugin assertions -> native permissions, receiver registrations and adapter policies.
+// assert-production-css.mjs: WebKit blur-prefix checks retire with the unshipped CSS.
+// check-bundle.mjs + check-bundle.test.mjs: Vite JS budgets retire; CI rejects web assets in actual APKs.
+// AppCompat/cutout host checks retire; native splash checks remain in assert-brand.mjs, layout in lint.
+// Web ESLint/tsc/Vitest are not native evidence. check:legacy-reference keeps the nine domain oracles.
+// Finance/backup/voice TypeScript cases still need one-for-one Kotlin ports and execution in CI.
+const [manifest, filePaths, backupRules, extractionRules, appGradle, rootGradle, settings, variables, wrapper] = await Promise.all([
+  read(`${sourceRoot}/AndroidManifest.xml`), read(`${sourceRoot}/res/xml/file_paths.xml`),
+  read(`${sourceRoot}/res/xml/backup_rules.xml`), read(`${sourceRoot}/res/xml/data_extraction_rules.xml`),
+  read('android/app/build.gradle'), read('android/build.gradle'), read('android/settings.gradle'),
+  read('android/variables.gradle'), read('android/gradle/wrapper/gradle-wrapper.properties'),
 ]);
-
-const application = tag(manifest, 'application');
-assert.equal(attribute(application, 'android:allowBackup'), 'false', 'Android backup must be disabled');
-assert.equal(attribute(application, 'android:fullBackupContent'), '@xml/backup_rules');
-assert.equal(attribute(application, 'android:dataExtractionRules'), '@xml/data_extraction_rules');
-
-const activity = tag(manifest, 'activity');
-assert.equal(attribute(activity, 'android:windowSoftInputMode'), 'adjustResize');
-assert.equal(attribute(activity, 'android:exported'), 'true');
-
-const provider = tag(manifest, 'provider');
-assert.equal(attribute(provider, 'android:exported'), 'false', 'FileProvider must remain non-exported');
-assert.equal(attribute(provider, 'android:grantUriPermissions'), 'true');
-assert.equal(attribute(provider, 'android:authorities'), '${applicationId}.fileprovider');
-assert.match(manifest, /<uses-permission\s+android:name="android\.permission\.RECORD_AUDIO"\s*\/>/);
-assert.match(manifest, /android:name="android\.permission\.SCHEDULE_EXACT_ALARM"\s+tools:node="remove"/);
-assert.match(manifest, /xmlns:tools="http:\/\/schemas\.android\.com\/tools"/);
-
-assert.doesNotMatch(filePaths, /<(?:external-path|external-cache-path|files-path|external-files-path)\b/);
-assert.doesNotMatch(filePaths, /<cache-path[^>]+path="\.\/?"/);
-assert.match(filePaths, /<cache-path\s+name="aureus_exports"\s+path="aureus-exports\/"\s*\/>/);
-assert.match(exportAdapter, /NATIVE_EXPORT_DIRECTORY\s*=\s*['"]aureus-exports['"]/);
-assert.match(exportAdapter, /recursive:\s*true/);
-
+assertManifestPolicy(manifest);
+assert.deepEqual([...filePaths.matchAll(/<(\w+-path)\b[^>]*>/g)].map((match) => match[0]), [
+  '<cache-path name="aureus_exports" path="aureus-exports/" />',
+], 'FileProvider may expose only cache/aureus-exports');
 for (const domain of ['root', 'file', 'database', 'sharedpref', 'external', 'device_root', 'device_file', 'device_database', 'device_sharedpref']) {
-  assert.match(legacyRules, new RegExp(`<exclude\\s+domain="${domain}"\\s+path="\\."\\s*/>`));
-  assert.equal(count(extractionRules, new RegExp(`<exclude\\s+domain="${domain}"\\s+path="\\."\\s*/>`, 'g')), 2, `${domain} must be excluded from cloud and device transfer`);
-}
-assert.match(extractionRules, /<cloud-backup>/);
-assert.match(extractionRules, /<device-transfer>/);
-
-assert.match(buildGradle, /minifyEnabled\s*=\s*false/, 'Release bytecode shrinking can break reflected Capacitor permission entry points');
-assert.match(buildGradle, /shrinkResources\s*=\s*false/, 'Release resources must remain aligned with the unshrunk native graph');
-assert.doesNotMatch(buildGradle, /minifyEnabled\s*=\s*true/);
-assert.doesNotMatch(buildGradle, /shrinkResources\s*=\s*true/);
-assert.match(buildGradle, /proguard-android-optimize\.txt/);
-assert.match(buildGradle, /AUREUS_VERSION_CODE/);
-assert.match(buildGradle, /AUREUS_VERSION_NAME/);
-assert.doesNotMatch(styles, /android:windowLayoutInDisplayCutoutMode/, 'API 24 base styles cannot use the API 27 cutout attribute');
-assert.equal(count(api27Styles, /android:windowLayoutInDisplayCutoutMode">always</g), 2);
-assert.match(
-  api27Styles,
-  /<style name="AppTheme\.NoActionBar" parent="Theme\.AppCompat\.DayNight\.NoActionBar">[\s\S]*?<item name="windowActionBar">false<\/item>[\s\S]*?<item name="windowNoTitle">true<\/item>/,
-  'API 27+ must preserve the no-ActionBar parent instead of falling back to AppTheme',
-);
-assert.match(
-  api27Styles,
-  /<style name="AppTheme\.NoActionBarLaunch" parent="Theme\.SplashScreen">/,
-  'API 27+ must preserve the splash theme parent',
-);
-for (const themeSource of [styles, api27Styles]) {
-  assert.match(themeSource, /<item name="android:windowBackground">@color\/ic_launcher_background<\/item>/, 'The native window must match the launch background');
-  assert.match(themeSource, /<item name="windowSplashScreenBackground">@color\/ic_launcher_background<\/item>/);
-  assert.match(themeSource, /<item name="windowSplashScreenAnimatedIcon">@mipmap\/ic_launcher_foreground<\/item>/);
-}
-assert.match(capacitorConfig, /backgroundColor:\s*['"]#0D110E['"]/, 'The loading WebView must match the launch background');
-assert.match(capacitorConfig, /SystemBars:[\s\S]*insetsHandling:\s*['"]css['"]/);
-assert.match(capacitorConfig, /LocalNotifications:[\s\S]*presentationOptions:\s*\[['"]sound['"],\s*['"]banner['"],\s*['"]list['"]\]/);
-
-assert.match(packageSource, /"@capacitor\/app":\s*"8\.1\.1"/);
-assert.match(appSource, /useAndroidBackButton\(\)/);
-assert.match(backHandlerSource, /App\.addListener\(['"]backButton['"]/);
-assert.match(backHandlerSource, /layers\.at\(-1\)/);
-assert.match(backHandlerSource, /App\.exitApp\(\)/);
-
-assert.match(styles, /colorPrimary">#D7DF70</);
-assert.match(styles, /colorPrimaryDark">#0D110E</);
-assert.match(styles, /android:statusBarColor">#0D110E</);
-assert.match(styles, /android:navigationBarColor">#0D110E</);
-assert.match(launcherBackground, /<color\s+name="ic_launcher_background">#0D110E<\/color>/);
-for (const adaptive of [adaptiveIcon, adaptiveRoundIcon]) {
-  assert.match(adaptive, /<background\s+android:drawable="@color\/ic_launcher_background"\s*\/>/);
-  assert.match(adaptive, /<foreground\s+android:drawable="@mipmap\/ic_launcher_foreground"\s*\/>/);
-}
-assert.match(vectorForeground, /android:fillColor="#D7DF70"/);
-assert.doesNotMatch(vectorForeground, /M66\.94,46\.02/, 'Default Android launcher artwork must not return');
-
-const brandedRasterDirectories = [
-  'drawable',
-  'drawable-land-hdpi',
-  'drawable-land-mdpi',
-  'drawable-land-xhdpi',
-  'drawable-land-xxhdpi',
-  'drawable-land-xxxhdpi',
-  'drawable-port-hdpi',
-  'drawable-port-mdpi',
-  'drawable-port-xhdpi',
-  'drawable-port-xxhdpi',
-  'drawable-port-xxxhdpi',
-  'mipmap-hdpi',
-  'mipmap-mdpi',
-  'mipmap-xhdpi',
-  'mipmap-xxhdpi',
-  'mipmap-xxxhdpi',
-];
-for (const directory of brandedRasterDirectories) {
-  const entries = await readdir(path.join(root, 'android/app/src/main/res', directory));
-  assert.ok(entries.some((entry) => entry === 'splash.png' || entry === 'ic_launcher.png'), `${directory} must retain its Aureus raster asset`);
+  const rule = `<exclude\\s+domain="${domain}"\\s+path="\\."\\s*/>`;
+  assert.equal([...backupRules.matchAll(new RegExp(rule, 'g'))].length, 1, `Backup excludes ${domain}`);
+  for (const section of ['cloud-backup', 'device-transfer']) {
+    const content = extractionRules.match(new RegExp(`<${section}>[\\s\\S]*?</${section}>`))?.[0];
+    assert.ok(content, `${section} rules missing`);
+    assert.equal([...content.matchAll(new RegExp(rule, 'g'))].length, 1, `${section} excludes ${domain}`);
+  }
 }
 
-console.log('Tracked Android privacy, security, and branding assertions passed.');
-
-function tag(xml, name) {
-  const match = xml.match(new RegExp(`<${name}\\b[\\s\\S]*?>`));
-  assert.ok(match, `<${name}> not found`);
-  return match[0];
+for (const [plugin, version] of [
+  ['com.android.application', '8.13.2'], ['org.jetbrains.kotlin.android', '2.3.10'],
+  ['org.jetbrains.kotlin.plugin.compose', '2.3.10'], ['org.jetbrains.kotlin.plugin.serialization', '2.3.10'],
+]) {
+  assert.ok(rootGradle.includes(`id '${plugin}' version '${version}' apply false`), `${plugin} pin`);
+  assert.ok(appGradle.includes(`id '${plugin}'`), `${plugin} applied to app`);
 }
-
-function attribute(xmlTag, name) {
-  return xmlTag.match(new RegExp(`${escapeRegExp(name)}="([^"]+)"`))?.[1];
+for (const [name, version] of Object.entries({
+  minSdkVersion: '24', compileSdkVersion: '36', targetSdkVersion: '36', buildToolsVersion: "'36.0.0'",
+  composeBomVersion: "'2025.10.01'", androidxActivityVersion: "'1.11.0'", androidxLifecycleVersion: "'2.9.4'",
+  androidxCoreVersion: "'1.17.0'", coreSplashScreenVersion: "'1.2.0'", coroutinesVersion: "'1.10.2'",
+  serializationJsonVersion: "'1.9.0'", desugarJdkLibsVersion: "'2.1.5'", junitVersion: "'4.13.2'",
+})) assert.ok(variables.includes(`${name} = ${version}`), `Dependency/SDK pin: ${name}`);
+for (const dependency of [
+  'androidx.compose:compose-bom:$composeBomVersion', 'androidx.compose.ui:ui', 'androidx.compose.foundation:foundation',
+  'androidx.compose.material3:material3',
+  'androidx.activity:activity-compose:$androidxActivityVersion',
+  'androidx.lifecycle:lifecycle-runtime-ktx:$androidxLifecycleVersion',
+  'androidx.lifecycle:lifecycle-runtime-compose:$androidxLifecycleVersion',
+  'androidx.lifecycle:lifecycle-viewmodel-compose:$androidxLifecycleVersion',
+  'androidx.core:core-ktx:$androidxCoreVersion', 'androidx.core:core-splashscreen:$coreSplashScreenVersion',
+  'org.jetbrains.kotlinx:kotlinx-coroutines-android:$coroutinesVersion',
+  'org.jetbrains.kotlinx:kotlinx-serialization-json:$serializationJsonVersion',
+  'com.android.tools:desugar_jdk_libs:$desugarJdkLibsVersion', 'junit:junit:$junitVersion',
+]) assert.ok(appGradle.includes(dependency), `Native dependency: ${dependency}`);
+assert.match(appGradle, /compose\s*=\s*true/);
+assert.match(appGradle, /coreLibraryDesugaringEnabled\s*=\s*true/);
+assert.match(appGradle, /sourceCompatibility\s*=\s*JavaVersion.VERSION_17/);
+assert.match(appGradle, /targetCompatibility\s*=\s*JavaVersion.VERSION_17/);
+assert.match(appGradle, /jvmTarget\s*=\s*org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17/);
+assert.match(appGradle, /minifyEnabled\s*=\s*false/);
+assert.match(appGradle, /shrinkResources\s*=\s*false/);
+assert.doesNotMatch(appGradle, /(?:minifyEnabled|shrinkResources)\s*=\s*true/);
+assert.match(appGradle, /namespace\s*=\s*"com\.aureus\.moneytracking"/);
+assert.match(appGradle, /applicationId\s*=\s*"com\.aureus\.moneytracking"/);
+assert.doesNotMatch(appGradle, /applicationIdSuffix/);
+assert.match(appGradle, /versionCode\s*=\s*providers\.gradleProperty\("AUREUS_VERSION_CODE"\).*getOrElse\(2005006\)/);
+assert.match(appGradle, /versionName\s*=\s*providers\.gradleProperty\("AUREUS_VERSION_NAME"\)\.getOrElse\("2\.5\.6"\)/);
+for (const name of ['KEYSTORE_FILE', 'KEYSTORE_PASSWORD', 'KEY_ALIAS', 'KEY_PASSWORD']) {
+  assert.ok(appGradle.includes(`providers.gradleProperty("AUREUS_${name}")`), `Signing property: ${name}`);
 }
+assert.match(appGradle, /signingConfig\s*=\s*signingConfigs\.release/);
+assert.match(appGradle, /ignoreAssetsPattern\s*=\s*'[^']*:public:capacitor\.config\.json:capacitor\.plugins\.json'/);
+assert.deepEqual([...settings.matchAll(/^include\s+['"]([^'"]+)['"]/gm)].map((match) => match[1]), [':app']);
+assert.doesNotMatch(`${settings}\n${rootGradle}\n${appGradle}\n${variables}`, /apply from:.*capacitor|implementation\s+project\(|@capacitor|cordova|flatDir|fileTree|androidx\.webkit/);
+assert.match(wrapper, /gradle-8\.14\.3-all\.zip/);
+assert.match(wrapper, /distributionSha256Sum=ed1a8d686605fd7c23bdf62c7fc7add1c5b23b2bbc3721e661934ef4a4911d7c/);
+console.log('Native Gradle pins, identity, signing properties, backup and manifest source policies passed.');
 
-function count(value, expression) {
-  return [...value.matchAll(expression)].length;
+const files = await walk(`${sourceRoot}/java`);
+const production = files.filter((file) => /\.(?:kt|java)$/.test(file));
+const sources = new Map(await Promise.all(production.map(async (file) => [file, await read(file)])));
+const activity = await read(`${packageRoot}/MainActivity.kt`);
+assert.ok(!files.includes(`${packageRoot}/MainActivity.java`), 'UI owner must replace BridgeActivity, not retain it');
+assert.match(activity, /:\s*ComponentActivity\b/);
+assert.match(activity, /setContent\s*\{/);
+const ui = [...sources].filter(([file]) => file.includes('/ui/') || file.endsWith('/MainActivity.kt')).map(([, source]) => source).join('\n');
+assert.match(ui, /collectAsStateWithLifecycle/);
+assert.match(ui, /(?:BackHandler|PredictiveBackHandler)\s*\(/, 'Native Back dismissal must be explicit; IME-first behavior still needs device evidence');
+for (const [file, source] of sources) {
+  assert.doesNotMatch(source, /com\.getcapacitor|BridgeActivity|Capacitor\.|addJavascriptInterface|setWebContentsDebuggingEnabled\s*\(\s*true/);
+  assert.doesNotMatch(source, /\b(?:setExact|setExactAndAllowWhileIdle|setAlarmClock|requestPermissions)\s*\(/, `No exact alarms or implicit permission prompt: ${file}`);
+  if (!file.endsWith('/migration/LegacyWebStorageReader.kt')) {
+    assert.doesNotMatch(source, /android\.webkit|\bWebView\s*\(|evaluateJavascript\s*\(/, `WebView belongs only to the temporary migration reader: ${file}`);
+  }
 }
+const reader = await read(`${packageRoot}/migration/LegacyWebStorageReader.kt`);
+for (const setting of ['allowFileAccess = false', 'allowContentAccess = false', 'blockNetworkLoads = true', 'blockNetworkImage = true', 'domStorageEnabled = true', 'javaScriptEnabled = true']) {
+  assert.ok(reader.includes(setting), `Migration-only WebView restriction: ${setting}`);
+}
+assert.match(reader, /https:\/\/localhost/);
+assert.match(reader, /shouldInterceptRequest/);
+assert.match(reader, /shouldOverrideUrlLoading/);
+assert.match(reader, /MIXED_CONTENT_NEVER_ALLOW/);
+assert.match(reader, /\.destroy\(\)/);
+assert.doesNotMatch(reader, /setDataDirectorySuffix|file:\/\/|appassets\.androidplatform\.net|clearData\s*\(|deleteAllData\s*\(|clearCache\s*\(/);
+const capture = await read(`${sourceRoot}/assets/migration/legacy-webstorage.html`);
+assert.equal([...capture.matchAll(/<script\b/g)].length, 1);
+assert.doesNotMatch(capture, /<script[^>]*\bsrc=|<(?:iframe|img|link)\b|\b(?:fetch|XMLHttpRequest|WebSocket)\s*\(|localStorage\.(?:setItem|removeItem|clear)\s*\(/);
+assert.match(capture, /https:\/\/localhost/);
+const backup = await read(`${packageRoot}/platform/BackupFiles.kt`);
+for (const required of ['aureus-exports', 'cacheDir', '.fileprovider', 'FLAG_GRANT_READ_URI_PERMISSION', 'ClipData', 'ACTION_OPEN_DOCUMENT', 'CATEGORY_OPENABLE', 'application/json', 'createChooser']) {
+  assert.ok(backup.includes(required), `Native file sharing: ${required}`);
+}
+assert.doesNotMatch(backup, /getExternalStorage|MANAGE_EXTERNAL_STORAGE|FLAG_GRANT_WRITE_URI_PERMISSION/);
+for (const name of ['ReminderReceiver', 'ReminderRescheduleReceiver', 'AndroidReminderScheduler', 'AndroidVoiceInput']) {
+  assert.ok([...sources.values()].some((source) => source.includes('package com.aureus.moneytracking.platform\n') && new RegExp(`class ${name}\\b`).test(source)), `Missing native adapter ${name}`);
+}
+for (const name of ['TimedNotificationPublisher', 'NotificationDismissReceiver', 'LocalNotificationRestoreReceiver']) {
+  assert.ok([...sources.values()].some((source) => source.includes('package com.capacitorjs.plugins.localnotifications\n') && new RegExp(`class ${name}\\b`).test(source)), `Missing legacy compatibility receiver ${name}`);
+}
+console.log('Native source policies passed. Static checks do not execute Kotlin, migration, recognition, Back, or alarms.');
 
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+async function walk(directory) {
+  const entries = await readdir(path.join(root, directory), { withFileTypes: true });
+  return (await Promise.all(entries.map((entry) => {
+    const name = `${directory}/${entry.name}`;
+    return entry.isDirectory() ? walk(name) : [name];
+  }))).flat();
 }

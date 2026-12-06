@@ -20,6 +20,7 @@ dist-ssr
 keystore.properties
 signing.properties
 aureus-sbom.cdx.json
+aureus-tooling-sbom.cdx.json
 *.sha256
 
 # Editor directories and files

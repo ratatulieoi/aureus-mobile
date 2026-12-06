@@ -69,14 +69,11 @@ jobs:
           INPUT_VERSION_CODE: ${{ inputs.version_code }}
         run: node scripts/derive-version.mjs >> "$GITHUB_OUTPUT"
 
-      - name: Run aggregate and audit gates
+      - name: Run native source policies and retained tooling audits
         run: |
           npm run check
           npm run audit:prod
           npm run audit:all
-
-      - name: Sync Capacitor Android
-        run: npx cap sync android
 
       - name: Check npm lockfile drift
         run: |
@@ -84,6 +81,15 @@ jobs:
           npm install --package-lock-only --ignore-scripts
           after="$(sha256sum package-lock.json)"
           test "$before" = "$after"
+
+      - name: Run Android debug unit tests, lint, and assembly
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug processDebugMainManifest
+
+      - name: Assert merged debug manifest security policy
+        run: node scripts/assert-merged-manifest.mjs android/app/build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml debug
 
       - name: Configure private APK signing
         env:
@@ -116,7 +122,7 @@ jobs:
           ./gradlew --no-daemon testReleaseUnitTest lintRelease assembleRelease processReleaseMainManifest
 
       - name: Assert merged release manifest
-        run: node scripts/assert-merged-manifest.mjs android/app/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml
+        run: node scripts/assert-merged-manifest.mjs android/app/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml release
 
       - name: Package and verify installable APK
         env:
@@ -124,6 +130,12 @@ jobs:
         run: |
           source_apk=android/app/build/outputs/apk/release/app-release.apk
           test -s "$source_apk"
+          unzip -Z1 "$source_apk" > "$RUNNER_TEMP/aureus-release-apk-entries.txt"
+          grep -Fxq 'assets/migration/legacy-webstorage.html' "$RUNNER_TEMP/aureus-release-apk-entries.txt"
+          if grep -Eq '^assets/(public/|capacitor\.(config|plugins)\.json$)' "$RUNNER_TEMP/aureus-release-apk-entries.txt"; then
+            echo 'Native APK contains an obsolete web runtime bundle'
+            exit 1
+          fi
           mkdir -p release-artifacts
           output="release-artifacts/aureus-v${VERSION_NAME}.apk"
           cp "$source_apk" "$output"

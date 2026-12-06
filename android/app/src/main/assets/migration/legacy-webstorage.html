@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Legacy storage capture</title>
+</head>
+<body>
+<script nonce="__AUREUS_CAPTURE_NONCE__">
+(function () {
+  "use strict";
+
+  const nonce = document.currentScript.nonce || document.currentScript.getAttribute("nonce");
+  const chunkSize = 16384;
+  let storage;
+  let entries = [];
+  let payload = "";
+  let checksum = "";
+  let captureError = null;
+  let changed = false;
+
+  function describe(error) {
+    return String(error && error.message ? error.message : error).slice(0, 512);
+  }
+
+  function verifyStorage() {
+    if (changed || storage.length !== entries.length) {
+      throw new Error("Legacy localStorage changed during capture. Close other WebViews and retry.");
+    }
+    for (let i = 0; i < entries.length; i += 1) {
+      if (storage.key(i) !== entries[i][0] || storage.getItem(entries[i][0]) !== entries[i][1]) {
+        throw new Error("Legacy localStorage changed during capture. Close other WebViews and retry.");
+      }
+    }
+    if (storage.length !== entries.length) {
+      throw new Error("Legacy localStorage changed during capture.");
+    }
+  }
+
+  try {
+    if (location.href !== "https://localhost/_migration.html" || window !== window.top) {
+      throw new Error("Capture document is not the expected top-level legacy origin.");
+    }
+    storage = window.localStorage;
+    window.addEventListener("storage", function (event) {
+      if (event.storageArea === storage) changed = true;
+    });
+
+    const count = storage.length;
+    const keys = new Set();
+    for (let i = 0; i < count; i += 1) {
+      const key = storage.key(i);
+      if (typeof key !== "string" || keys.has(key)) {
+        throw new Error("Legacy localStorage enumeration was incomplete or changed.");
+      }
+      keys.add(key);
+      const value = storage.getItem(key);
+      if (typeof value !== "string") {
+        throw new Error("A legacy localStorage value disappeared during capture.");
+      }
+      entries.push([key, value]);
+    }
+    verifyStorage();
+
+    // Escape UTF-16 code units, including lone surrogates on older WebViews, without normalization.
+    payload = JSON.stringify({
+      version: 1,
+      origin: "https://localhost",
+      capturedAtEpochMillis: Date.now(),
+      values: entries
+    })
+      .replace(/[\u007f-\uffff]/g, function (unit) {
+        return "\\u" + ("0000" + unit.charCodeAt(0).toString(16)).slice(-4);
+      });
+
+    // CRC32 detects transfer corruption. The trusted document and request policy provide isolation.
+    const table = new Uint32Array(256);
+    for (let i = 0; i < table.length; i += 1) {
+      let value = i;
+      for (let bit = 0; bit < 8; bit += 1) {
+        value = (value & 1) ? (0xedb88320 ^ (value >>> 1)) : (value >>> 1);
+      }
+      table[i] = value >>> 0;
+    }
+    let crc = 0xffffffff;
+    for (let i = 0; i < payload.length; i += 1) {
+      crc = table[(crc ^ payload.charCodeAt(i)) & 255] ^ (crc >>> 8);
+    }
+    checksum = ("00000000" + ((crc ^ 0xffffffff) >>> 0).toString(16)).slice(-8);
+  } catch (error) {
+    captureError = describe(error);
+  }
+
+  function reply(makeResult) {
+    try {
+      if (captureError !== null) throw new Error(captureError);
+      if (changed) throw new Error("Legacy localStorage changed during transfer.");
+      return JSON.stringify(makeResult());
+    } catch (error) {
+      return JSON.stringify({ error: describe(error) });
+    }
+  }
+
+  window.__aureusLegacySnapshot = Object.freeze({
+    header: function () {
+      return reply(function () {
+        return {
+          version: 1,
+          nonce: nonce,
+          length: payload.length,
+          chunkSize: chunkSize,
+          chunks: Math.ceil(payload.length / chunkSize),
+          crc32: checksum
+        };
+      });
+    },
+    chunk: function (index) {
+      return reply(function () {
+        if (!Number.isInteger(index) || index < 0 || index >= Math.ceil(payload.length / chunkSize)) {
+          throw new Error("Invalid capture chunk index.");
+        }
+        return { index: index, data: payload.slice(index * chunkSize, (index + 1) * chunkSize) };
+      });
+    },
+    finish: function () {
+      return reply(function () {
+        verifyStorage();
+        return { nonce: nonce, length: payload.length, crc32: checksum, complete: true };
+      });
+    }
+  });
+}());
+</script>
+</body>
+</html>

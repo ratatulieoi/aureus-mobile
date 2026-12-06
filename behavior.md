@@ -1,309 +1,109 @@
-# Alur perilaku Aureus
+# Alur perilaku Aureus native
 
-Dokumen ini mencatat alur perilaku yang sudah disepakati untuk aplikasi mobile Aureus. Arsitektur, aturan data, dan perintah validasi dijelaskan dalam [PROJECT.md](PROJECT.md). Usulan perilaku yang belum diterapkan harus ditandai terpisah dari perilaku yang sudah tersedia.
+Dokumen ini mencatat perilaku pada source Kotlin dan Jetpack Compose yang belum dirilis. `v2.5.6` tetap rilis terakhir dengan React dan Capacitor. Pengguna belum menerima rewrite native ini. Perilaku berikut belum dibuktikan melalui build atau pengujian perangkat Android.
 
-## Identitas visual
+[PROJECT.md](PROJECT.md) memuat referensi teknis dan status validasi. [Kontrak rewrite](.pi/plans/native-rewrite-contract.md) memuat cakupan yang disetujui dan syarat sebelum rilis. Temuan review core, UI, migrasi, dan layanan Android telah diselesaikan berdasarkan inspeksi source. Inspeksi lintas modul telah memeriksa deklarasi, pemanggil, impor, manifest, dan resource tanpa menemukan penghambat konkret pada source. Hasil ini bukan persetujuan kompilasi. Inspeksi source bukan bukti eksekusi native.
 
-Aureus memakai mark tiga bagian dan palette utama yang tetap:
+## Identitas dan navigasi
 
-- lime `#D7DF70`;
-- ink `#0D110E`;
-- paper `#F7F5EF`.
+Aureus mempertahankan nama dan logo asli. Warna aksi utama memakai biru `#285AA8` pada tema terang dan biru muda `#A9C8FF` pada tema gelap. Latar memakai `#F3F0E9` dan `#141916`. Warna asli pada logo tetap dipertahankan. Merah menandai kesalahan atau tindakan menghapus, bukan pengeluaran biasa.
 
-Favicon web, ikon launcher Android, adaptive icon, splash screen, mark pada header, dan tombol Home memakai identitas yang sama. Warna merah hanya dipakai untuk tindakan berbahaya seperti menghapus data. Branding Lovable, ikon Android bawaan, dan placeholder template tidak digunakan.
+Antarmuka berbahasa Indonesia. Navigasi bawah memiliki tiga tujuan:
 
-## Navigasi utama
+- Ringkasan;
+- Riwayat;
+- Pengaturan.
 
-Header menampilkan mark dan nama Aureus di kiri serta tombol tiga titik di kanan. Tombol tiga titik membuka popup berisi:
+Tombol `Catat` membuka formulir transaksi. Menekan kategori pada Ringkasan membuka formulir dengan jenis dan kategori tersebut terkunci. Tombol `Isi dengan suara` tersedia di formulir. Pengguna tidak perlu menahan kategori atau menggeser halaman untuk memakai fungsi utama.
 
-- Ganti tema;
-- Backup & pulihkan;
-- Others.
+Tidak ada halaman atau tautan untuk CSV, laporan bulanan, pengelolaan langganan, atau pengelolaan pengingat. Data langganan dan pengingat lama tetap disimpan. Tidak ada avatar atau tombol tambah nonaktif dari antarmuka lama.
 
-Navigasi utama berada pada dock tetap di bagian bawah. Dock memakai blur latar `4px`, permukaan transparan, dan rim terang. Dock tidak memakai filter SVG, pembiasan, glow, atau sapuan warna lime. Kapsul blur di dalam dock menandai halaman aktif. Dock menghormati safe area perangkat.
+## Membuka data dan pemulihan
 
-Susunan dock adalah:
+Aureus memeriksa penyimpanan sebelum menampilkan Ringkasan. Saat perpindahan data lama memerlukan konversi, layar menampilkan sumber, lokasi kolom, dan penjelasan perubahan. Pengguna meninjau dan menyetujui perubahan sebelum Aureus menyimpan hasil migrasi.
 
-- Home;
-- Transaction;
-- Subs;
-- Others;
-- tombol tambah terpisah di kanan.
+Jika pembacaan atau validasi gagal, Aureus menampilkan pemulihan dan menonaktifkan pencatatan. Kegagalan tidak ditampilkan sebagai daftar transaksi kosong. Pilihan yang tersedia adalah:
 
-Tombol tambah masih nonaktif. Setiap tujuan menampilkan ikon dan label. Tujuan aktif memiliki kapsul blur di dalam dock dan tetap diumumkan kepada pembaca layar.
+- mencoba membaca ulang;
+- membagikan arsip migrasi asli jika tersedia;
+- memilih backup JSON untuk penggantian yang dikonfirmasi.
 
-Pengguna dapat berpindah halaman dengan menekan tombol dock atau menggeser isi halaman secara horizontal:
+Tidak ada penghapusan otomatis atau tombol reset sekali tekan. Arsip sumber tetap disimpan setelah migrasi atau pemulihan. Arsip migrasi berbeda dari backup JSON 6.0.
 
-- geser ke kiri membuka halaman berikutnya;
-- geser ke kanan membuka halaman sebelumnya;
-- urutan geser mengikuti posisi dock, yaitu Home, Transaction, Subs, lalu Others;
-- gestur berhenti pada Home dan Others;
-- gerakan vertikal tetap menggulir isi halaman;
-- gestur horizontal dapat dimulai dari bagian mana pun di dalam halaman.
+## Ringkasan
 
-Isi halaman memiliki ruang bawah yang cukup agar kontrol terakhir tidak tertutup dock. Penambahan kategori tersedia melalui Others lalu Kelola kategori.
+Ringkasan dimulai dengan Pengeluaran dan `Hari ini`. Total jenis aktif tampil sebagai angka utama. Total jenis lain tampil sebagai pendamping. Pengguna dapat mengganti jenis tanpa mengubah periode.
 
-## Dashboard
+Tombol periode membuka pilihan hari ini, 7, 14, 30, 90, 180, atau 365 hari terakhir, semua hingga hari ini, serta pilihan bulan. Rentang hari mencakup hari ini. Pemilihan bulan memakai kontrol bulan dan tahun, lalu tombol `Pilih`. Menutup pemilih tidak mengubah periode.
 
-Dashboard dimulai dengan Pengeluaran sebagai jenis aktif.
+Periode mengubah total pemasukan, total pengeluaran, jumlah Rupiah kategori, dan jumlah catatan kategori. Urutan kategori tetap mengikuti frekuensi pemakaian sepanjang waktu. Jika frekuensi sama, urutan mengikuti daftar kategori. Source native menampilkan seluruh daftar kategori, bukan lima kategori dengan tombol perluas dari UI lama.
 
-Saat Pengeluaran aktif:
+Kategori tanpa transaksi pada periode tersebut menampilkan Rp0 dan nol catatan. Mengganti filter tidak mengubah data. Source memperbarui waktu saat aplikasi kembali aktif, melewati tengah malam, atau menerima perubahan tanggal, jam, dan zona waktu.
 
-- total pengeluaran menjadi angka utama;
-- total pemasukan menjadi angka pendamping;
-- daftar menampilkan kategori pengeluaran.
+## Catat dan ubah transaksi
 
-Saat pengguna mengganti jenis ke Pemasukan:
+Formulir dari `Catat` menyediakan pilihan jenis dan kategori. Formulir dari baris kategori mengunci keduanya. Transaksi baru memakai tanggal hari ini, meskipun Ringkasan menampilkan periode lain. Input normal memberi fokus awal pada nominal.
 
-- total pemasukan menjadi angka utama;
-- total pengeluaran menjadi angka pendamping;
-- daftar berubah menjadi kategori pemasukan;
-- daftar kategori yang sedang diperluas kembali ke keadaan ringkas.
+Nominal memakai Rupiah tanpa pecahan. Awalan `Rp` tetap terlihat dan angka memakai pemisah ribuan Indonesia. Nilai yang valid adalah Rp1 sampai Rp999.999.999.999.999. Deskripsi wajib diisi, bukan hanya spasi, dengan batas 500 karakter. Tanggal harus valid dan tidak boleh setelah hari ini.
 
-## Filter tanggal
+`Pakai catatan sebelumnya` menyediakan paling banyak sepuluh pasangan nominal dan deskripsi berbeda dari jenis dan kategori yang sama. Daftar tidak mengikuti periode Ringkasan. Memilih catatan hanya mengisi nominal dan deskripsi. Tanggal tetap dan transaksi belum tersimpan.
 
-Saat aplikasi dibuka, filter selalu dimulai dari `Hari ini`. Filter terakhir tidak disimpan setelah aplikasi ditutup.
+Pada saat mengedit, pilihan kategori mengikuti jenis transaksi dan daftar kategori tersimpan. Kategori asli yang telah dihapus, termasuk kategori sistem `Langganan`, tetap dapat dipertahankan pada jenis aslinya. Mengganti jenis mengosongkan pilihan kategori agar pengguna memilih sendiri.
 
-Label filter menunjukkan periode yang sedang aktif.
+Transaksi hanya tersimpan setelah pengguna memilih `Simpan`. Selama penyimpanan, formulir mencegah pengiriman berulang dan penutupan. Pesan berhasil serta penutupan formulir mengikuti hasil komit penyimpanan. Jika penyimpanan gagal, formulir tetap terbuka dengan pesan kesalahan.
 
-### Tekan untuk memilih bulan
-
-Menekan label filter membuka daftar bulan.
-
-Daftar dimulai pada tahun yang sedang ditampilkan. Menekan angka tahun membuka daftar tahun. Daftar tahun hanya memuat tahun yang memiliki transaksi dan tahun berjalan.
-
-Menekan nama bulan langsung menerapkan bulan tersebut dan menutup daftar. Label berubah menjadi nama bulan dan tahun, misalnya `Januari 2026`.
-
-Bulan setelah bulan berjalan dan tahun mendatang tidak dapat dipilih. Bulan tanpa transaksi tetap dapat dipilih.
-
-Menekan area di luar daftar atau melakukan tindakan kembali menutup daftar tanpa mengubah filter.
-
-### Tahan untuk memilih periode
-
-Seluruh label, termasuk ikon dan teks seperti `Hari ini`, dapat ditekan atau ditahan. Menahan label selama 350 milidetik membuka popup pada lapisan paling atas. Baris `Hari ini` selalu muncul tepat di atas posisi label yang sedang ditahan, terlepas dari periode yang sedang aktif. Popup boleh menutupi header dan isi dashboard:
-
-- Semua;
-- Hari ini;
-- 7 hari;
-- 2 minggu;
-- 1 bulan;
-- 3 bulan;
-- 6 bulan;
-- 1 tahun.
-
-Setelah pilihan muncul, pengguna tetap menahan layar lalu menggeser jari ke pilihan yang diinginkan. Pilihan diterapkan saat jari dilepas.
-
-Jika jari dilepas di luar pilihan, daftar ditutup dan filter sebelumnya tetap digunakan. Jika jari sudah bergerak untuk menggulir dashboard sebelum 350 milidetik, gestur tahan dibatalkan.
-
-Rentang dihitung sampai hari ini dan mencakup hari ini:
-
-- 7 hari berarti hari ini dan 6 hari sebelumnya;
-- 2 minggu berarti 14 hari;
-- 1 bulan berarti 30 hari;
-- 3 bulan berarti 90 hari;
-- 6 bulan berarti 180 hari;
-- 1 tahun berarti 365 hari;
-- Semua berarti seluruh transaksi sampai hari ini.
-
-Setelah periode diterapkan, label memakai nama pilihannya, misalnya `7 hari` atau `1 bulan`.
-
-### Dampak filter
-
-Filter mengubah:
-
-- total pengeluaran dan pemasukan;
-- jumlah pada setiap kategori;
-- frekuensi kategori yang ditampilkan.
-
-Filter tidak mengubah urutan kategori.
-
-Mengganti jenis Pengeluaran atau Pemasukan tidak mengubah filter yang sedang aktif.
-
-Jika periode tidak memiliki transaksi:
-
-- kedua total menjadi Rp0;
-- urutan kategori tetap mengikuti frekuensi penggunaan sepanjang waktu;
-- semua kategori menampilkan `Rp0` dan `Belum ada transaksi`.
-
-`Hari ini` mengikuti tanggal dan zona waktu perangkat. Jika aplikasi tetap terbuka ketika tanggal berganti, Hari ini dan seluruh rentang periode dihitung ulang secara otomatis.
-
-## Urutan kategori
-
-Kategori dirangking berdasarkan frekuensi seluruh transaksi yang tersimpan. Pergantian hari atau filter periode tidak mereset urutan.
-
-Kategori yang lebih sering digunakan sepanjang waktu muncul lebih dahulu. Jika dua kategori memiliki frekuensi yang sama, gunakan urutan bawaan kategori.
-
-Dashboard menampilkan lima kategori teratas terlebih dahulu.
-
-Saat pengguna memilih `Lihat kategori lainnya`, semua kategori tersisa ditampilkan. Pengguna dapat memilih `Tampilkan lebih sedikit` untuk kembali ke lima kategori teratas.
-
-Kategori yang belum memiliki transaksi dalam periode aktif menampilkan `Rp0` dan `Belum ada transaksi`.
-
-## Kelola kategori
-
-Tombol tambah membuka formulir kategori baru. Pengguna mengisi nama dan memilih Pengeluaran atau Pemasukan.
-
-Nama kategori wajib diisi dan tidak boleh sama dengan kategori lain pada jenis yang sama.
-
-Kategori dapat ditambah atau dihapus. Nama kategori tidak dapat diubah.
-
-Saat kategori dihapus:
-
-- kategori hilang dari dashboard dan pilihan input baru;
-- transaksi lama tetap memakai nama kategori tersebut;
-- transaksi lama tidak dihapus atau dipindahkan.
-
-Daftar kategori disimpan di perangkat dan ikut dalam backup.
-
-## Kategori saat mengedit transaksi
-
-Pada formulir `Edit transaksi`, kategori dipilih dari daftar kategori yang tersimpan, bukan diketik sebagai teks bebas. Pilihan mengikuti jenis Pengeluaran atau Pemasukan dan mencakup kategori buatan pengguna, meskipun belum pernah dipakai.
-
-Jika jenis transaksi diubah dan kategori sebelumnya tidak tersedia untuk jenis baru, pengguna harus memilih kategori sebelum menyimpan. Formulir tidak memilih kategori pengganti secara otomatis.
-
-Kategori asli transaksi tetap dapat dipertahankan pada jenis aslinya meskipun sudah dihapus dari daftar, termasuk kategori sistem `Langganan`. Pengecualian ini hanya berlaku untuk kategori asli transaksi tersebut, bukan untuk memilih kategori lama milik transaksi lain.
-
-Jika tidak ada pilihan kategori untuk jenis yang dipilih, pengguna perlu menambahkannya melalui Others lalu Kelola kategori. Memilih kategori tidak langsung menyimpan transaksi.
-
-## Memulai input transaksi
-
-Jenis transaksi mengikuti jenis yang sedang aktif di dashboard. Kategori mengikuti kategori yang dipilih dan tidak dapat diganti selama proses input.
-
-Ada dua cara memulai input:
-
-- tekan singkat kategori untuk input normal;
-- tahan kategori untuk input suara.
-
-Keduanya membuka formulir transaksi yang sama.
-
-## Input normal
-
-Saat pengguna menekan singkat kategori:
-
-1. formulir transaksi dibuka;
-2. jenis dan kategori langsung ditentukan dari dashboard;
-3. tanggal otomatis berisi hari ini;
-4. kolom nominal langsung mendapat fokus;
-5. pengguna mengisi nominal dan deskripsi;
-6. pengguna dapat mengubah tanggal;
-7. pengguna memeriksa semua data;
-8. pengguna memilih Simpan.
+Transaksi di luar periode Ringkasan tetap masuk ke riwayat tanpa mengubah total periode tersebut. Transaksi baru dapat mengubah urutan kategori sepanjang waktu. Menutup atau membatalkan formulir membuang perubahan yang belum disimpan tanpa membuat transaksi baru.
 
 ## Input suara
 
-Saat pengguna menahan kategori:
+Pengguna memilih `Isi dengan suara` untuk memulai pengenalan. Aureus meminta izin mikrofon setelah tindakan tersebut, bukan saat aplikasi dibuka. Layanan pengenalan Android dapat memakai jaringan. Aureus tidak menjanjikan pengenalan offline.
 
-1. formulir transaksi dibuka;
-2. jenis dan kategori langsung ditentukan dari dashboard;
-3. tanggal otomatis berisi hari ini;
-4. Aureus langsung mulai mendengarkan;
-5. perekaman berhenti setelah pengguna berhenti bicara dan terjadi jeda;
-6. Aureus mengambil nominal dan deskripsi dari ucapan;
-7. hasil dimasukkan ke kolom yang sesuai;
-8. pengguna memeriksa dan dapat mengubah hasil;
-9. pengguna memilih Simpan.
+Satu sesi mendengarkan satu ucapan. `Selesai bicara` meminta layanan berhenti mendengarkan dan menunggu hasil. Pengenalan tidak berulang otomatis. Hasil yang tersedia ditampilkan agar pengguna dapat memeriksa nominal dan deskripsi.
 
-Input suara tidak mengubah kategori atau tanggal.
+`Gunakan dan periksa` menyalin hasil ke formulir. Jenis, kategori, dan tanggal tidak berubah. Pengguna tetap harus memilih `Simpan`. Suara tidak pernah menyimpan transaksi secara otomatis.
 
-Jika Aureus hanya mengenali sebagian ucapan:
+Jika izin ditolak, layanan tidak tersedia, ucapan tidak terbaca, atau terjadi kesalahan, pengguna tetap dapat mengetik. Bagian hasil yang berhasil dikenali tetap tersedia untuk diperiksa. Pengguna dapat mencoba lagi secara eksplisit atau melanjutkan secara manual.
 
-- hasil yang berhasil dikenali tetap dipertahankan;
-- kolom yang kosong atau tidak valid harus dilengkapi secara manual;
-- perekaman tidak diulang secara otomatis.
+## Riwayat dan penghapusan
 
-## Nominal
+Riwayat menyediakan pencarian deskripsi atau kategori, filter bulan atau `Semua bulan`, jenis, dan kategori. `Hapus filter` mengembalikan pencarian serta filter awal. Filter riwayat tidak mengubah periode Ringkasan atau data tersimpan.
 
-Nominal memakai Rupiah tanpa pecahan.
+Transaksi diurutkan dari waktu terbaru dan dikelompokkan per hari menurut zona waktu perangkat. `Semua bulan` mencakup seluruh riwayat tersimpan, termasuk transaksi masa depan dari impor. Tampilan membedakan belum ada catatan dengan tidak ada hasil pencarian.
 
-`Rp` selalu terlihat. Pengguna hanya memasukkan angka. Aureus menambahkan pemisah ribuan secara otomatis. Contoh, masukan `13000` ditampilkan sebagai `Rp13.000`.
+Menekan transaksi membuka formulir edit. `Hapus catatan` meminta konfirmasi sebelum penghapusan. Membatalkan konfirmasi mempertahankan transaksi. Penyimpanan perubahan atau penghapusan tidak menghapus data langganan dan pengingat yang tersembunyi.
 
-Nominal harus lebih besar dari Rp0.
+## Pengaturan dan kategori
 
-## Deskripsi
+Pengaturan menyediakan `Kategori`, `Backup & pulihkan`, `Tampilan`, dan informasi privasi. Pilihan tampilan adalah `Ikuti sistem`, `Terang`, dan `Gelap`. Pilihan tema disimpan di perangkat.
 
-Deskripsi wajib diisi dan tidak boleh hanya berisi spasi.
+Kategori dapat ditambah menurut jenis Pemasukan atau Pengeluaran dan dihapus setelah konfirmasi. Nama wajib diisi dan harus unik pada jenis yang sama. Tidak ada penggantian nama kategori. Menghapus kategori menghilangkannya dari pilihan baru tanpa menghapus atau memindahkan transaksi lama.
 
-## Tanggal
+`Langganan` adalah kategori sistem untuk catatan otomatis. Pengguna tidak dapat menambahkannya sebagai kategori pengeluaran manual. Kategori buatan pengguna ikut dalam backup.
 
-Tanggal awal selalu hari ini, termasuk saat dashboard sedang menampilkan bulan atau periode lain. Pengguna dapat memilih hari ini atau tanggal lampau.
+## Backup dan pulihkan
 
-Tanggal setelah hari ini tidak valid.
+`Bagikan backup JSON` menyiapkan backup versi 6.0 melalui menu berbagi Android. Backup memuat transaksi, kategori, langganan, aturan pengingat, dan preferensi pengingat. Membuka menu berbagi belum membuktikan bahwa pengguna telah menyimpan salinan di tempat tujuan.
 
-## Gunakan transaksi sebelumnya
+`Pilih backup untuk dipulihkan` membuka pemilih dokumen Android. Aureus mendukung versi 2.0 sampai 6.0. Memilih berkas belum mengubah data. Sebelum konfirmasi, Aureus menampilkan jumlah transaksi, langganan, dan pengingat saat ini serta dari backup, jika data saat ini dapat dibaca. Peringatan menjelaskan data lama yang tidak tersedia atau konversi kompatibilitas.
 
-Bagian `Gunakan transaksi sebelumnya` mengambil transaksi dari jenis dan kategori yang sama dengan formulir yang sedang dibuka. Daftar ini tidak mengikuti filter dashboard.
+Backup 2.0 hanya berisi transaksi. Penggantian dengan versi tersebut menghapus langganan, pengingat, dan kategori khusus saat ini. Versi lain mengikuti data yang tersedia pada format masing-masing. Backup 6.0 mempertahankan catatan fitur tersembunyi. Backup tidak valid ditolak tanpa penerapan sebagian.
 
-Daftar menampilkan paling banyak sepuluh transaksi terbaru dengan pasangan nominal dan deskripsi yang berbeda, dimulai dari transaksi paling baru. Transaksi dengan pasangan nominal dan deskripsi yang sama hanya muncul sekali. Pengguna dapat menggulir daftar untuk melihat item yang tidak muat.
+`Ganti seluruh data` mengganti data, bukan menggabungkannya. Pemulihan mempertahankan aturan pengingat dari backup tetapi mematikan pengirimannya. Tidak ada kontrol untuk mengaktifkan pengiriman kembali dalam cakupan ini. Jika data sudah tersimpan tetapi pembatalan pengingat gagal, Aureus menampilkan peringatan dan pilihan mencoba lagi, bukan mengklaim pembatalan berhasil.
 
-Setiap item menampilkan nominal, deskripsi, dan tanggal. Menekan satu item mengisi nominal dan deskripsi sekaligus tanpa mengubah tanggal pada formulir.
+Membatalkan pemilih atau konfirmasi tidak mengganti data. Arsip migrasi asli tetap tersedia jika sebelumnya berhasil dibuat.
 
-Menggunakan transaksi sebelumnya tidak langsung menyimpan transaksi. Pengguna masih dapat mengubah hasilnya dan harus memilih Simpan untuk menyimpan transaksi baru.
+## Catatan otomatis yang dipertahankan
 
-Jika belum ada transaksi sebelumnya, bagian ini menampilkan `Belum ada transaksi sebelumnya`.
+Langganan lama tetap dapat menghasilkan catatan pengeluaran saat aplikasi dibuka atau kembali aktif. Source juga memproses pergantian hari selama aplikasi terbuka. Langganan Rp0 memajukan jadwal tanpa membuat transaksi Rp0.
 
-## Validasi
+Jika satu langganan memerlukan lebih dari 1.000 kejadian dalam satu proses, Aureus tidak membuat riwayat sebagian untuk langganan tersebut. Jadwalnya tetap dan pengguna mendapat peringatan.
 
-Transaksi hanya dapat disimpan jika:
+Pengingat yang sebelumnya aktif mengikuti izin Android. Tidak ada permintaan izin notifikasi saat membuka aplikasi dan tidak ada layar pengelolaan pengingat. Pengiriman memakai alarm tidak tepat waktu dan dapat tertunda oleh Android. Source mempertahankan penerima pengingat lama serta proses pengalihan ke layanan native. Pengalihan saat upgrade dan pengiriman nyata belum diverifikasi.
 
-- kategori sudah tersedia;
-- nominal lebih besar dari Rp0;
-- deskripsi sudah diisi;
-- tanggal valid.
+## Privasi dan bukti yang masih diperlukan
 
-Transaksi hanya disimpan saat pengguna memilih Simpan.
+Data keuangan disimpan di perangkat. Tidak ada akun, sinkronisasi, analitik, atau server Aureus. Android cloud backup dan transfer data aplikasi dinonaktifkan. Pengguna dapat membagikan salinan JSON secara eksplisit.
 
-## Setelah disimpan
+Source memakai label Indonesia, kontrol Material 3, penyesuaian area sistem, dan area papan ketik. Urutan Kembali yang disetujui menutup papan ketik dahulu, lalu lapisan teratas, lalu halaman utilitas, sebelum keluar dari tujuan utama. Urutan tersebut, TalkBack, ukuran font besar, kontras kedua tema, dan pengaturan animasi masih memerlukan pengujian Android.
 
-Jika tanggal transaksi masuk dalam filter yang sedang aktif:
-
-1. transaksi disimpan;
-2. total jenis transaksi diperbarui;
-3. jumlah kategori diperbarui;
-4. frekuensi kategori diperbarui;
-5. urutan kategori sepanjang waktu dihitung ulang;
-6. daftar `Gunakan transaksi sebelumnya` diperbarui;
-7. formulir ditutup;
-8. pesan berhasil ditampilkan.
-
-Jika frekuensi kategori berubah, posisi kategori dapat ikut berubah.
-
-Jika tanggal transaksi berada di luar filter yang sedang aktif:
-
-1. transaksi tetap disimpan;
-2. transaksi masuk ke riwayat dan dapat muncul dalam daftar `Gunakan transaksi sebelumnya`;
-3. total yang sedang ditampilkan tidak berubah;
-4. jumlah kategori yang sedang ditampilkan tidak berubah;
-5. urutan kategori sepanjang waktu dapat berubah;
-6. filter tidak berubah;
-7. formulir ditutup;
-8. pesan berhasil ditampilkan.
-
-## Menutup tanpa menyimpan
-
-Jika pengguna menutup formulir sebelum memilih Simpan:
-
-- semua perubahan dibuang;
-- tidak ada konfirmasi;
-- tidak ada draf yang disimpan.
-
-Jika papan ketik sedang terbuka, tindakan kembali pertama menutup papan ketik. Tindakan kembali berikutnya menutup formulir.
-
-## Urutan langganan
-
-Halaman Langganan tidak menampilkan jumlah langganan aktif. Perkiraan biaya bulanan tetap tersedia sebagai satu baris ringkas, dan tombol Notifikasi memakai tinggi yang lebih kecil agar daftar terlihat lebih awal.
-
-Setiap kartu langganan memiliki pegangan urut. Pengguna dapat menahan pegangan lalu menggeser kartu secara vertikal. Urutan baru disimpan bersama data lokal dan dipertahankan dalam backup. Pegangan tidak memicu gestur perpindahan halaman.
-
-## Langganan gratis
-
-Biaya langganan boleh Rp0.
-
-Langganan Rp0 tetap mengikuti tanggal mulai dan siklus yang dipilih. Saat jatuh tempo, Aureus memajukan jadwal pembayaran berikutnya seperti langganan lain.
-
-Aureus tidak membuat transaksi Rp0 karena langganan gratis tidak mengubah pengeluaran.
-
-## Perilaku yang belum ditentukan
-
-Bagian berikut belum memiliki perilaku:
-
-- avatar;
+Build native, upgrade dengan tanda tangan yang sama, pemulihan saat proses terhenti, input suara, impor dan berbagi berkas, serta pengingat belum memiliki bukti perangkat. Hasil pemeriksaan statis npm dan 140 tes TypeScript lama bukan bukti bahwa perilaku Kotlin sudah berjalan.

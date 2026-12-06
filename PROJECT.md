@@ -1,579 +1,182 @@
 # Aureus agent codebase reference
 
-This file is the technical reference for coding agents. It maps the current codebase, records the financial-data rules, and names the checks that protect those rules. [behavior.md](behavior.md) records agreed user interactions in Indonesian. Source code and configuration remain authoritative for the current implementation when they differ from this file. Proposed behavior changes must be distinguished from shipped behavior.
+This file describes the current source, data rules, and validation status. [behavior.md](behavior.md) describes the native interface in Indonesian. The [native rewrite contract](.pi/plans/native-rewrite-contract.md) records the approved scope and release gates. Source and configuration settle implementation details. Approval, implemented source, and verified behavior are different states.
 
-## Project identity
+## Release and implementation status
 
-Aureus is an Indonesian Rupiah money tracker for the browser and Android. The application records income, expenses, and recurring subscriptions. It also provides dashboard totals, category rankings, monthly summaries, CSV export, and JSON backup and restore. Dedicated charts and printable reports are not shipped features.
+`v2.5.6` is the last released Aureus application. It uses React and Capacitor. The current uncommitted Kotlin and Jetpack Compose rewrite is unreleased. It has not been compiled or verified on an Android device in this implementation environment. Existing users must not be described as already using the native application.
 
-The product identity uses the approved three-part Aureus mark and the fixed core palette: lime `#D7DF70`, ink `#0D110E`, and paper `#F7F5EF`. Browser icons, the web manifest, Android launcher icons, Android adaptive icons, Android splash screens, and the in-app header all derive from this identity. Keep destructive red limited to dangerous actions; do not reintroduce Lovable, default Capacitor, or generic template branding.
+Native financial code, Compose screens, migration capture, Android services, and build configuration are present. Core, UI, migration, and services review findings are resolved by source inspection. Cross-module source inspection verified declarations, callers, imports, manifest, and resources without finding a concrete source-level blocker. This is not compilation approval. These are source-review results, not native execution or release acceptance.
 
-The application has these boundaries:
+The approved application is Android-only. It keeps the Aureus name, original logo artwork, `com.aureus.moneytracking` namespace and application ID, and existing release-signing configuration. Signing-certificate continuity and an upgrade-compatible version code still need evidence. The checked-in defaults remain `2.5.6` and `2005006`; those defaults do not identify a new native release.
 
-- Financial data stays on the device. There is no backend, account system, cloud sync, or analytics integration.
-- The browser build stores data in `localStorage`.
-- The Android build runs the same React application in a Capacitor WebView.
-- Android cloud backup and device transfer are disabled for app data.
-- Voice recognition uses the browser or Android speech-recognition service. Speech processing can depend on the platform and a network connection.
-- Transaction values are positive whole Rupiah amounts. Subscription costs are whole Rupiah amounts from Rp0 upward. The application has no multi-currency model.
-- The active application has no budget feature. `BudgetManager.tsx` and the `Budget` type are dormant code.
-- The repository builds release artifacts but does not publish them to Google Play.
+The native scope includes manual and Indonesian voice transactions, categories, period summaries, searchable history, editing, deletion, and compatible JSON backups. There are no CSV, monthly-report, subscription-management, or reminder-management screens. Subscription and reminder records remain in storage and backups, with their engines retained. No notification-enable control is part of this rewrite.
 
-The Android identity is fixed:
+Financial data stays on the device. There is no backend, account, cloud sync, analytics, or telemetry. Android cloud backup and device transfer remain disabled. Speech recognition can use the installed recognition service and a network connection.
 
-| Setting | Value |
-| --- | --- |
-| App name | `Aureus` |
-| Capacitor app ID | `com.aureus.moneytracking` |
-| Android namespace | `com.aureus.moneytracking` |
-| Android application ID | `com.aureus.moneytracking` |
-| Web build directory | `dist` |
-| UI language and locale | Indonesian, `id-ID` |
+## Runtime and source map
 
-## Toolchain
-
-The repository uses npm only. `package-lock.json` defines the dependency graph.
-
-| Tool | Required version or range |
-| --- | --- |
-| Node.js | `>=22 <23`; CI uses `22.22.3` |
-| npm | `>=10 <11`; `packageManager` is `npm@10.9.8` |
-| Java | 21 |
-| Android minimum SDK | 24 |
-| Android compile SDK | 36 |
-| Android target SDK | 36 |
-
-The main runtime stack is React 18, TypeScript, Vite 8, Tailwind CSS 3, Radix UI primitives, Recharts, and Capacitor 8. The speech plugin remains `@capacitor-community/speech-recognition@7.0.1`.
-
-## Runtime entry path
-
-The browser and Android WebView use the same entry path:
+The native entry path is:
 
 ```text
-index.html
-└── src/main.tsx
-    └── src/App.tsx
-        ├── src/pages/Index.tsx
-        └── src/pages/NotFound.tsx
+MainActivity.kt, ComponentActivity
+└── LedgerRepositoryFactory.create(applicationContext)
+    └── AureusApp(repository)
+        ├── AureusViewModel
+        ├── migration or recovery UI until LedgerState.Ready
+        └── Ringkasan, Riwayat, Pengaturan
 ```
 
-`index.html` applies the stored theme or device preference before the app loads. Its fallback background matches the Android launch window and WebView until `src/index.css` takes over. Startup uses no added loading screen or fixed delay.
-
-`src/main.tsx` mounts React and imports `src/index.css`.
-
-`src/App.tsx` mounts the toast provider. It renders `Index` only when `window.location.pathname` is `/`. Every other path renders `NotFound`. The project does not use React Router.
-
-`src/pages/Index.tsx` is the application composition root. It owns:
-
-- the transaction, subscription, and category state,
-- `localStorage` hydration and persistence,
-- the active primary navigation destination,
-- the Home dashboard period and transaction type,
-- the shared quick-entry panel,
-- transaction insertion, deletion, reconciliation, and restore callbacks.
-
-`src/components/ActivityScreen.tsx` owns the Activity month and year locally. `Index` passes the persisted category catalog to Activity. The edit sheet selects categories from that catalog by transaction type, while allowing the original category to remain on its original type if it is no longer in the catalog. A type change clears an incompatible selection and requires a valid choice before saving. This UI restriction does not change the domain rule that historical stored categories can exist outside the catalog.
-
-The page loads expensive feature sections with `React.lazy`. `src/components/LazyFeature.tsx` wraps each lazy section in `Suspense` and a feature-level error boundary.
-
-## Active UI map
-
-`src/components/BottomNav.tsx` defines the `NavTab` union. It renders a fixed, blurred dock with Home, Transaction, Subs, and Others, followed by the separate add control. `src/components/Header.tsx` renders the Aureus lockup and a three-dot utility menu for theme switching, direct backup access, and Others.
-
-| Destination | Entry point | Active components | Purpose |
-| --- | --- | --- | --- |
-| `home` | `Home` in the bottom dock | `DashboardHome`, `QuickTransactionEntry` | Show period totals, switch transaction type, rank categories, and create transactions. |
-| `activity` | `Transaction` in the bottom dock | `ActivityScreen` | Search and filter monthly transactions, show type-aware totals, group rows by date, and edit or delete a transaction. |
-| `subs` | `Subs` in the bottom dock | `SubscriptionManager` | Create subscriptions and reconcile due payments. |
-| `more` | `Others` in the bottom dock or utility menu | `MoreMenu`, `CategoryManager`, `MonthlyReports`, `NotificationManager`, `BackupRestore`, `AboutSection` | Manage categories and reminders, switch themes, and open reports, backup, or application information. |
-
-Horizontal swiping follows the bottom dock: Home, Transaction, Subs, then Others. `Index` memoizes each page element so swipe offsets update the wrappers without rerendering unchanged page content. Inactive pages still unmount, and page elements update when their data or callbacks change. Activity reuses number and time formatters and sorts by timestamp separately from search filtering. The utility menu can open Backup directly in the `more` view.
-
-The shared component layers are:
-
-- `src/components/*.tsx`: product components.
-- `src/components/ui/*.tsx`: reusable Radix-based controls and visual primitives.
-- `src/components/DeleteConfirmation.tsx`: the shared accessible destructive-action dialog.
-- `src/hooks/use-theme.ts`: shared light and dark theme handling, used directly by `Header` and `MoreMenu`.
-- `src/hooks/use-toast.ts`: toast state.
-
-These files are not in the active runtime path:
-
-| File | Current status |
-| --- | --- |
-| `src/components/BudgetManager.tsx` | Tested, but not mounted and not persisted. |
-| `src/components/TransactionHistory.tsx` | Tested, but not mounted in the active UI. |
-| `src/components/TransactionTable.tsx` | Tested, but replaced in the active UI by `ActivityScreen`. |
-| `src/domain/subscription-storage.ts` | Tested compatibility helper, but `Index` hydrates subscriptions through `ledger.ts`. |
-
-Do not treat dormant code as a shipped feature. A feature becomes active only after the composition root, state model, persistence schema, backup schema, and tests all include it.
-
-## Directory map
+Kotlin paths in this table are relative to `android/app/src/main/java/com/aureus/moneytracking/`.
 
 | Path | Responsibility |
 | --- | --- |
-| `src/pages/` | Application composition and the fallback page. |
-| `src/components/` | Product UI, dialogs, charts, tables, reports, and feature loading. |
-| `src/components/ui/` | Shared controls and Radix wrappers. |
-| `src/domain/` | Pure financial rules, validation, dates, parsing, persistence codecs, and tests. |
-| `src/platform/` | Browser or Capacitor adapters that perform platform I/O. |
-| `src/test/` | Vitest browser-environment setup. |
-| `scripts/` | Bundle, Android policy, release-version, manifest, and CI checks. |
-| `android/` | Capacitor Android application and Gradle configuration. |
-| `.github/workflows/` | Pull-request, main-branch, and release automation. |
-| `public/` | Static web assets copied by Vite. |
-
-The `@/*` TypeScript and Vite alias points to `src/*`.
-
-## Domain model
-
-`src/domain/types.ts` owns the shared types. UI components import types from this file, not from `Index.tsx`.
-
-### Transaction
-
-```ts
-interface Transaction {
-	id: string;
-	type: 'income' | 'expense';
-	amount: number;
-	category: string;
-	description: string;
-	date: string;
-}
-```
-
-`src/domain/transaction-validation.ts` enforces the transaction rules:
-
-- `amount` is a safe integer from `1` through `999_999_999_999_999`.
-- Fractional, negative, zero, infinite, partially parsed, and unsafe amounts are invalid.
-- `category` is required and has a 100-character limit.
-- `description` is required and has a 500-character limit.
-- `date` is a canonical ISO instant for stored transactions.
-- `id` has a 128-character limit and uses only `A-Z`, `a-z`, `0-9`, `.`, `_`, `~`, `:`, `+`, or `-`.
-- The legacy category `Hashihan` migrates to `Tagihan` during storage recovery.
-
-`TRANSACTION_CATEGORIES` in `src/domain/categories.ts` defines manual and voice UI choices. Stored categories are not restricted to that catalog. Subscription renewals use the system category `Langganan`.
-
-`NewTransaction` omits `id`. `Index.addTransaction` validates a `NewTransaction`, then `addPrevalidatedTransaction` assigns a collision-safe ID.
-
-### Subscription
-
-```ts
-interface Subscription {
-	id: string;
-	name: string;
-	amount: number;
-	startDate: string;
-	cycleDays: number;
-	nextPaymentDate: string;
-	color: string;
-}
-```
-
-`src/domain/subscription.ts` enforces the subscription rules:
-
-- `name` is required and has a 100-character limit.
-- `amount` is a whole Rupiah value from Rp0 through the shared maximum transaction amount.
-- `cycleDays` is an integer from `1` through `36_600`.
-- `startDate` and `nextPaymentDate` are valid `YYYY-MM-DD` calendar dates.
-- `nextPaymentDate` cannot precede `startDate`.
-- `id` uses the transaction ID alphabet and has a shorter bound so a renewal transaction ID still fits within 128 characters.
-- `color` must be one of `SUBSCRIPTION_COLORS`; invalid persisted colors fall back to the first color.
-- Stored subscriptions have no fixed collection-count cap. Field validation and the per-pass renewal bound still apply.
-
-### Budget
-
-`Budget` remains in `src/domain/types.ts` for `BudgetManager.tsx`. Budgets have no active state owner, storage key, ledger field, or backup field.
-
-## ID policy
-
-`src/domain/id.ts` owns ID generation.
-
-- New transaction IDs use the `tx_` prefix.
-- New subscription IDs use the `sub_` prefix.
-- `crypto.randomUUID()` is the preferred generator.
-- Older WebViews use `crypto.getRandomValues()` as the only fallback.
-- The code never uses `Math.random()` for financial IDs.
-- `addPrevalidatedTransaction` makes at most 32 attempts to avoid an ID collision.
-
-Subscription renewals use a deterministic ID:
-
-```text
-renewal_<subscriptionId>_<YYYY-MM-DD>
-```
-
-That ID is the idempotency key for one subscription occurrence. Keep the format lossless and deterministic.
-
-## Financial state and persistence
-
-There is no global state library. `Index.tsx` owns financial state with React state and keeps a transaction ref for synchronous, stale-closure-safe updates.
-
-`src/domain/ledger.ts` owns the storage format and storage order.
-
-| Key | Content | Role |
-| --- | --- | --- |
-| `aureusLedgerV6` | `{ version: 6, transactions, subscriptions, categories, notifications, notificationPreferences }` | Authoritative combined snapshot. |
-| `aureusLedgerV5` | Previous notification format | Previous snapshot read during migration. |
-| `aureusLedgerV4` | `{ version: 4, transactions, subscriptions, categories }` | Older snapshot read during migration. |
-| `aureusLedgerV3` | `{ version: 3, transactions, subscriptions }` | Older snapshot read during migration. |
-| `transactions` | Transaction array | Legacy compatibility mirror. |
-| `subscriptions` | Subscription array | Legacy compatibility mirror. |
-| `theme` | `light` or `dark` | UI preference. |
-| `transactionTableFilter` | `income` or `expense` | Ledger UI preference. |
-| `quoteHistory` | Recent insight strings | Non-financial UI state. |
-
-Hydration follows this order:
-
-1. `hydrateLedger` reads `aureusLedgerV6`.
-2. A valid version 6 snapshot wins over every older source.
-3. If no version 6 snapshot exists, hydration migrates valid version 5, version 4, or version 3 snapshots. Version 5 subscription rules become reusable reminder items. Missing notification data becomes an empty list with notifications off.
-4. If no valid combined snapshot exists, hydration checks `transactions` and `subscriptions`.
-5. Recovery decoders omit invalid individual legacy records. They can repair missing or duplicate legacy IDs.
-6. A malformed authoritative value or wrong-shaped legacy value disables automatic persistence. This preserves the raw value instead of overwriting it with an empty array.
-7. A successful restore enables persistence again.
-
-Persistence follows this order:
-
-1. `persistLedger` writes `aureusLedgerV6`.
-2. Only after the authoritative write succeeds, it writes `transactions`.
-3. It then writes `subscriptions`.
-
-Do not move persisted data writes back into feature components. One combined path keeps transactions, subscription checkpoints, categories, and notification rules in the same snapshot.
-
-## Transaction write paths
-
-Every active transaction source ends at `Index.addTransaction` or the idempotent reconciliation merge.
-
-### Manual entry
-
-`src/components/QuickTransactionEntry.tsx` is the active Home entry flow. It locks the selected type and category, formats whole Rupiah, limits dates to today or earlier, provides up to ten recent shortcuts with distinct amount-and-description pairs, and commits through `Index.addTransaction`.
-
-`src/components/TransactionForm.tsx` remains the generic transaction form used by tests and future non-category entry points. It:
-
-- uses `formatLocalCalendarDate` for the date input,
-- converts the selected day with `calendarDateToLocalInstant`,
-- parses the amount with `parsePositiveFiniteAmount`,
-- commits immediately through `attemptTransactionCommit`,
-- blocks duplicate and re-entrant submissions,
-- blocks dialog dismissal after the commit boundary starts.
-
-Persistence must not depend on an animation or a delayed callback.
-
-### Voice entry
-
-`src/components/QuickTransactionEntry.tsx` owns the active category-hold recognizer lifecycle. `src/components/VoiceInput.tsx` remains the standalone, fully tested recognizer implementation. Both use `src/domain/voice-parser.ts` as the pure parser.
-
-The parser supports:
-
-- plain and grouped digits,
-- `Rp` prefixes,
-- `ribu`, `rb`, `k`, `juta`, and `jt` units,
-- bounded slang such as `goceng`, `ceban`, `jigo`, and `seceng`,
-- relative dates such as `kemarin`, `besok`, `lusa`, `minggu lalu`, and numeric day offsets,
-- `tanggal N` with explicit previous-month behavior,
-- category and transaction-type detection from bounded Indonesian phrases.
-
-The parser rejects multiple separate amount candidates and multiple separate date expressions. Date spans and explicit item quantities do not become amount candidates.
-
-The platform split is:
-
-- Browser: `SpeechRecognition` or `webkitSpeechRecognition` with `id-ID`.
-- Android: `@capacitor-community/speech-recognition` with inline recognition and `popup: false`.
-- Native code checks microphone permission before starting. It requests permission only from the untouched `prompt` state. Denied or rationale states never reopen a system prompt.
-
-The native plugin's `stop()` promise is not a reliable completion signal. `VoiceInput` sends `SpeechRecognition.stop()` without awaiting it and waits for the `listeningState` event with status `stopped`. Operation IDs invalidate late results. Preserve both behaviors when changing voice lifecycle code.
-
-The user reviews the parsed amount and description before saving. In the active Home flow, the category remains locked to the held category. Saving uses the same page validation as manual entry.
-
-### Subscription entry and renewal
-
-`src/components/SubscriptionManager.tsx` validates a new subscription before changing state. If the user selects the first-payment option, the component creates the payment transaction before it adds the subscription. Users can hold a row's drag handle and move it vertically. The reordered array flows through `Index.tsx`, so ledger persistence and backups keep the chosen order.
-
-`reconcileSubscriptions` applies this renewal policy:
-
-- Every paid occurrence due on or before the local current day becomes an expense.
-- An Rp0 occurrence advances the subscription schedule without creating a zero-value transaction.
-- Each expense uses its scheduled due date, not the reconciliation time.
-- Each occurrence uses its deterministic renewal ID.
-- The function advances `nextPaymentDate` in one pass.
-- Retries and remounts cannot add a renewal whose ID already exists.
-- One subscription can create at most 1,000 renewals in one pass.
-- If a subscription exceeds that bound, reconciliation leaves the subscription unchanged and emits no partial history for it.
-
-`Index.addReconciledTransactions` calls `mergeTransactionsIdempotently` before updating transaction state.
-
-### Notifications
-
-`src/domain/notification.ts` validates reusable reminder items. Each item stores an editable title and message, days before due, time, and the subscription IDs that use it. The title and message support `{name}`, `{amount}`, and `{due}` placeholders. One item can apply to several subscriptions and repeats for each billing cycle.
-
-The notification editor opens a dedicated 24-hour picker with separate hour and minute selectors instead of free-form time entry. On a subscription card, tapping the bell count toggles stacked tooltips with the assigned item names, such as `H-3`, and their times. Notification titles and messages only control the Android notification content. Android Back dismisses the topmost open menu, picker, form, or confirmation dialog before the app can exit. `src/platform/notifications.ts` resolves the title and message placeholders for each assigned subscription, owns Capacitor scheduling, serializes reschedules, caps Aureus at 64 pending native notifications, and sets `isExactNotification: false` on every item. The Android manifest removes `SCHEDULE_EXACT_ALARM`, so enabling notifications never opens the separate "Alarms & reminders" settings screen. The master switch is the only route that requests notification permission.
-
-The Notifications page under Others creates items and assigns them to subscriptions. Subscription rows show a bell count. Deleting a subscription removes its ID from reminder items without deleting those items.
-
-### Restore
-
-A confirmed restore replaces transactions, subscriptions, categories, and notification rules in one React batch. Restore is not a merge operation. Restored notification rules remain off until the user enables notifications on the current device.
-
-## Date rules
-
-The codebase distinguishes a calendar date from an instant:
-
-- A calendar date is `YYYY-MM-DD`. Subscription scheduling uses calendar dates.
-- An instant is a canonical ISO string. Transactions use instants.
-- Period filters interpret transaction instants in the user's local timezone.
-
-`src/domain/calendar-date.ts` owns calendar parsing, formatting, comparison, local conversion, and day arithmetic.
-
-Use these functions instead of native date-string shortcuts:
-
-| Requirement | Function |
-| --- | --- |
-| Format the user's local day | `formatLocalCalendarDate` |
-| Validate `YYYY-MM-DD` | `parseCalendarDateParts` |
-| Parse a day as local midnight | `parseLocalCalendarDate` |
-| Combine a selected day with a local clock | `calendarDateToLocalInstant` |
-| Add calendar days across DST and month boundaries | `addCalendarDays` |
-| Compare two valid calendar dates | `compareCalendarDates` |
-| Recover a legacy persisted day | `normalizePersistedCalendarDate` |
-
-Do not parse a date input with `new Date('YYYY-MM-DD')`. Do not derive a local date input with `toISOString().split('T')[0]`. Both forms apply UTC behavior and can shift the user's day.
-
-`src/domain/period.ts` owns monthly filtering for Activity and reports. `src/domain/dashboard-period.ts` owns Home filters, including month selection and the fixed 1, 7, 14, 30, 90, 180, and 365-day ranges.
-
-## Backup and restore
-
-`src/domain/backup.ts` owns the backup schema and validation.
-
-The current backup envelope is:
-
-```ts
-interface BackupEnvelope {
-	version: '6.0';
-	exportDate: string;
-	transactionCount: number;
-	subscriptionCount: number;
-	notificationCount: number;
-	transactions: Transaction[];
-	subscriptions: Subscription[];
-	categories: CategoryCatalog;
-	notifications: AppNotification[];
-	notificationPreferences: NotificationPreferences;
-}
-```
-
-Backup version `6.0` is separate from the numeric local ledger version `6`. Versions `2.0` through `5.0` remain read-only restore formats. Version 5 subscription rules become reusable reminder items. Missing notification data becomes an empty list with notifications off.
-
-Backup creation and import impose no fixed caps on file size, collection counts, or JSON nesting depth. Device memory and storage still constrain large backups. The absence of these caps does not bypass record validation or guarantee that every valid backup fits on every device.
-
-`decodeBackup` is strict and all-or-nothing. It validates the version, export date, declared counts, every record, and unique IDs. One invalid record rejects the complete backup.
-
-Version `2.0` is read-only compatibility for transaction-only backups. Restoring version `2.0` clears subscriptions after the confirmation dialog warns the user.
-
-`src/components/BackupRestore.tsx` validates the selected file before it displays replacement counts. Data changes only after explicit confirmation.
-
-## Reports and file export
-
-`src/components/MonthlyReports.tsx` calculates report totals from `filterTransactionsByPeriod`.
-
-CSV export uses `src/domain/csv.ts`:
-
-- `serializeCsvRows` uses RFC 4180 quoting and CRLF record separators.
-- String cells that start with `=`, `+`, `-`, or `@`, including after whitespace, receive an apostrophe prefix.
-- The exported file starts with a UTF-8 byte-order mark for spreadsheet compatibility.
-
-Browser exports create a Blob URL, activate a temporary download link, and revoke the URL.
-
-Android exports use `src/platform/export-file.ts`:
-
-- files go to `Directory.Cache`,
-- the relative directory is `aureus-exports/`,
-- file names use only `A-Z`, `a-z`, `0-9`, `.`, `_`, or `-`,
-- `@capacitor/share` opens the native share sheet.
-
-`NATIVE_EXPORT_DIRECTORY` must stay aligned with `android/app/src/main/res/xml/file_paths.xml`. The FileProvider exposes only `cache/aureus-exports/`.
-
-## Android structure and security policy
-
-`capacitor.config.ts` sets the application ID, app name, web directory, and CSS-based system-bar inset handling.
-
-Important Android files are:
+| `contract/NativeContracts.kt` | Shared records, `LedgerState`, `WriteResult`, repository and service interfaces. |
+| `domain/Validation.kt`, `CalendarDates.kt`, `Categories.kt` | Exact amounts, strings, IDs, local dates, instants, and category rules. |
+| `domain/LedgerQueries.kt` | `summary`, `history`, and `recent` queries. |
+| `domain/LedgerJson.kt`, `BackupCodec.kt` | Record validation and backup versions 2.0 through 6.0. |
+| `domain/SubscriptionEngine.kt`, `NotificationPlanner.kt` | Renewal catch-up and reminder planning. |
+| `domain/VoiceParser.kt` | Transcript-to-amount-and-description parsing. |
+| `storage/LedgerRepositoryFactory.kt` | One process-scoped repository. |
+| `storage/AtomicLedgerRepository.kt`, `NativeLedgerCodec.kt` | Serialized full-ledger writes and native envelope validation. |
+| `migration/LegacyWebStorageReader.kt`, `LegacyMigration.kt` | Raw legacy capture and strict conversion. |
+| `ui/AureusApp.kt`, `AureusViewModel.kt` | Composition, lifecycle refresh, write results, backup coordination, and warnings. |
+| `ui/OverviewScreen.kt`, `HistoryScreen.kt`, `TransactionSheet.kt` | Summary, history, manual entry, voice review, editing, and deletion. |
+| `ui/SettingsScreen.kt`, `CategoryScreen.kt`, `MigrationScreen.kt` | Settings, categories, backup confirmation, migration review, and recovery. |
+| `ui/AureusTheme.kt`, `UiComponents.kt` | Theme, Rupiah formatting, and date controls. |
+| `platform/AndroidVoiceInput.kt`, `BackupFiles.kt` | Android speech recognition, document import, and private JSON sharing. |
+| `platform/AndroidReminderScheduler.kt`, `ReminderState.kt`, reminder receivers | Inexact alarms, scheduling journal, delivery, and rescheduling. |
+| `platform/legacy/LegacyNotificationCleanup.kt` | Legacy alarm compatibility and journalled takeover. |
+
+Other relevant paths are:
 
 | Path | Responsibility |
 | --- | --- |
-| `android/app/build.gradle` | App identity, version properties, signing, R8, resources, and dependencies. |
-| `android/variables.gradle` | SDK and AndroidX versions. |
-| `android/app/src/main/AndroidManifest.xml` | Activity, permissions, backup policy, and FileProvider. |
-| `android/app/src/main/res/xml/backup_rules.xml` | Android 11 and lower backup exclusions. |
-| `android/app/src/main/res/xml/data_extraction_rules.xml` | Android 12 and newer cloud and device-transfer exclusions. |
-| `android/app/src/main/res/xml/file_paths.xml` | FileProvider export scope. |
-| `android/app/src/main/res/values-v27/styles.xml` | API 27 display-cutout attributes. |
-| `scripts/assert-android.mjs` | Static assertions over tracked Android policy. |
-| `scripts/assert-merged-manifest.mjs` | Assertions over the manifest produced by Gradle. |
+| `android/app/src/main/assets/migration/legacy-webstorage.html` | App-owned, read-only capture document. |
+| `android/app/src/main/java/com/capacitorjs/plugins/localnotifications/` | Platform-only compatibility receivers for old PendingIntents, not a Capacitor runtime. |
+| `android/app/src/main/AndroidManifest.xml`, `android/app/src/main/res/xml/` | Permissions, receivers, backup exclusions, and FileProvider policy. |
+| `android/build.gradle`, `android/settings.gradle`, `android/variables.gradle`, `android/app/build.gradle` | Native dependencies, identity, versions, and signing properties. |
+| `scripts/`, `.github/workflows/` | Static policies, version derivation, native build jobs, and APK handoff. |
+| `src/domain/` | Development-only TypeScript compatibility reference and existing oracle tests. |
 
-The manifest declares `INTERNET` and `RECORD_AUDIO`. The application sets `allowBackup="false"`, and both backup-rules files exclude every app-data domain. The FileProvider is not exported and grants access only through temporary URI permissions.
+Approved cleanup removed the React frontend, browser tooling, and disconnected generated Capacitor Gradle files. Original brand and native artwork remain. `src/domain/` remains development-only. The active Gradle graph includes only `:app`, not Capacitor plugin projects. It excludes obsolete web assets from APK packaging, and CI checks actual APK entries for web bundles. The native app has no browser runtime, normal-runtime WebView, localStorage persistence, or Capacitor bridge. The temporary migration reader is the sole WebView exception.
 
-The release build disables R8 bytecode minification and resource shrinking to preserve reflected Capacitor permission entry points. `scripts/assert-android.mjs` enforces both disabled flags. The configured `proguard-android-optimize.txt` does not enable shrinking by itself.
+## Financial records and queries
 
-`android/capacitor.settings.gradle` and `android/app/capacitor.build.gradle` are generated Capacitor files. `npx cap sync android` can rewrite them. Persistent native policy belongs in the app manifest, Gradle files, XML resources, `capacitor.config.ts`, and policy scripts.
+`LedgerSnapshot` keeps transactions, subscriptions, categories, notifications, and notification preferences together. Every financial change uses `LedgerRepository`; a transaction-only save must not discard hidden records.
 
-## Styling and accessibility contracts
+- Transaction amounts are `Long` whole Rupiah values from `1` through `999_999_999_999_999`. JSON numbers use exact decimal parsing before range checks. Monetary sums use `BigInteger`, not floating point.
+- Transaction IDs have at most 128 characters from `[A-Za-z0-9._~:+-]`. New IDs use `tx_` plus `UUID.randomUUID()`, with at most 32 collision attempts. Migration preserves imported IDs.
+- Required category and description limits are 100 and 500 UTF-16 code units after compatible normalization.
+- Transactions store `Instant`. Compatible JSON writes use UTC, exactly three millisecond digits, and `Z`, within years 0001 through 9999.
+- Forms use `LocalDate` and the current device `ZoneId`. New entries combine the selected day with the current local clock. Editing preserves the instant when the day is unchanged, or the original local clock when the day changes. Manual entry rejects future days without deleting imported future records.
+- Subscription dates are local calendar days. Amount zero is valid. Cycle length is 1 through 36,600 days. Subscription IDs allow at most 109 characters so renewal IDs fit.
+- Category names use NFKC, collapsed whitespace, and Indonesian case-folded uniqueness per type. Categories support add and delete, not rename. Deletion leaves transaction history unchanged. Expense category `Langganan` is reserved for automatic records.
 
-`src/index.css` is the active global stylesheet. `tailwind.config.ts` maps Tailwind names to its HSL custom properties.
+`LedgerQueries.summary` supports 1, 7, 14, 30, 90, 180, and 365 inclusive local days, all through today, or a calendar month. Category amounts and counts use that period. Category order uses lifetime frequency, with catalog order for ties.
 
-The active style contracts include:
+`LedgerQueries.history` filters month, type, category, and Indonesian case-folded description or category text. It sorts newest instants first and retains ledger order for ties. An absent month includes all stored history, including imported future records.
 
-- light and dark theme tokens,
-- AA-tested text and status colors,
-- a visible global `focus-visible` outline,
-- at least 44 CSS-pixel touch targets for common controls,
-- safe-area utilities for the sticky header, fixed bottom navigation, dialogs, and content offsets,
-- a neutral bottom dock with ordinary `4px` backdrop blur, transparent surfaces, bright rims, readable labels, and an inner blurred capsule for the active page,
-- `viewport-fit=cover` in `index.html`,
-- a global `prefers-reduced-motion: reduce` override.
+`LedgerQueries.recent` returns at most ten distinct amount-and-normalized-description pairs for the same type and category. It ignores the summary period and excludes `Langganan`.
 
-`capacitor.config.ts` asks Capacitor System Bars to expose CSS inset values. `safe-area-top`, `safe-area-bottom`, `main-safe-offset`, `pb-nav`, and dialog inset styles consume those values with `env(safe-area-inset-*)` fallbacks.
+## Native storage and legacy migration
 
-Dialogs use the shared Radix wrappers in `src/components/ui/dialog.tsx` and `alert-dialog.tsx`. Product dialogs preserve labels, initial focus, focus trapping, Escape behavior, focus return, and named icon controls.
+`AtomicLedgerRepository` uses one mutex for initialization, migration acceptance, mutations, restore, and reconciliation. Its private authoritative file is `Context.noBackupFilesDir/aureus/ledger.json`. `NativeLedgerCodec` stores `nativeSchemaVersion: 1`, a complete integer-version-6 ledger, and migration provenance. This envelope is not a portable backup.
 
-## Test structure
+Writes use Android `AtomicFile`, explicit `output.fd.sync()`, directory `Os.fsync`, and a strict reread. A changed snapshot publishes `LedgerState.Ready` or returns `WriteResult.Committed` only after a verified commit. A failed or uncertain commit blocks further normal writes through recovery instead of reporting success.
 
-Vitest runs `src/**/*.test.ts` and `src/**/*.test.tsx` in jsdom. `vitest.config.ts` fixes the test timezone to `Asia/Jakarta`. `src/test/setup.ts` installs DOM matchers and browser API stubs.
+`readLegacyWebStorage(context)` uses a temporary platform WebView in the default process and default profile. It intercepts `https://localhost/_migration.html` to preserve the old `https://localhost` origin. It does not run the React app. Network requests, navigation, file access, and content access are blocked. The reader uses `evaluateJavascript`, not a JavaScript interface bridge, and destroys the WebView after capture.
 
-The source test files cover these areas:
+The reader captures all raw localStorage key/value strings, including unknown keys, theme, malformed values, and stale mirrors. Its 16 KiB ASCII chunks use CRC32 and completion checks. The canonical archive is `Context.noBackupFilesDir/aureus/legacy-archive.json`. The reader writes an AtomicFile envelope with the exact capture payload and its SHA-256 digest, syncs the file descriptor and directories, and verifies the reread. Retries reuse this verified archive. A corrupt archive blocks recapture rather than replacing evidence with a later empty store.
 
-- transaction and subscription validation,
-- ledger hydration, persistence order, and ID collision behavior,
-- backup versions, strict restore, acceptance of large valid backups without collection or file-size caps, and full-state round trips,
-- local calendar arithmetic and timezone boundaries,
-- voice parsing and browser or native recognition lifecycle,
-- subscription catch-up and idempotency,
-- CSV formula and quoting safety,
-- Android export-directory scope,
-- dialogs, focus, keyboard controls, touch sizing, and navigation,
-- Home period behavior, category ranking, quick entry, safe areas, contrast, reduced motion, and axe checks,
-- lazy-feature loading and failure containment.
+`LegacyMigration.prepare` selects the highest present authoritative key, `aureusLedgerV6` down through `aureusLedgerV3`. Malformed authoritative data never falls back to stale mirrors. Only when no authoritative key exists can `transactions` and `subscriptions` supply the ledger. An empty result is valid only after complete successful capture.
 
-Two Node test files under `scripts/` cover bundle-budget behavior and Android version derivation. `npm run test:policy` runs them with Node's test runner.
+Missing or duplicate IDs, invalid records, unsupported fields, and lossy automatic conversion block migration. Known conversions produce `LedgerState.MigrationReview` with field paths and Indonesian explanations. The user accepts that review before commit. Capture or validation failures show `LedgerState.Recovery`, not an empty successful summary.
 
-## Command reference
+Recovery offers retry, raw archive sharing, and explicit replacement from a validated backup. There is no automatic reset or partial salvage. The reader owns the canonical archive; the repository consumes it without rewriting it. Migration never clears old WebStorage, old plugin preferences, or the archive. Native storage becomes authoritative after commit, with no dual writes or downgrade guarantee.
 
-| Command | Result |
+Background receivers call `initialize(allowLegacyMigration = false)`. They may load an existing native file but cannot capture WebView storage or create an empty ledger. Same-signature, in-place upgrade, archive durability, and process-death behavior remain release gates, not verified device facts.
+
+## Retained engines and platform services
+
+`SubscriptionEngine.reconcile` creates due positive expenses with deterministic IDs `renewal_<subscriptionId>_<YYYY-MM-DD>`, category `Langganan`, description `Perpanjangan: <name>`, and local noon on the scheduled date. Zero-cost occurrences advance the checkpoint without a transaction. More than 1,000 due occurrences leave that subscription unchanged, with no partial history and a visible warning. Renewals and checkpoints commit in the same snapshot. Editing or deleting a renewal does not reset its checkpoint.
+
+The visible lifecycle coordinator refreshes on launch, foreground, local midnight, date change, clock change, and timezone change. The approved order is initialization, migration review and commit if needed, reconciliation, then `scheduler.sync`. Services own all legacy cleanup and handoff inside serialized synchronization; the UI must not call cleanup independently. Receiver and lifecycle race safety, same-signature upgrade, and reminder delivery remain unverified.
+
+Reminder source retains channel `aureus-reminders`, `{name}`, `{amount}`, and `{due}` templates, a 64-pending limit, permission checks without prompts, and inexact AlarmManager delivery. `ReminderState.kt` records native schedules and takeover state. Compatibility receivers preserve the old component names before takeover. Cleanup cancels old alarm PendingIntents and keeps raw `NOTIFICATION_STORE` preferences. Cleanup or scheduling failures produce retry warnings. Exactly-once delivery across arbitrary crashes is not promised.
+
+`AndroidVoiceInput` attaches a listener before starting Android `SpeechRecognizer` with `id-ID`. Session generations reject late callbacks. Stop waits for a recognition callback rather than treating `stopListening()` as completion. Closing cancels and destroys the recognizer. The UI requests microphone permission only after an explicit voice action. Recognition never saves a transaction.
+
+`BackupFiles.importIntent` uses `ACTION_OPEN_DOCUMENT`. Reads and validation run off the main thread. Sharing uses JSON files under `cacheDir/aureus-exports/`, `${applicationId}.fileprovider`, temporary read permission, and the Android share sheet. The provider exposes only that cache directory, never the ledger or archive directory directly.
+
+## JSON backup compatibility
+
+`BackupCodec.encode` exports the compatible string-version `6.0` envelope, not the native storage envelope. It includes export date, declared counts, transactions, subscriptions, categories, notifications, and notification preferences.
+
+`BackupCodec.decode` validates before preview. Invalid current records, duplicate record IDs, invalid counts, or unsupported versions reject the file. Documented compatibility conversions produce warnings. Automatic WebStorage migration is stricter than backup compatibility and cannot silently omit unrepresentable records.
+
+| Backup version | Compatibility behavior |
 | --- | --- |
-| `npm ci` | Installs the exact locked npm graph. |
-| `npm run dev` | Starts Vite on port 8080. |
-| `npm run build` | Creates the production web build in `dist/`. |
-| `npm run typecheck` | Runs both TypeScript project checks without emitting files. |
-| `npm run lint` | Runs ESLint over the repository's TypeScript sources. |
-| `npm run test` | Runs the Vitest suite once. |
-| `npm run test:watch` | Runs Vitest in watch mode. |
-| `npm run test:policy` | Runs the Node policy tests in `scripts/`. |
-| `npm run bundle:check` | Checks the built Vite manifest and JavaScript budgets. |
-| `npm run css:assert` | Checks the production CSS output. |
-| `npm run brand:assert` | Checks Aureus branding assets and rejects stale template branding. |
-| `npm run android:assert` | Checks tracked Android privacy, export paths, display cutouts, disabled shrinking, version wiring, Local Notifications and System Bars configuration, App plugin version and Back-handler wiring, and launcher, splash, and palette contracts. |
-| `npm run ci:validate` | Parses workflow YAML and verifies required gates and full action SHA pins. |
-| `npm run check` | Runs typecheck, lint, Vitest, policy tests, build, bundle checks, production CSS assertions, branding assertions, Android assertions, and workflow validation. |
-| `npm run audit:prod` | Audits production dependencies through the npm advisory service. |
-| `npm run audit:all` | Audits all dependencies through the npm advisory service. |
-| `npm run ci` | Runs `check` and both npm audits. It does not run Gradle. |
-| `npm run sbom` | Writes `aureus-sbom.cdx.json` in CycloneDX format. |
+| `2.0` | Transactions only. Replacement clears hidden records and custom categories, with an explicit warning. |
+| `3.0` | Transactions and subscriptions in file order. Default categories and no reminders. |
+| `4.0` | Transactions, subscriptions, and categories. No reminders. |
+| `5.0` | Converts supported linked reminder rules. Warnings disclose consolidation, fallback values, and unrepresentable rules skipped by backup compatibility. |
+| `6.0` | Complete ledger data. Documented category and notification-link normalization produces warnings. |
 
-The bundle budgets in `scripts/check-bundle.mjs` are:
+Restore shows current and incoming counts plus version warnings, then requires explicit destructive confirmation. `LedgerRepository.restore` revalidates and atomically replaces the full snapshot. It never merges. It retains reminder rules but forces delivery off for every supported version, and keeps the raw migration archive. The UI attempts cancellation before reporting restore completion and distinguishes a saved restore from a failed reminder cancellation.
 
-| Budget | Limit |
+There are no fixed file-size, collection-count, or JSON-depth policy caps. Whole-file parsing still depends on available device memory and storage. Failed or cancelled file operations do not apply a replacement.
+
+## Native interface and privacy policy
+
+`AureusTheme.kt` defines light primary `#285AA8`, dark primary `#A9C8FF`, light background and surface `#F3F0E9`, and dark background and surface `#141916`. Original logo artwork keeps its original colors. The interface uses Indonesian labels, system sans typography, a 36 sp tabular total, and Material 3 controls. Red denotes destructive actions or errors, not ordinary expenses.
+
+The source uses safe drawing and IME insets and explicit Back handling. Minimum 48 dp touch targets, TalkBack, large fonts, contrast, system animation settings, and IME-first Back still require Android verification. Static source checks do not establish accessibility compliance.
+
+The manifest retains `INTERNET`, `RECORD_AUDIO`, `POST_NOTIFICATIONS`, and `RECEIVE_BOOT_COMPLETED`. It removes exact-alarm permissions, disables cleartext traffic and Android backup, and keeps the FileProvider and reminder receivers non-exported. Both backup-rule files exclude cloud backup and device transfer. Financial JSON and transcripts do not belong in logs.
+
+## Toolchain and command reference
+
+The native build uses the checked-in Gradle 8.14.3 wrapper, AGP 8.13.2, Kotlin and Compose compiler plugin 2.3.10, and Compose BOM 2025.10.01. CI uses Temurin 21 with Java and Kotlin bytecode target 17. SDK levels are min 24, compile 36, target 36, with build tools 36.0.0. `android/variables.gradle` holds the remaining fixed dependency pins. Minification and resource shrinking remain disabled.
+
+The root package is `aureus-android-tooling@2.5.6`, with no production dependencies and a development-only lockfile. npm runs policy and reference tooling, not application builds. Node is `>=22 <23`, pinned to 22.22.3 in CI. npm is `>=10 <11`, with `npm@10.9.8`. `vitest.config.ts` uses Node for the nine retained domain suites. The package pins Vitest 4.1.12. Old npm web build, dev, and UI-test scripts are absent.
+
+| Command | Scope |
 | --- | --- |
-| Initial JavaScript | 500,000 bytes |
-| Initial gzip JavaScript | 170,000 bytes |
-| One initial JavaScript chunk | 600,000 bytes |
+| `npm run check` | Existing release-version policy tests, branding assertions, native source assertions, and workflow validation. No Kotlin compilation. |
+| `npm run test:policy` | Existing Node tests for release-version derivation. |
+| `npm run brand:assert` | Original artwork, native launch resources, and Compose palette source assertions. |
+| `npm run android:assert` | Native build pins, identity, manifest, storage/export restrictions, and adapter source policies. |
+| `npm run ci:validate` | Workflow triggers, signing handoff, required gates, and full action SHA pins. |
+| `npm run check:legacy-reference` | Nine existing TypeScript domain suites. Development-only compatibility evidence. |
+| `npm run audit:prod`, `npm run audit:all` | Retained npm tooling graph, not native dependencies. |
+| `npm run ci` | `check` and both npm audits. No Gradle execution. |
+| `npm run sbom` | `aureus-tooling-sbom.cdx.json`, not an APK SBOM. |
 
-`npm run bundle:check` requires a current `dist/.vite/manifest.json`, so `npm run build` runs before it in the aggregate check.
+In a provisioned build environment, the workflows run these commands from `android/`:
 
-The local Android regression sequence is:
-
-```bash
-npm run build
-npx cap sync android
-cd android
-./gradlew testDebugUnitTest lintDebug assembleDebug testReleaseUnitTest lintRelease assembleRelease
-cd ..
-node scripts/assert-merged-manifest.mjs \
-	android/app/build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml
+```sh
+./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug processDebugMainManifest
+./gradlew --no-daemon testReleaseUnitTest lintRelease assembleRelease processReleaseMainManifest
 ```
 
-## CI and release automation
+From the repository root, the merged-manifest gates are:
 
-`.github/workflows/android-build.yml` runs for pull requests and pushes to `main`. It uses Ubuntu 24.04, Node 22.22.3, npm 10.9.8, Java 21, and Android API 36.
+```sh
+node scripts/assert-merged-manifest.mjs android/app/build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml debug
+node scripts/assert-merged-manifest.mjs android/app/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml release
+```
 
-The workflow runs:
+These require real Gradle outputs. A source manifest is not a substitute. The current Android tests are `AppIdentityTest.java` and `AppLaunchInstrumentedTest.java`. No Kotlin finance test ports exist. Running Gradle unit-test tasks alone would not establish native finance coverage.
 
-1. `npm ci`.
-2. `npm run check`.
-3. Both npm audits.
-4. SBOM generation.
-5. `npx cap sync android`.
-6. An npm lockfile-drift check.
-7. Android unit tests, Android lint, debug assembly, and merged-manifest processing.
-8. Merged-manifest security assertions.
-9. Debug APK checksum generation.
+## CI, releases, and pending evidence
 
-The uploaded debug APK uses Android's debug key. It is a diagnostic artifact with seven-day retention, not a release download.
+`.github/workflows/android-build.yml` preserves pull-request and push-to-`main` triggers. It runs npm policies, retained-tooling audits, lockfile-drift checks, native debug and release tasks, merged-manifest assertions, and APK packaging checks. It uploads a debug-key diagnostic APK, checksum, and tooling-only SBOM with seven-day retention. It does not run `cap sync` or build the old web app.
 
-`.github/workflows/android-release.yml` runs for strict `vMAJOR.MINOR.PATCH` tags or manual dispatch.
+`.github/workflows/android-release.yml` preserves tag and manual-dispatch paths. `scripts/derive-version.mjs` validates strict `vMAJOR.MINOR.PATCH` tags and derives `MAJOR * 1_000_000 + MINOR * 1_000 + PATCH`, with minor and patch limited to 999. Manual dispatch accepts `version_name` and positive `version_code` and remains artifact-only. Tag builds hand one signed `aureus-vMAJOR.MINOR.PATCH.apk` to the separate GitHub Release job. Manual APK artifacts have 14-day retention.
 
-- The tag determines `versionName`.
-- `scripts/derive-version.mjs` calculates `versionCode` as `MAJOR * 1_000_000 + MINOR * 1_000 + PATCH`.
-- Minor and patch values cannot exceed 999.
-- The workflow signs every release with the same private Aureus key so a newer APK can update an installed older version.
-- Signing requires `AUREUS_ANDROID_KEYSTORE_BASE64`, `AUREUS_ANDROID_KEYSTORE_PASSWORD`, `AUREUS_ANDROID_KEY_ALIAS`, and `AUREUS_ANDROID_KEY_PASSWORD` in GitHub Actions secrets.
-- A successful tag creates a GitHub Release containing one installable file named `aureus-vMAJOR.MINOR.PATCH.apk`. GitHub adds source ZIP and TAR archives automatically.
-- Manual runs accept `version_name` and a positive `version_code`, then upload the validated APK as an Actions artifact without creating a GitHub Release.
+Signing still uses `AUREUS_ANDROID_KEYSTORE_BASE64`, `AUREUS_ANDROID_KEYSTORE_PASSWORD`, `AUREUS_ANDROID_KEY_ALIAS`, and `AUREUS_ANDROID_KEY_PASSWORD`. The workflow uses a private temporary keystore, `ORG_GRADLE_PROJECT_AUREUS_*` properties, and `apksigner` verification. These preserved references do not prove the certificate matches the installed release. A future release must verify that identity and use a version code above the actual latest artifact. No workflow, push, tag, or release was triggered for this documentation update.
 
-GitHub Actions use reviewed full commit SHAs. `scripts/validate-ci.mjs` rejects unreviewed pins and mutable action tags. Automated dependency pull requests are disabled. Dependency upgrades are manual and must update `package.json`, `package-lock.json`, compatibility checks, and reviewed action pins as applicable.
+Previously reported checks include passing npm policies, 140 passing TypeScript oracle tests, and zero vulnerabilities in lockfile audits. Local oracle tests still used installed Vitest 4.1.10, not the patched lockfile's 4.1.12. This consistency pass did not rerun those checks. Cross-module source inspection is complete. Clean-install evidence remains pending. Native dependency resolution, compilation, lint, generated-manifest checks, native finance coverage, and runtime checks remain NOT RUN here.
 
-## Change lookup
-
-Use this map to find the first relevant implementation and regression tests.
-
-| Change | Primary files | Primary tests or checks |
-| --- | --- | --- |
-| Transaction fields or limits | `src/domain/types.ts`, `transaction-validation.ts`, `ledger.ts` | `transaction-validation.test.ts`, `ledger.test.ts`, `backup.test.ts` |
-| Manual transaction entry | `QuickTransactionEntry.tsx`, `TransactionForm.tsx`, `transaction-action.ts`, `Index.tsx` | `QuickTransactionEntry.test.tsx`, `TransactionForm.test.tsx`, `transaction-action.test.ts` |
-| Voice amount, type, date, or category parsing | `voice-parser.ts`, `categories.ts` | `voice-parser.test.ts` |
-| Voice permission or recognizer lifecycle | `QuickTransactionEntry.tsx`, `VoiceInput.tsx`, `capacitor.config.ts`, Android manifest | `QuickTransactionEntry.test.tsx`, `QuickTransactionEntry.native.test.tsx`, `VoiceInput.test.tsx`, `VoiceInput.native.test.tsx`, Android assertions |
-| Subscription validation or renewal | `subscription.ts`, `SubscriptionManager.tsx`, `id.ts` | `subscription.test.ts`, `SubscriptionManager.test.tsx`, `id.test.ts`, `ledger.test.ts` |
-| Notification validation, permission, or scheduling | `notification.ts`, `NotificationManager.tsx`, `notifications.ts`, Android manifest | `notification.test.ts`, `NotificationManager.test.tsx`, `notifications.test.ts`, Android assertions |
-| Storage or migration | `ledger.ts`, `backup.ts`, `subscription.ts` | `ledger.test.ts`, `backup.test.ts`, `subscription-storage.test.ts` |
-| Backup schema or restore UX | `backup.ts`, `BackupRestore.tsx`, `Index.tsx` | `backup.test.ts`, `BackupRestore.test.tsx` |
-| Date or period behavior | `calendar-date.ts`, `period.ts`, `dashboard-period.ts` | `calendar-date.test.ts`, `period.test.ts`, `dashboard-period.test.ts`, affected component tests |
-| Activity history, filters, edit, or delete | `ActivityScreen.tsx` | `ActivityScreen.test.tsx`, `Index.test.tsx` |
-| CSV export | `csv.ts`, `MonthlyReports.tsx`, `export-file.ts` | `csv.test.ts`, `export-file.test.ts` |
-| Navigation or tab composition | `Header.tsx`, `BottomNav.tsx`, `Index.tsx` | `Header.test.tsx`, `BottomNav.test.tsx`, `Index.test.tsx` |
-| Theme, safe areas, contrast, or motion | `index.css`, `tailwind.config.ts`, `use-theme.ts`, `Header.tsx`, `MoreMenu.tsx`, `index.html` | `styles.test.ts`, `ControlSizing.test.tsx`, `Header.test.tsx`, `MoreMenu.test.tsx`, `npm run android:assert` |
-| Shared controls | `src/components/ui/` | Component tests and `Index.test.tsx` axe coverage |
-| Android privacy or file sharing | Manifest and XML resources, `export-file.ts`, `capacitor.config.ts` | `assert-android.mjs`, `assert-merged-manifest.mjs`, `export-file.test.ts` |
-| CI gate or action pin | `.github/workflows/`, `scripts/validate-ci.mjs` | `npm run ci:validate` |
-| Release versioning | `android-release.yml`, `derive-version.mjs`, `android/app/build.gradle` | `derive-version.test.mjs`, release workflow |
-| Dependency update | `package.json`, `package-lock.json`, native compatibility files | `npm run ci`, `npx cap sync android`, Gradle gates |
-
-## Non-negotiable implementation rules
-
-These rules protect data correctness and platform security:
-
-- Keep transaction and subscription validation in `src/domain/`. UI input constraints are not validation boundaries.
-- Route active transaction writes through `Index.addTransaction` or the idempotent reconciliation merge.
-- Generate financial IDs with `src/domain/id.ts`. Do not add weak random or timestamp-only IDs.
-- Keep renewal IDs deterministic by subscription ID and due date.
-- Keep the authoritative ledger write ahead of the legacy mirror writes.
-- Do not overwrite malformed persisted data during startup.
-- Keep backup restore strict, all-or-nothing, and confirmed before replacement.
-- Keep backup version `6.0` distinct from ledger version `6`.
-- Use `calendar-date.ts` for calendar inputs and subscription arithmetic.
-- Keep Home totals, category amounts, and displayed counts on the selected dashboard period. Rank categories by their all-time transaction frequency so the order does not reset when the period or day changes.
-- Keep CSV formula neutralization and RFC 4180 escaping.
-- Keep Android exports inside `cache/aureus-exports/` and keep the TypeScript and FileProvider paths equal.
-- Keep Android backup disabled in the manifest and both extraction-rule files.
-- Do not await native `SpeechRecognition.stop()` as the release signal.
-- Keep lazy feature errors contained by `LazyFeature`.
-- Keep safe-area and reduced-motion behavior in the active global stylesheet.
-- Use npm and commit `package-lock.json`. Do not add a second package-manager lockfile.
-- Keep technical facts in this file and agreed user interactions in [behavior.md](behavior.md). Cross-link the documents instead of duplicating technical details. Do not describe future behavior as already implemented.
+There is no local JDK or Android SDK. Local tool installation, builds that bootstrap tools, commits, pushes, releases, and device access or installation are outside the current authorization. Open release gates include same-signature upgrade, exact legacy capture, corrupt-data recovery, atomic-write failure and process death, backup round trips, reminder handoff and delivery, speech, document sharing, and Android accessibility and Back behavior. The contract keeps the full acceptance list. Source presence and passing static checks do not close those gates.
