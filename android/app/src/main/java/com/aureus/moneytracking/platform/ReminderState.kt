@@ -94,8 +94,11 @@ internal class ReminderStateFile(context: Context) {
             throw failure
         }
         for (directory in listOf(parent, root)) {
-            val descriptor = Os.open(directory.absolutePath, OsConstants.O_RDONLY or OsConstants.O_DIRECTORY, 0)
-            try { Os.fsync(descriptor) } finally { Os.close(descriptor) }
+            val descriptor = Os.open(directory.absolutePath, OsConstants.O_RDONLY, 0)
+            try {
+                if (!OsConstants.S_ISDIR(Os.fstat(descriptor).st_mode)) throw IOException("Lokasi sinkronisasi bukan direktori.")
+                Os.fsync(descriptor)
+            } finally { Os.close(descriptor) }
         }
         if (read() != state) throw IOException("Antrean pengingat gagal diverifikasi.")
     }

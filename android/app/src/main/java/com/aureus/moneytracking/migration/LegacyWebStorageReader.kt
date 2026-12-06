@@ -413,8 +413,9 @@ private fun archivePayload(archive: AtomicFile, payload: String): LegacyWebSnaps
 }
 
 private fun syncDirectory(directory: File) {
-    val descriptor = Os.open(directory.absolutePath, OsConstants.O_RDONLY or OsConstants.O_DIRECTORY, 0)
+    val descriptor = Os.open(directory.absolutePath, OsConstants.O_RDONLY, 0)
     try {
+        if (!OsConstants.S_ISDIR(Os.fstat(descriptor).st_mode)) throw IOException("Sync target is not a directory.")
         Os.fsync(descriptor)
     } finally {
         Os.close(descriptor)

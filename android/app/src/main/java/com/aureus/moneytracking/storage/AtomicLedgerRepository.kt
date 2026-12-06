@@ -250,7 +250,10 @@ internal class AtomicLedgerRepository(private val context: Context) : LedgerRepo
     }
 
     private fun syncDirectory(directory: File) {
-        val descriptor = Os.open(directory.absolutePath, OsConstants.O_RDONLY or OsConstants.O_DIRECTORY, 0)
-        try { Os.fsync(descriptor) } finally { Os.close(descriptor) }
+        val descriptor = Os.open(directory.absolutePath, OsConstants.O_RDONLY, 0)
+        try {
+            if (!OsConstants.S_ISDIR(Os.fstat(descriptor).st_mode)) throw IOException("Lokasi sinkronisasi bukan direktori")
+            Os.fsync(descriptor)
+        } finally { Os.close(descriptor) }
     }
 }
