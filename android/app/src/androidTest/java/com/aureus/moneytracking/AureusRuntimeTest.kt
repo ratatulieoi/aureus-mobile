@@ -319,10 +319,19 @@ class AureusRuntimeTest {
         val text = ui.onNode(matcher, useUnmergedTree = true).assertIsDisplayed()
         val node = text.fetchSemanticsNode()
         val bounds = node.boundsInWindow
-        assertTrue("Clipped text: $matcher", bounds.width + 1 >= node.size.width && bounds.height + 1 >= node.size.height)
+        val label = matcher.description
+        assertTrue("Clipped $label: $bounds vs ${node.size}", bounds.width + 1 >= node.size.width && bounds.height + 1 >= node.size.height)
+        val results = mutableListOf<TextLayoutResult>()
         text.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { layout ->
-            val results = mutableListOf<TextLayoutResult>()
-            assertTrue("Overflow: $matcher", layout(results) && results.isNotEmpty() && results.none { it.hasVisualOverflow })
+            assertTrue("No text layout for $label", layout(results) && results.isNotEmpty())
+        }
+        for (result in results) {
+            val paragraph = result.multiParagraph
+            assertFalse(
+                "Overflow $label: ${result.size}, paragraph ${paragraph.width} × ${paragraph.height}, " +
+                    "exceeded lines=${paragraph.didExceedMaxLines}, constraints=${result.layoutInput.constraints}",
+                result.hasVisualOverflow,
+            )
         }
     }
 

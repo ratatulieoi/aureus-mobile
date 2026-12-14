@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
+import android.util.Log
 import com.aureus.moneytracking.platform.legacy.LegacyNotificationCleanup
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -55,9 +56,11 @@ internal object ReminderBroadcast {
                 ReminderCoordinator.backgroundFailure.set(true)
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
-                // Never wait for the coordinator or disk in the failure path.
+            } catch (failure: Exception) {
                 ReminderCoordinator.backgroundFailure.set(true)
+                // Messages and intent extras can contain private ledger data. Log code locations only.
+                val site = failure.stackTrace.firstOrNull { it.className.startsWith("com.aureus.moneytracking.") }
+                Log.w("AureusReminders", "${receiver.javaClass.simpleName}: ${failure.javaClass.name} at $site")
             } finally {
                 finish()
             }

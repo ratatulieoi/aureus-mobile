@@ -57,6 +57,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
@@ -218,7 +219,7 @@ private fun DockTabs(
                     ) {
                         Icon(tab.icon, null, Modifier.size(23.dp), colors.onSurface)
                         Text(
-                            tab.label, color = colors.onSurface, maxLines = 1, softWrap = false,
+                            AnnotatedString(tab.label), color = colors.onSurface, maxLines = 1, softWrap = false,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
                             fontSize = slots.fontSize.sp, lineHeight = (slots.fontSize * 1.35f).sp, letterSpacing = 0.sp,

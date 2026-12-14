@@ -6,6 +6,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import java.math.BigInteger
@@ -56,7 +57,7 @@ fun MoneyText(
     align: TextAlign = TextAlign.End,
 ) {
     Text(
-        text = rupiah(amount, signed),
+        text = AnnotatedString(rupiah(amount, signed)),
         modifier = modifier,
         style = style.copy(fontFeatureSettings = "tnum"),
         color = color,

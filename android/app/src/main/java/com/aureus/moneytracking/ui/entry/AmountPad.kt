@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.aureus.moneytracking.contract.TRANSFER_FEE_CATEGORY
@@ -76,7 +77,8 @@ internal fun AmountLine(
                 Text(label, style = type.labelMedium, color = if (active) colors.primary else colors.onSurfaceVariant)
                 if (expression) Text(AmountExpression.format(raw), style = type.bodyLarge, color = colors.onSurfaceVariant)
                 Text(
-                    text = formatted,
+                    // Compose 1.9.4 recomputes plain String semantics at the parent's max width.
+                    text = AnnotatedString(formatted),
                     modifier = Modifier.testTag(if (fee) "entry.fee" else "entry.amount"),
                     style = when {
                         !active -> type.titleLarge

@@ -66,10 +66,29 @@ class ReminderPlatformTest {
 
         // A real plugin broadcast during migration posts once and leaves the store intact.
         val fired = old.copy(id = 100_000_002, at = past)
-        val broadcast = save(fired)
-        context.sendBroadcast(broadcast)
+        // Android can send BOOT_COMPLETED when instrumentation releases a force-stopped package.
+        // Never expose a past one-shot with neither a registered operation nor delivery evidence.
+        val (broadcast, firing) = ReminderCoordinator.mutex.withLock {
+            val intent = save(fired)
+            val pending = checkNotNull(PendingIntent.getBroadcast(context, fired.id, intent, PendingIntent.FLAG_UPDATE_CURRENT or mutable))
+            intent to pending
+        }
         val firedKey = PendingReminder(fired, "").key
-        await { firedKey in store.read().legacyDelivered && notifications.activeNotifications.any { it.id == fired.id } }
+        try {
+            ReminderCoordinator.mutex.withLock {
+                LegacyNotificationCleanup.restoreLocked(context)
+                assertFalse("Boot restore marked a live alarm as unresolved", store.read().backgroundFailure)
+                assertNotNull(oldIntent(fired.id))
+            }
+            firing.send()
+            await { firedKey in store.read().legacyDelivered && notifications.activeNotifications.any { it.id == fired.id } }
+        } finally {
+            firing.cancel()
+        }
+        ReminderCoordinator.mutex.withLock {
+            LegacyNotificationCleanup.restoreLocked(context)
+            assertFalse("Boot restore marked a delivered alarm as unresolved", store.read().backgroundFailure)
+        }
         assertFalse(LegacyNotificationCleanup.hasNativeFile(context))
         notifications.cancel(fired.id)
         await { notifications.activeNotifications.none { it.id == fired.id } }
