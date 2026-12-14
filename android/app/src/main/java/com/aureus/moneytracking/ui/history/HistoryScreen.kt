@@ -83,7 +83,7 @@ fun HistoryScreen(state: ScreenState, actions: AppActions, bottomPadding: Dp) {
     }
 }
 
-private enum class Filter(val title: String) { TYPE("Jenis"), CATEGORY("Kategori"), ACCOUNT("Akun") }
+private enum class Filter(val title: String) { CATEGORY("Kategori"), ACCOUNT("Akun") }
 
 private val TransactionType.label: String
     get() = when (this) {
@@ -129,7 +129,6 @@ private fun HistoryControls(state: ScreenState, actions: AppActions, data: Histo
         FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (option in Filter.entries) {
                 val value = when (option) {
-                    Filter.TYPE -> query.type?.label
                     Filter.CATEGORY -> query.category
                     Filter.ACCOUNT -> query.accountId?.let { id -> state.snapshot.accounts.firstOrNull { it.id == id }?.name }
                 }
@@ -142,7 +141,28 @@ private fun HistoryControls(state: ScreenState, actions: AppActions, data: Histo
                 )
             }
         }
-        if (data != null && data.count > 0) {
+        if (data != null) {
+            FlowRow(
+                Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                for (type in TransactionType.entries) {
+                    FilterChip(
+                        selected = query.type == type,
+                        onClick = { apply(query.copy(type = if (query.type == type) null else type)) },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        label = {
+                            Column {
+                                Text(type.label)
+                                when (type) {
+                                    INCOME -> MoneyText(data.income, signed = true, color = MaterialTheme.colorScheme.tertiary)
+                                    EXPENSE -> MoneyText(-data.expense)
+                                    TRANSFER -> Unit
+                                }
+                            }
+                        },
+                    )
+                }
+            }
             FlowRow(
                 Modifier.fillMaxWidth().padding(top = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -165,14 +185,6 @@ private fun HistoryControls(state: ScreenState, actions: AppActions, data: Histo
         text = {
             LazyColumn {
                 when (option) {
-                    Filter.TYPE -> {
-                        item { Choice("Semua jenis", query.type == null) { apply(query.copy(type = null)) } }
-                        items(TransactionType.entries) { type ->
-                            Choice(type.label, query.type == type) {
-                                apply(if (type == query.type) query else query.copy(type = type, category = null))
-                            }
-                        }
-                    }
                     Filter.CATEGORY -> {
                         item { Choice("Semua kategori", query.category == null) { apply(query.copy(category = null)) } }
                         items(data.categories) { name ->

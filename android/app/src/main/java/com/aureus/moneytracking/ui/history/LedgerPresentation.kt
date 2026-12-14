@@ -35,6 +35,8 @@ internal class HistoryView(
     val lines: List<HistoryLine>,
     val count: Int,
     val net: BigInteger,
+    val income: BigInteger,
+    val expense: BigInteger,
     val categories: List<String>,
     val accounts: Map<String, String>,
     val hasTransfers: Boolean,
@@ -42,6 +44,16 @@ internal class HistoryView(
 
 internal fun historyView(snapshot: LedgerSnapshot, query: HistoryQuery, now: Instant, zone: ZoneId): HistoryView {
     val rows = LedgerQueries.history(snapshot, query, zone)
+    val scope = LedgerQueries.history(snapshot, query.copy(type = null), zone)
+    var income = BigInteger.ZERO
+    var expense = BigInteger.ZERO
+    for ((month, entries) in scope.groupBy { YearMonth.from(it.date.atZone(zone)) }) {
+        val totals = LedgerQueries.summary(
+            snapshot.copy(transactions = entries), EXPENSE, LedgerPeriod.Month(month), now, zone,
+        )
+        income += totals.income
+        expense += totals.expense
+    }
     val categories = linkedSetOf<String>()
     for (type in TransactionType.entries) {
         if (query.type == null || type == query.type) categories += Categories.list(snapshot.categories, type)
@@ -63,7 +75,7 @@ internal fun historyView(snapshot: LedgerSnapshot, query: HistoryQuery, now: Ins
         entries.mapTo(lines) { HistoryLine.Entry(it) }
     }
     return HistoryView(
-        lines, rows.size, net, categories.toList(), snapshot.accounts.associate { it.id to it.name },
+        lines, rows.size, net, income, expense, categories.toList(), snapshot.accounts.associate { it.id to it.name },
         rows.any { it.type == TRANSFER },
     )
 }

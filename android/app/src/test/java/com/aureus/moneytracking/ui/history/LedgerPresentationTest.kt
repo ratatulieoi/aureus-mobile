@@ -73,6 +73,35 @@ class LedgerPresentationTest {
         assertEquals(ZERO, historyView(snapshot, queries.last(), now, zone).net)
     }
 
+    @Test fun historySubtotalsIgnoreOnlyTypeAndKeepSearchCategoryMonthAndAccountScope() {
+        val source = snapshot.copy(transactions = snapshot.transactions + listOf(
+            salary.copy(id = "matching", category = "Belanja", description = "Belanja mingguan", accountId = "bank"),
+            salary.copy(id = "other-account", category = "Belanja", description = "Belanja mingguan"),
+            salary.copy(id = "other-search", category = "Belanja", description = "Bonus", accountId = "bank"),
+        ))
+        val query = HistoryQuery(month, EXPENSE, "Belanja", "mingguan", "bank")
+        for (type in listOf(null, INCOME, EXPENSE, TRANSFER)) {
+            val view = historyView(source, query.copy(type = type), now, zone)
+            assertEquals(3_000_000.toBigInteger(), view.income)
+            assertEquals(125_000.toBigInteger(), view.expense)
+        }
+        val expenses = historyView(source, query, now, zone)
+        assertEquals(1, expenses.count)
+        assertEquals((-125_000).toBigInteger(), expenses.net)
+        val noTransfers = historyView(source, query.copy(type = TRANSFER), now, zone)
+        assertEquals(0, noTransfers.count)
+        assertEquals(ZERO, noTransfers.net)
+        val fee = historyView(snapshot, HistoryQuery(month, INCOME, TRANSFER_FEE_CATEGORY, "isi", "bank"), now, zone)
+        assertEquals(ZERO, fee.income)
+        assertEquals(2_500.toBigInteger(), fee.expense)
+        val all = historyView(snapshot, HistoryQuery(type = EXPENSE), now, zone)
+        assertEquals(3_200_000.toBigInteger(), all.income)
+        assertEquals(627_500.toBigInteger(), all.expense)
+        val emptyScope = historyView(snapshot, HistoryQuery(text = "tidakditemukan"), now, zone)
+        assertEquals(ZERO, emptyScope.income)
+        assertEquals(ZERO, emptyScope.expense)
+    }
+
     @Test fun categoryChoicesKeepHistoricCategoriesAndSystemFeesWithoutMixingIncome() {
         val historic = spending.copy(id = "old", category = "Warung")
         val source = snapshot.copy(transactions = snapshot.transactions + historic)
@@ -112,7 +141,10 @@ class LedgerPresentationTest {
         assertEquals("9999999999999990000".toBigInteger(), report.expense)
         assertEquals(-report.expense, report.net)
         assertEquals(ZERO, report.income)
-        assertEquals(report.net, historyView(large, HistoryQuery(month = month), now, zone).net)
+        val history = historyView(large, HistoryQuery(month = month), now, zone)
+        assertEquals(report.net, history.net)
+        assertEquals(report.expense, history.expense)
+        assertEquals(ZERO, history.income)
         assertEquals(10_000, report.count)
     }
 
