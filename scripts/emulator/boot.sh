@@ -15,6 +15,8 @@ sudo chmod g+rw /dev/kvm
 "$emulator" -version
 adb version
 grep '^Pkg.Revision' "$ANDROID_HOME/system-images/android-36/google_apis/x86_64/source.properties"
+export ANDROID_AVD_HOME="$RUNNER_TEMP/aureus-avd"
+mkdir -p "$ANDROID_AVD_HOME"
 avdmanager create avd --force --name aureus --package "$image" --device pixel_4 <<<no
 adb start-server
 nohup "$emulator" -avd aureus -port 5554 -accel on -cores 2 -memory 3072 \
