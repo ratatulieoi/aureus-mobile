@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ContentValues
 import android.content.pm.PackageManager
 import android.provider.MediaStore
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.core.view.ViewCompat
@@ -100,9 +101,9 @@ class AureusGalleryTest {
 
     @Test fun emptyDestinations() = gallery(empty = true) {
         shot("home-empty")
-        tap("Catat dengan suara"); visible(hasText("Batal") and hasAnyAncestor(isDialog())); shot("home-voice-category-picker"); back()
-        tap("Hari ini"); visible(hasText("Pilih bulan")); shot("home-month-picker"); back()
-        tap("Pilih rentang hari"); visible(hasText("Semua hingga hari ini")); shot("home-period-picker"); back()
+        tap("Catat dengan suara"); visible(hasText("Batal") and hasAnyAncestor(isDialog())); shot("home-voice-category-picker"); back(hasText("Batal") and hasAnyAncestor(isDialog()), hasText("Catat pengeluaran"))
+        tap("Hari ini"); visible(hasText("Pilih bulan")); shot("home-month-picker"); back(hasText("Pilih bulan"), hasText("Catat pengeluaran"))
+        tap("Pilih rentang hari"); visible(hasText("Semua hingga hari ini")); shot("home-period-picker"); back(hasText("Semua hingga hari ini"), hasText("Catat pengeluaran"))
         scroll(hasText("Lihat semua kategori")).performClick()
         scroll(hasText("Tampilkan lebih sedikit")); shot("home-expanded-categories")
         tab("Riwayat"); visible(hasText("Belum ada transaksi")); shot("history-empty")
@@ -118,18 +119,21 @@ class AureusGalleryTest {
         val description = scroll(hasTestTag("entry.description"))
         description.performClick(); awaitIme(true)
         description.performTextInput("Perjalanan ke stasiun"); shot("entry-keyboard")
-        back(); awaitIme(false); shot("entry-keyboard-dismissed")
+        device.pressBack(); awaitIme(false)
+        visible(hasTestTag("entry.description")).assertTextContains("Perjalanan ke stasiun")
+        shot("entry-keyboard-dismissed")
         scroll(hasText("Hari ini"))
-        tap("Hari ini"); visible(hasText("Tanggal lain") and hasSetTextAction()); shot("entry-date-picker"); back()
-        tap("Utama"); visible(hasText("Kelola akun")); shot("entry-account-picker"); back()
-        scroll(hasText("Gunakan lagi")).performClick(); visible(hasText("Gunakan transaksi sebelumnya")); shot("entry-reuse"); back()
-        back(); visible(hasText("Buang perubahan?")); shot("entry-discard"); tap("Buang")
+        tap("Hari ini"); visible(hasText("Tanggal lain") and hasSetTextAction()); shot("entry-date-picker"); back(hasText("Tanggal lain") and hasSetTextAction(), hasText("Transaksi baru"))
+        tap("Utama"); visible(hasText("Kelola akun")); shot("entry-account-picker"); back(hasText("Kelola akun"), hasText("Transaksi baru"))
+        scroll(hasText("Gunakan lagi")).performClick(); visible(hasText("Gunakan transaksi sebelumnya")); shot("entry-reuse"); back(hasText("Gunakan transaksi sebelumnya"), hasText("Transaksi baru"))
+        device.pressBack(); visible(hasText("Buang perubahan?")); shot("entry-discard"); tap("Buang")
         tap("Tambah transaksi"); tap("Pemasukan"); tap("Pilih kategori"); tap("Gaji")
         keys("5", "000", "000"); shot("entry-income")
     }
 
     @Test fun voiceDenial() = gallery {
-        tap("Transportasi"); tap("Catat dengan suara")
+        tap(hasText("Transportasi") and hasText("1 transaksi") and hasClickAction())
+        visible(hasText("Pengeluaran") and isHeading()); tap("Catat dengan suara")
         val deny = By.res(Pattern.compile(".*permissioncontroller:id/permission_deny_button"))
         checkNotNull(device.wait(Until.findObject(deny), TIMEOUT)).click()
         visible(hasText("Mikrofon belum diizinkan.", substring = true))
@@ -150,54 +154,62 @@ class AureusGalleryTest {
         visible(hasText("Tidak ada transaksi yang cocok")); shot("history-no-results")
         tap("Hapus pencarian")
         for ((label, name) in listOf("Jenis" to "type", "Kategori" to "category", "Akun" to "account")) {
-            tap(label); visible(hasText("Batal") and hasAnyAncestor(isDialog())); shot("history-filter-$name"); back()
+            tap(label); visible(hasText("Batal") and hasAnyAncestor(isDialog())); shot("history-filter-$name"); back(hasText("Batal") and hasAnyAncestor(isDialog()), hasTestTag("history.search"))
         }
         tap("Jenis"); tap("Transfer"); visible(hasText("1 transaksi")); shot("history-transfers")
         tap("Isi dompet"); visible(hasText("Detail transaksi")); shot("transfer-detail")
     }
 
     @Test fun favoritesAndReport() = gallery {
-        scroll(hasText("Tiket favorit")).performClick(); visible(hasText("Transaksi baru")); shot("favorite-draft"); back()
-        tab("Laporan"); scroll(hasText("Transportasi") and hasClickAction()).performClick()
+        // The dock overlaps the bottom of the lazy viewport; invoke this row, not that overlay.
+        scroll(hasText("Tiket favorit") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick) { it() }
+        visible(hasText("Transaksi baru") and isHeading())
+        scroll(hasTestTag("entry.description")).assertTextContains("Tiket favorit")
+        visible(hasText("Simpan") and hasClickAction()).assertIsEnabled()
+        scroll(hasText("Transaksi baru") and isHeading())
+        visible(hasTestTag("entry.amount"), unmerged = true).assertTextContains("Rp18.000")
+        shot("favorite-draft")
+        back(hasText("Transaksi baru") and isHeading(), hasText("Catat pengeluaran"))
+        tab("Laporan"); scroll(hasText("Transportasi") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick) { it() }
         visible(hasText("Kategori · Transportasi")); shot("report-drilldown")
     }
 
     @Test fun accountsAndBudgets() = gallery {
-        settings(); tap("Akun"); tap("Tambah akun"); visible(hasText("Nama akun") and hasSetTextAction()); shot("account-add"); back()
-        scroll(hasContentDescription("Edit akun Dompet")).performClick(); visible(hasText("Edit akun")); shot("account-edit"); back()
+        settings(); tap("Akun"); tap("Tambah akun"); visible(hasText("Nama akun") and hasSetTextAction()); shot("account-add"); back(hasText("Nama akun") and hasSetTextAction(), hasText("Tambah akun") and hasClickAction())
+        scroll(hasContentDescription("Edit akun Dompet")).performClick(); visible(hasText("Edit akun")); shot("account-edit"); back(hasText("Edit akun") and isHeading(), hasText("Tambah akun") and hasClickAction())
         scroll(hasContentDescription("Hapus akun Dompet")).performClick(); visible(hasText("Hapus akun?")); shot("account-delete-confirm"); tap("Batal")
         scroll(hasContentDescription("Transfer dari Utama")).performClick(); tap("Pilih akun tujuan")
         visible(hasText("Akun tujuan")); shot("transfer-destination-picker"); tap("Dompet")
         keys("2", "0", "0", "000"); tap("Biaya transfer"); keys("2", "5", "0", "0"); shot("transfer-fee")
-        back(); visible(hasText("Buang perubahan?")); tap("Buang")
-        scroll(hasText("Anggaran pengeluaran")).performClick(); tap("Tambah anggaran"); visible(hasText("Batas per siklus") and hasSetTextAction()); shot("budget-add"); back()
-        scroll(hasContentDescription("Edit anggaran Transportasi")).performClick(); visible(hasText("Edit anggaran")); shot("budget-edit"); back()
+        device.pressBack(); visible(hasText("Buang perubahan?")); tap("Buang")
+        scroll(hasText("Anggaran pengeluaran")).performClick(); tap("Tambah anggaran"); visible(hasText("Batas per siklus") and hasSetTextAction()); shot("budget-add"); back(hasText("Batas per siklus") and hasSetTextAction(), hasText("Tambah anggaran") and hasClickAction())
+        scroll(hasContentDescription("Edit anggaran Transportasi")).performClick(); visible(hasText("Edit anggaran")); shot("budget-edit"); back(hasText("Edit anggaran") and isHeading(), hasText("Tambah anggaran") and hasClickAction())
         scroll(hasContentDescription("Hapus anggaran Transportasi")).performClick(); visible(hasText("Hapus anggaran?")); shot("budget-delete-confirm"); tap("Batal")
         scroll(hasText("Ubah tanggal mulai")).performClick(); visible(hasText("Tanggal mulai anggaran")); shot("budget-cycle")
     }
 
     @Test fun subscriptions() = gallery {
         tab("Langganan"); tap("Tambah"); visible(hasText("Nama layanan") and hasSetTextAction()); shot("subscription-add")
-        scroll(hasText("Catat pembayaran pertama")); shot("subscription-add-payment"); back()
+        scroll(hasText("Catat pembayaran pertama")); shot("subscription-add-payment"); back(hasText("Nama layanan") and hasSetTextAction(), hasText("Pengingat") and hasClickAction())
         scroll(hasText("Musik keluarga") and hasClickAction()).performClick(); visible(hasText("Ubah langganan")); shot("subscription-edit")
-        scroll(hasText("Jatuh tempo berikutnya") and hasSetTextAction()); shot("subscription-edit-dates"); back()
+        scroll(hasText("Jatuh tempo berikutnya") and hasSetTextAction()); shot("subscription-edit-dates"); back(hasText("Jatuh tempo berikutnya") and hasSetTextAction(), hasText("Pengingat") and hasClickAction())
         scroll(hasContentDescription("Hapus langganan Musik keluarga")).performClick(); visible(hasText("Hapus langganan?")); shot("subscription-delete-confirm"); tap("Batal")
-        scroll(hasContentDescription("Ubah urutan Musik keluarga")).performClick(); visible(hasText("Posisi baru") and hasSetTextAction()); shot("subscription-reorder"); back()
-        scroll(hasContentDescription("1 pengingat Musik keluarga")).performClick(); visible(hasText("Kelola pengingat")); shot("subscription-reminder-menu"); back()
+        scroll(hasContentDescription("Ubah urutan Musik keluarga")).performClick(); visible(hasText("Posisi baru") and hasSetTextAction()); shot("subscription-reorder"); back(hasText("Posisi baru") and hasSetTextAction(), hasText("Langganan") and isSelected())
+        scroll(hasContentDescription("1 pengingat Musik keluarga")).performClick(); visible(hasText("Kelola pengingat")); shot("subscription-reminder-menu"); back(hasText("Kelola pengingat"), hasText("Langganan") and isSelected())
         scroll(hasText("Pengingat") and hasClickAction()).performClick()
         tap("Tambah"); visible(hasText("Hari lebih awal") and hasSetTextAction()); shot("reminder-add")
-        tap("Pilih langganan"); visible(hasText("Terapkan")); shot("reminder-assignment"); back()
-        scroll(hasText("Pesan") and hasSetTextAction()); shot("reminder-message"); back()
-        tap("Ubah"); visible(hasText("Ubah pengingat")); shot("reminder-edit"); back()
+        tap("Pilih langganan"); visible(hasText("Terapkan")); shot("reminder-assignment"); back(hasText("Terapkan"), hasText("Hari lebih awal") and hasSetTextAction())
+        scroll(hasText("Pesan") and hasSetTextAction()); shot("reminder-message"); back(hasText("Pesan") and hasSetTextAction(), hasText("Jadwal pengingat"))
+        tap("Ubah"); visible(hasText("Ubah pengingat")); shot("reminder-edit"); back(hasText("Ubah pengingat") and isHeading(), hasText("Jadwal pengingat"))
         scroll(hasContentDescription("Hapus pengingat Ingat {name}, H-3 pukul 08:00")).performClick()
         visible(hasText("Hapus pengingat?")); shot("reminder-delete-confirm")
     }
 
     @Test fun settingsDetails() = gallery {
-        settings(); tap("Tema"); visible(hasText("Terang")); shot("theme-picker"); back()
+        settings(); tap("Tema"); visible(hasText("Terang")); shot("theme-picker"); back(hasText("Terang"), hasText("Kelola kategori"))
         tap("Kelola kategori"); visible(hasText("Tambah kategori")); shot("categories-expense")
         tap("Pemasukan"); shot("categories-income"); tap("Tambah kategori")
-        visible(hasText("Nama kategori") and hasSetTextAction()); shot("category-add"); back()
+        visible(hasText("Nama kategori") and hasSetTextAction()); shot("category-add"); back(hasText("Nama kategori") and hasSetTextAction(), hasText("Tambah kategori") and hasClickAction())
         tap("Pengeluaran"); scroll(hasContentDescription("Hapus kategori Transportasi")).performClick()
         visible(hasText("Masih ada anggaran")); shot("category-budget-warning"); tap("Batal")
         scroll(hasContentDescription("Hapus kategori Belanja")).performClick(); visible(hasText("Hapus kategori?")); shot("category-delete-confirm"); tap("Batal")
@@ -218,12 +230,11 @@ class AureusGalleryTest {
                 it.write("""{"version":"2.0","exportDate":"2025-01-01T00:00:00.000Z","transactionCount":0,"transactions":[]}""".toByteArray())
             }
             scroll(hasText("Pilih berkas cadangan")).performClick()
-            checkNotNull(device.wait(Until.findObject(By.desc("Show roots")), TIMEOUT)).click()
-            checkNotNull(device.wait(Until.findObject(By.text("Downloads")), TIMEOUT)).click()
-            checkNotNull(device.wait(Until.findObject(By.text("aureus-gallery-preview.json")), TIMEOUT)).click()
+            device.pickBackup(app, uri)
             visible(hasText("Isi cadangan 2.0")); shot("restore-preview")
             scroll(hasText("Pulihkan cadangan")).performClick(); visible(hasText("Ganti semua data?")); shot("restore-confirm")
-            tap(hasText("Batal") and hasAnyAncestor(isDialog())); back()
+            tap(hasText("Batal") and hasAnyAncestor(isDialog()))
+            back(hasText("Isi cadangan 2.0"), hasText("Data saat ini"))
             scroll(hasText("Arsip asli")); shot("backup-archive")
         } finally {
             resolver.delete(uri, null, null)
@@ -253,7 +264,16 @@ class AureusGalleryTest {
         }
         return visible(matcher)
     }
-    private fun back() { assertTrue(device.pressBack()); ui.waitForIdle() }
+    private fun back(dismissed: SemanticsMatcher, destination: SemanticsMatcher) {
+        device.pressBack()
+        ui.waitUntil("Dismissed ${dismissed.description}", TIMEOUT) {
+            ui.onAllNodes(dismissed).fetchSemanticsNodes().isEmpty()
+        }
+        val target = await(destination)
+        if (!target.isDisplayed()) scroll(destination)
+        target.assertIsDisplayed()
+        assertEquals(app.packageName, device.currentPackageName)
+    }
     private fun awaitIme(visible: Boolean) {
         ui.waitUntil("IME visible = $visible", TIMEOUT) {
             ui.runOnUiThread { ViewCompat.getRootWindowInsets(checkNotNull(activity).window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == visible }
