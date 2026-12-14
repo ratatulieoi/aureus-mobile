@@ -78,6 +78,15 @@ internal fun AureusApp(model: AureusViewModel, updates: StateFlow<UpdateState>, 
         }
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
+                // Keep commit feedback out of the hit targets for Back and Settings.
+                SnackbarHost(snackbar, Modifier.align(Alignment.CenterHorizontally)) { message ->
+                    Snackbar(
+                        snackbarData = message,
+                        modifier = Modifier.windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                        ),
+                    )
+                }
                 if (shell.frame.warning != null && ledger is LedgerState.Ready) {
                     InlineError(
                         checkNotNull(shell.frame.warning),
@@ -103,7 +112,6 @@ internal fun AureusApp(model: AureusViewModel, updates: StateFlow<UpdateState>, 
                     }
                 }
             }
-            SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(8.dp))
             shell.failure?.let { error ->
                 AlertDialog(
                     onDismissRequest = model::dismissFailure,

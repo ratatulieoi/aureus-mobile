@@ -26,11 +26,23 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class AureusRuntimeTest {
-    @get:Rule val ui = createAndroidComposeRule<MainActivity>()
+    @get:Rule(order = 0) val ui = createAndroidComposeRule<MainActivity>()
+
+    // The runner's screenshot after ActivityScenario teardown only shows the launcher.
+    @get:Rule(order = 1)
+    val failureFrame: TestWatcher = object : TestWatcher() {
+        override fun failed(e: Throwable, description: Description) {
+            if (!device.takeScreenshot(File(evidence, "${description.methodName}-failure.png"))) {
+                e.addSuppressed(AssertionError("Could not capture the failing screen"))
+            }
+        }
+    }
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val device = UiDevice.getInstance(instrumentation)
     private val app = instrumentation.targetContext
@@ -57,7 +69,7 @@ class AureusRuntimeTest {
         tap("Catat dengan suara")
         val deny = By.res(Pattern.compile(".*permissioncontroller:id/permission_deny_button"))
         checkNotNull(device.wait(Until.findObject(deny), TIMEOUT)) { "No microphone permission dialog" }.click()
-        visible(hasText("Izin mikrofon ditolak.", substring = true))
+        visible(hasText("Mikrofon belum diizinkan.", substring = true))
         assertEquals(PackageManager.PERMISSION_DENIED, app.checkSelfPermission(Manifest.permission.RECORD_AUDIO))
         capture("microphone-denied")
         keys("1", "2", "000", "+", "5", "0", "0")
@@ -87,7 +99,7 @@ class AureusRuntimeTest {
         tap("Pengaturan")
         checkSettings()
         transferAndBudget()
-        tap("Kembali")
+        scroll(hasContentDescription("Kembali")).performClick()
         tab("Langganan")
         visible(hasText("Belum ada langganan"))
         tap("Pengingat")
@@ -162,7 +174,11 @@ class AureusRuntimeTest {
         visible(hasText("Hapus transaksi?"))
         capture("confirm-delete")
         tap("Batal")
+        ui.onNodeWithText("Hapus transaksi?").assertDoesNotExist()
+        visible(hasTestTag("entry.description")).assertTextContains("Belanja sementara")
         scroll(hasContentDescription("Kembali")).performClick()
+        visible(hasText("Riwayat") and isSelected())
+        visible(hasText("Bersih −Rp25.000"))
         visible(hasText("Belanja sementara") and hasText("−Rp7.000"))
         edit("Belanja sementara")
         scroll(hasText("Hapus transaksi")).performClick()

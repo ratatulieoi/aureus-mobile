@@ -12,6 +12,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.WindowCompat
+import com.aureus.moneytracking.contract.LedgerState
+import com.aureus.moneytracking.contract.ThemeMode
 import com.aureus.moneytracking.ui.AureusApp
 import com.aureus.moneytracking.ui.AureusViewModel
 import com.aureus.moneytracking.update.AndroidUpdater
@@ -33,12 +36,31 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        updateSystemBarAppearance()
+        splash.setOnExitAnimationListener { provider ->
+            // Splash removal can restore theme flags after Compose has set the selected appearance.
+            provider.remove()
+            updateSystemBarAppearance()
+        }
         val updater = AndroidUpdater.get(this)
         updater.bind(this)
         setContent { AureusApp(model, updater.state, window) }
+    }
+
+    private fun updateSystemBarAppearance() {
+        val theme = (model.state.value.frame.ledger as? LedgerState.Ready)?.snapshot?.theme ?: ThemeMode.SYSTEM
+        val dark = when (theme) {
+            ThemeMode.SYSTEM -> resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+            ThemeMode.LIGHT -> false
+            ThemeMode.DARK -> true
+        }
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

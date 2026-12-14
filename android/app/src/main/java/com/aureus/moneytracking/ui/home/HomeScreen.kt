@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.aureus.moneytracking.contract.BudgetReport
 import com.aureus.moneytracking.contract.CategorySummary
+import com.aureus.moneytracking.contract.DEFAULT_ACCOUNT_ID
 import com.aureus.moneytracking.contract.HistoryQuery
 import com.aureus.moneytracking.contract.LedgerPeriod
 import com.aureus.moneytracking.contract.LedgerSnapshot
@@ -71,6 +72,7 @@ import com.aureus.moneytracking.ui.design.VoiceButton
 import com.aureus.moneytracking.ui.design.categoryIcon
 import com.aureus.moneytracking.ui.design.dateLabel
 import com.aureus.moneytracking.ui.updates.UpdateNotice
+import com.aureus.moneytracking.ui.settings.BackupPage
 import java.math.BigInteger
 import java.time.Instant
 import java.time.ZoneId
@@ -105,6 +107,21 @@ internal fun homeData(
 
 @Composable
 fun HomeScreen(state: ScreenState, actions: AppActions, bottomPadding: Dp) {
+    var backupOpen by rememberSaveable(state.ready.generation) { mutableStateOf(false) }
+    if (backupOpen) {
+        BackupPage(state.ready, actions, state.busy, onBack = { backupOpen = false })
+        return
+    }
+    val fresh = remember(state.snapshot) {
+        val snapshot = state.snapshot
+        snapshot.transactions.isEmpty() && snapshot.subscriptions.isEmpty() &&
+            snapshot.templates.isEmpty() && snapshot.budgets.isEmpty() && snapshot.notifications.isEmpty() &&
+            !snapshot.notificationPreferences.enabled && snapshot.monthStartDay == 1 &&
+            snapshot.categories == Categories.defaults() &&
+            snapshot.accounts.singleOrNull()?.let {
+                it.id == DEFAULT_ACCOUNT_ID && it.name == "Utama" && it.openingBalance == 0L
+            } == true
+    }
     var expanded by rememberSaveable(state.activeType) { mutableStateOf(false) }
     var voicePicker by rememberSaveable(state.ready.generation, state.activeType) { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -200,7 +217,7 @@ fun HomeScreen(state: ScreenState, actions: AppActions, bottomPadding: Dp) {
             items(if (expanded) data.categories else data.categories.take(5), key = { "category:${it.name}" }) { category ->
                 LedgerRow(
                     category.name,
-                    subtitle = "${category.count} transaksi",
+                    subtitle = if (category.count > 0) "${category.count} transaksi" else null,
                     icon = categoryIcon(category.name),
                     onClick = { actions.entry(EntryRequest.New(state.activeType, category.name)) },
                     onLongClick = { actions.entry(EntryRequest.New(state.activeType, category.name, voice = true)) },
@@ -227,24 +244,21 @@ fun HomeScreen(state: ScreenState, actions: AppActions, bottomPadding: Dp) {
                     HomeFavorite(template, state.busy, actions)
                 }
             }
-            item(key = "recent-heading") {
-                Column {
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 20.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        SectionLabel("Transaksi terbaru", Modifier.weight(1f))
-                        TextButton(onClick = { actions.showHistory(HistoryQuery()) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text("Lihat semua")
-                        }
-                    }
-                    if (data.recent.isEmpty()) {
-                        Text(
-                            "Transaksi yang disimpan akan muncul di sini.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+            if (fresh) item(key = "restore-backup") {
+                TextButton(
+                    onClick = { backupOpen = true },
+                    modifier = Modifier.padding(top = 12.dp).heightIn(min = 48.dp),
+                ) { Text("Pulihkan cadangan") }
+            }
+            if (data.recent.isNotEmpty()) item(key = "recent-heading") {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SectionLabel("Transaksi terbaru", Modifier.weight(1f))
+                    TextButton(onClick = { actions.showHistory(HistoryQuery()) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("Lihat semua")
                     }
                 }
             }
@@ -300,7 +314,7 @@ private fun HomeTotal(label: String, amount: BigInteger, active: Boolean, income
         MoneyText(
             amount,
             signed = income,
-            style = if (active) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineSmall,
+            style = if (active) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.titleLarge,
             color = if (income) colors.tertiary else colors.onSurface,
         )
     }

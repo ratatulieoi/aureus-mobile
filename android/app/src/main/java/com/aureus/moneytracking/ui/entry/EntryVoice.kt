@@ -1,7 +1,10 @@
 package com.aureus.moneytracking.ui.entry
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -43,6 +46,7 @@ internal class EntryVoice(
     val start: () -> Unit,
     val stop: () -> Unit,
     val cancel: () -> Unit,
+    val openSettings: (() -> Unit)?,
 )
 
 @Composable
@@ -62,6 +66,7 @@ internal fun rememberEntryVoice(
     var partial by remember { mutableStateOf<VoiceFields?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var permissionDenied by remember { mutableStateOf(false) }
     var consumed by rememberSaveable { mutableStateOf(false) }
     // Keep the launcher occupied until its result arrives, but never restore permission to start a session.
     var outstanding by rememberSaveable { mutableStateOf(false) }
@@ -76,6 +81,7 @@ internal fun rememberEntryVoice(
         partial = null
         message = null
         error = null
+        permissionDenied = false
         input.cancel()
     }
 
@@ -116,7 +122,10 @@ internal fun rememberEntryVoice(
         if (request != null && request.first === input && request.second == generation && stage == Stage.Permission) {
             stage = null
             if (available()) {
-                if (granted) listen() else error = "Izin mikrofon ditolak. Ketik jumlah dan deskripsi atau aktifkan mikrofon di setelan aplikasi."
+                if (granted) listen() else {
+                    permissionDenied = true
+                    error = "Mikrofon belum diizinkan. Kamu tetap bisa mengetik."
+                }
             }
         }
     }
@@ -170,6 +179,14 @@ internal fun rememberEntryVoice(
         start = ::start,
         stop = input::stop,
         cancel = ::cancel,
+        openSettings = if (permissionDenied && !state.busy) ({
+            val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+            try {
+                context.startActivity(details)
+            } catch (_: RuntimeException) {
+                error = "Setelan aplikasi tidak dapat dibuka. Kamu tetap bisa mengetik."
+            }
+        }) else null,
     )
 }
 
@@ -188,5 +205,8 @@ internal fun VoiceStatus(voice: EntryVoice) {
             TextButton(onClick = voice.cancel, modifier = Modifier.heightIn(min = 48.dp)) { Text("Batalkan suara") }
         }
         voice.error?.let { InlineError(it, onRetry = voice.start.takeIf { voice.canStart }) }
+        voice.openSettings?.let { openSettings ->
+            TextButton(onClick = openSettings, modifier = Modifier.heightIn(min = 48.dp)) { Text("Buka setelan") }
+        }
     }
 }

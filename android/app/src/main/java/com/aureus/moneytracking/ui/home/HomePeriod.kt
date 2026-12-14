@@ -1,6 +1,5 @@
 package com.aureus.moneytracking.ui.home
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -32,7 +31,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -58,8 +56,7 @@ internal fun HomePeriodControl(period: LedgerPeriod, today: LocalDate, onPeriod:
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
-            Modifier.weight(1f).clip(MaterialTheme.shapes.small)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            Modifier.weight(1f, fill = false)
                 .combinedClickable(
                     role = Role.Button,
                     onClickLabel = "Pilih bulan",
@@ -67,12 +64,12 @@ internal fun HomePeriodControl(period: LedgerPeriod, today: LocalDate, onPeriod:
                     onClick = { picker = "month" },
                     onLongClick = { picker = "range" },
                 )
-                .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+                .heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(Icons.Outlined.CalendarMonth, null, Modifier.size(20.dp))
-            Text(homePeriodLabel(period), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            Text(homePeriodLabel(period), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium)
             Icon(Icons.Outlined.ExpandMore, null, Modifier.size(20.dp))
         }
         IconButton(onClick = { picker = "range" }) {

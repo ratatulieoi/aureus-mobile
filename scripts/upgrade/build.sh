@@ -23,7 +23,19 @@ npm ci --ignore-scripts --no-fund
 ./node_modules/.bin/vite build
 ./node_modules/.bin/cap sync android
 cd android
-bash gradlew --no-daemon -PAUREUS_VERSION_NAME=2.5.6 -PAUREUS_VERSION_CODE=2005006 \
-  :app:assembleDebug :app:assembleDebugAndroidTest
+# Limit download bursts and reuse Gradle's cache within the workflow's 10-minute timeout.
+for delay in 30 90 0; do
+  if bash gradlew --no-daemon --max-workers=2 -PAUREUS_VERSION_NAME=2.5.6 -PAUREUS_VERSION_CODE=2005006 \
+    :app:assembleDebug :app:assembleDebugAndroidTest 2>&1 | tee "$work/gradle.log"; then
+    break
+  else
+    status=$?
+  fi
+  if (( delay == 0 )) || ! grep -Eq "Could not (GET|HEAD) 'https://repo\.maven\.apache\.org/maven2/.*'\. Received status code (429|502|503|504) from server" "$work/gradle.log"; then
+    exit "$status"
+  fi
+  echo "Transient Maven Central failure. Retrying legacy Gradle build in ${delay}s." >&2
+  sleep "$delay"
+done
 cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/legacy-test.apk"
 cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/legacy.apk"
