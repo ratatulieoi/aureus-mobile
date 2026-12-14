@@ -5,8 +5,6 @@ import android.content.ContentValues
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.content.res.Resources
-import android.graphics.BitmapFactory
-import android.graphics.Color
 import android.os.Build
 import android.provider.MediaStore
 import androidx.compose.ui.semantics.SemanticsActions
@@ -360,22 +358,7 @@ class AureusRuntimeTest {
 
     private fun capture(name: String, dark: Boolean? = null) {
         ui.waitForIdle()
-        instrumentation.waitForIdleSync()
-        val file = File(evidence, "$name.png")
-        assertTrue("Could not capture $name", device.takeScreenshot(file))
-        val frame = checkNotNull(BitmapFactory.decodeFile(file.path))
-        try {
-            assertEquals(device.displayWidth, frame.width)
-            assertEquals(device.displayHeight, frame.height)
-            if (dark != null) {
-                val samples = (1..9).flatMap { y -> (1..9).map { x ->
-                    Color.luminance(frame.getPixel(frame.width * x / 10, frame.height * y / 10))
-                } }
-                assertEquals("$name theme", dark, samples.sorted()[samples.size / 2] < 0.3f)
-            }
-        } finally {
-            frame.recycle()
-        }
+        ScreenshotEvidence.capture(instrumentation, evidence, name, dark)
     }
 
     private companion object {

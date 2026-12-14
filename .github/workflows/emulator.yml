@@ -67,12 +67,12 @@ jobs:
           sha256sum app/build/outputs/apk/{debug/app-debug,androidTest/debug/app-debug-androidTest}.apk > "$EVIDENCE/native.sha256"
 
       - name: Build the old debug APK and test both install paths on KVM
-        timeout-minutes: 40
+        timeout-minutes: 55
         run: |
           status=0
           timeout -k 30 10m bash scripts/upgrade/build.sh 2>&1 | tee "$EVIDENCE/legacy-build.log" || status=1
           timeout -k 15 7m bash scripts/emulator/boot.sh
-          timeout -k 15 15m python3 -u scripts/emulator/runtime.py 2>&1 | tee "$EVIDENCE/runtime.log" || status=1
+          timeout -k 15 25m python3 -u scripts/emulator/runtime.py 2>&1 | tee "$EVIDENCE/runtime.log" || status=1
           timeout -k 15 6m bash scripts/upgrade/run.sh "$RUNNER_TEMP/legacy.apk" \
             "$PWD/android/app/build/outputs/apk/debug/app-debug.apk" "$EVIDENCE/upgrade" \
             2>&1 | tee "$EVIDENCE/upgrade.log" || status=1

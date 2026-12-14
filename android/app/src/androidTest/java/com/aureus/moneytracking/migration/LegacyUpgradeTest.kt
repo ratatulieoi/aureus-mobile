@@ -6,6 +6,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.aureus.moneytracking.MainActivity
+import com.aureus.moneytracking.ScreenshotEvidence
 import java.io.File
 import java.security.MessageDigest
 import kotlinx.serialization.json.*
@@ -47,11 +48,17 @@ class LegacyUpgradeTest {
                 ui.onAllNodesWithText("Kopi & Roti").fetchSemanticsNodes().isNotEmpty()
             }
             ui.onNodeWithText("Kopi & Roti").assertIsDisplayed()
+            ui.waitForIdle()
+            ScreenshotEvidence.capture(InstrumentationRegistry.getInstrumentation(),
+                File(checkNotNull(app.getExternalFilesDir(null)), "evidence"), "upgrade-home")
             ui.onNodeWithContentDescription("Pengaturan").assertIsDisplayed().performClick()
             ui.onNode(hasText("Tema") and hasText("Gelap")).assertIsDisplayed()
             ui.onNode(hasText("Pengingat langganan") and hasText("2 aturan pengingat")).assertIsDisplayed()
             ui.onNodeWithText("Akun").performClick()
             ui.onNode(hasText("Utama") and hasText("Rp4.320.917.765")).assertIsDisplayed()
+            ui.waitForIdle()
+            ScreenshotEvidence.capture(InstrumentationRegistry.getInstrumentation(),
+                File(checkNotNull(app.getExternalFilesDir(null)), "evidence"), "upgrade-accounts")
             verifyFiles()
         }
     }

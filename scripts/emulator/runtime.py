@@ -75,7 +75,8 @@ def instrument(directory, selector, required=()):
     finally:
         output = result.read_text(errors='replace')
         print(output)
-        if required:
+        # Pull partial galleries and upgrade frames even when instrumentation failed.
+        if required or shell(f'if [ -d {SHOTS} ]; then echo present; fi') == 'present':
             adb('pull', f'{SHOTS}/.', str(directory), timeout=90)
     check_result(output)
     for name in required:
@@ -131,6 +132,20 @@ def main():
     # Only the reminder test gets a runtime permission, after the fresh UI flows.
     configure(evidence, '824x1830', False, '1.0')
     run('reminders', 'platform.ReminderPlatformTest')
+
+    # Independent gallery: one normal portrait run per destination group, not the 8-case matrix.
+    # Run after the existing gates and clear EACH profile, including after a failed core flow.
+    for method in ['primary', 'emptyDestinations', 'entry', 'voiceDenial', 'history',
+                   'favoritesAndReport', 'accountsAndBudgets', 'subscriptions',
+                   'settingsDetails', 'backupPreview']:
+        run(f'gallery-day-{method}', f'AureusGalleryTest#{method}', required=(
+            {'primary': 'home-populated.png', 'emptyDestinations': 'home-empty.png',
+             'entry': 'entry-new.png', 'voiceDenial': 'voice-denied.png',
+             'history': 'history-detail.png', 'favoritesAndReport': 'favorite-draft.png',
+             'accountsAndBudgets': 'account-add.png', 'subscriptions': 'subscription-add.png',
+             'settingsDetails': 'theme-picker.png', 'backupPreview': 'backup.png'}[method],))
+    for method, frame in [('primary', 'home-populated.png'), ('emptyDestinations', 'home-empty.png')]:
+        run(f'gallery-night-{method}', f'AureusGalleryTest#{method}', night=True, required=(frame,))
 
     # End the fresh suite before installing the old APK. Never reset an upgrade.
     adb('uninstall', f'{PACKAGE}.test')
