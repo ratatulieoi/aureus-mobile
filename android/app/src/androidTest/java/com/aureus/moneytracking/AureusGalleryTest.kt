@@ -3,8 +3,8 @@ package com.aureus.moneytracking
 import android.Manifest
 import android.content.ContentValues
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.provider.MediaStore
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.core.view.ViewCompat
@@ -112,16 +112,25 @@ class AureusGalleryTest {
         tap("Pengingat"); visible(hasText("Belum ada pengingat")); shot("reminders-empty")
     }
 
+    @Test fun review() = gallery {
+        shot("home")
+        tab("Laporan")
+        visible(hasTestTag("report.net"), unmerged = true)
+        shot("report")
+        tab("Riwayat")
+        visible(hasTestTag("history.search"))
+        tap("Tambah transaksi")
+        tap("Pilih kategori")
+        tap("Transportasi")
+        keys("9", "8", "7", "000")
+        keyboard("keyboard", "back")
+    }
+
     @Test fun entry() = gallery {
         tap("Tambah transaksi"); visible(hasText("Transaksi baru")); shot("entry-new")
         tap("Pilih kategori"); visible(hasText("Kelola kategori")); shot("entry-category-picker")
         tap("Transportasi"); keys("1", "8", "000"); shot("entry-expense")
-        val description = scroll(hasTestTag("entry.description"))
-        description.performClick(); awaitIme(true)
-        description.performTextInput("Perjalanan ke stasiun"); shot("entry-keyboard")
-        device.pressBack(); awaitIme(false)
-        visible(hasTestTag("entry.description")).assertTextContains("Perjalanan ke stasiun")
-        shot("entry-keyboard-dismissed")
+        keyboard("entry-keyboard", "entry-keyboard-dismissed")
         scroll(hasText("Hari ini"))
         tap("Hari ini"); visible(hasText("Tanggal lain") and hasSetTextAction()); shot("entry-date-picker"); back(hasText("Tanggal lain") and hasSetTextAction(), hasText("Transaksi baru"))
         tap("Utama"); visible(hasText("Kelola akun")); shot("entry-account-picker"); back(hasText("Kelola akun"), hasText("Transaksi baru"))
@@ -153,16 +162,17 @@ class AureusGalleryTest {
         search.performTextReplacement("tidakditemukan"); search.performImeAction(); awaitIme(false)
         visible(hasText("Tidak ada transaksi yang cocok")); shot("history-no-results")
         tap("Hapus pencarian")
-        for ((label, name) in listOf("Jenis" to "type", "Kategori" to "category", "Akun" to "account")) {
+        for ((label, name) in listOf("Kategori" to "category", "Akun" to "account")) {
             tap(label); visible(hasText("Batal") and hasAnyAncestor(isDialog())); shot("history-filter-$name"); back(hasText("Batal") and hasAnyAncestor(isDialog()), hasTestTag("history.search"))
         }
-        tap("Jenis"); tap("Transfer"); visible(hasText("1 transaksi")); shot("history-transfers")
+        tap("Transfer"); visible(hasText("1 transaksi")); shot("history-transfers")
         tap("Isi dompet"); visible(hasText("Detail transaksi")); shot("transfer-detail")
     }
 
     @Test fun favoritesAndReport() = gallery {
-        // The dock overlaps the bottom of the lazy viewport; invoke this row, not that overlay.
-        scroll(hasText("Tiket favorit") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick) { it() }
+        val favorite = hasText("Tiket favorit") and hasClickAction()
+        scroll(favorite)
+        ui.touchAboveDock(favorite)
         visible(hasText("Transaksi baru") and isHeading())
         scroll(hasTestTag("entry.description")).assertTextContains("Tiket favorit")
         visible(hasText("Simpan") and hasClickAction()).assertIsEnabled()
@@ -170,7 +180,10 @@ class AureusGalleryTest {
         visible(hasTestTag("entry.amount"), unmerged = true).assertTextContains("Rp18.000")
         shot("favorite-draft")
         back(hasText("Transaksi baru") and isHeading(), hasText("Catat pengeluaran"))
-        tab("Laporan"); scroll(hasText("Transportasi") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick) { it() }
+        tab("Laporan")
+        val category = hasText("Transportasi") and hasClickAction()
+        scroll(category)
+        ui.touchAboveDock(category)
         visible(hasText("Kategori · Transportasi")); shot("report-drilldown")
     }
 
@@ -234,7 +247,12 @@ class AureusGalleryTest {
             visible(hasText("Isi cadangan 2.0")); shot("restore-preview")
             scroll(hasText("Pulihkan cadangan")).performClick(); visible(hasText("Ganti semua data?")); shot("restore-confirm")
             tap(hasText("Batal") and hasAnyAncestor(isDialog()))
-            back(hasText("Isi cadangan 2.0"), hasText("Data saat ini"))
+            ui.waitUntil("Confirmation dismissed", TIMEOUT) {
+                ui.onAllNodesWithText("Ganti semua data?").fetchSemanticsNodes().isEmpty()
+            }
+            scroll(hasText("Batal")).performClick()
+            ui.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+            visible(hasText("Data saat ini"))
             scroll(hasText("Arsip asli")); shot("backup-archive")
         } finally {
             resolver.delete(uri, null, null)
@@ -274,6 +292,17 @@ class AureusGalleryTest {
         target.assertIsDisplayed()
         assertEquals(app.packageName, device.currentPackageName)
     }
+    private fun keyboard(open: String, dismissed: String) {
+        val description = scroll(hasTestTag("entry.description"))
+        description.performClick()
+        awaitIme(true)
+        description.performTextInput("Perjalanan ke stasiun")
+        shot(open)
+        device.pressBack()
+        awaitIme(false)
+        description.assertIsDisplayed().assertTextContains("Perjalanan ke stasiun")
+        shot(dismissed)
+    }
     private fun awaitIme(visible: Boolean) {
         ui.waitUntil("IME visible = $visible", TIMEOUT) {
             ui.runOnUiThread { ViewCompat.getRootWindowInsets(checkNotNull(activity).window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == visible }
@@ -285,7 +314,10 @@ class AureusGalleryTest {
             ui.runOnUiThread { ViewCompat.getRootWindowInsets(checkNotNull(activity).window.decorView) != null }
         }
         assertEquals(app.packageName, device.currentPackageName)
-        ScreenshotEvidence.capture(instrumentation, evidence, name)
+        val dark = if (name == "home" || name == "home-populated") {
+            (app.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        } else null
+        ScreenshotEvidence.capture(instrumentation, evidence, name, dark)
     }
     private companion object { const val TIMEOUT = 15_000L }
 }

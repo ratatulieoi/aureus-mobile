@@ -13,7 +13,6 @@ capture() {
   shift
   timeout 20 adb "$@" > "$out/$file" || failed=1
 }
-capture last-screen.png exec-out screencap -p
 capture crash.log logcat -b crash -d -v threadtime
 capture logcat.log logcat -b all -d -v threadtime
 capture activity.txt shell dumpsys activity activities
@@ -23,7 +22,7 @@ capture exit-info.txt shell dumpsys activity exit-info com.aureus.moneytracking
 if [[ -f $RUNNER_TEMP/emulator-logcat.pid ]]; then
   kill "$(<"$RUNNER_TEMP/emulator-logcat.pid")" || failed=1
 fi
-[[ -s $out/events.log && -s $out/logcat.log && -s $out/last-screen.png ]] || failed=1
+[[ -s $out/events.log && -s $out/logcat.log ]] || failed=1
 if grep -E '(am_crash|am_anr).*com\.aureus\.moneytracking|Process: com\.aureus\.moneytracking|>>> com\.aureus\.moneytracking' \
     "$out/events.log" "$out/crash.log"; then
   echo '::error::Aureus crashed or stopped responding on the emulator.'

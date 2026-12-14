@@ -54,7 +54,6 @@ def cold_start(directory):
     (directory / 'launch.txt').write_text(output)
     print(output)
     time.sleep(3)
-    (directory / 'launch.png').write_bytes(adb('exec-out', 'screencap', '-p'))
     activities = shell('dumpsys', 'activity', 'activities')
     (directory / 'launch-activities.txt').write_text(activities)
     if ('Status: ok' not in output or 'LaunchState: COLD' not in output
@@ -75,8 +74,8 @@ def instrument(directory, selector, required=()):
     finally:
         output = result.read_text(errors='replace')
         print(output)
-        # Pull partial galleries and upgrade frames even when instrumentation failed.
-        if required or shell(f'if [ -d {SHOTS} ]; then echo present; fi') == 'present':
+        # Keep the frames already written if a later interaction fails.
+        if required:
             adb('pull', f'{SHOTS}/.', str(directory), timeout=90)
     check_result(output)
     for name in required:
@@ -84,9 +83,35 @@ def instrument(directory, selector, required=()):
             raise RuntimeError(f'Missing or invalid screenshot: {name}')
 
 
+def preview_frames(run, preview):
+    groups = {
+        'primary': 'home-populated.png', 'emptyDestinations': 'home-empty.png',
+        'entry': 'entry-new.png', 'voiceDenial': 'voice-denied.png',
+        'history': 'history-detail.png', 'favoritesAndReport': 'favorite-draft.png',
+        'accountsAndBudgets': 'account-add.png', 'subscriptions': 'subscription-add.png',
+        'settingsDetails': 'theme-picker.png', 'backupPreview': 'restore-confirm.png',
+    }
+    if preview == 'quick':
+        run('gallery-day-primary', 'AureusGalleryTest#primary', required=(groups['primary'],))
+        return
+    for mode in ['day', 'night']:
+        for method, frame in groups.items():
+            run(f'gallery-{mode}-{method}', f'AureusGalleryTest#{method}',
+                night=mode == 'night', required=(frame,))
+        if preview == 'review':
+            for dp, size in [('412x915', '824x1830'), ('320x640', '640x1280')]:
+                for font in ['1.0', '1.5']:
+                    run(f'{dp}-{mode}-{font}', 'AureusGalleryTest#review', size=size,
+                        night=mode == 'night', font=font,
+                        required=('home.png', 'report.png', 'keyboard.png', 'back.png'))
+
+
 def main():
     if os.getenv('RUNNER_ENVIRONMENT') != 'github-hosted' or os.getenv('ANDROID_SERIAL') != 'emulator-5554':
         sys.exit('Only run on the dedicated GitHub Actions emulator')
+    preview = os.environ['PREVIEW']
+    if preview not in ('off', 'quick', 'full', 'review'):
+        sys.exit('Invalid preview mode')
     evidence = Path(os.environ['EVIDENCE'])
     adb('install', str(APK_DIR / 'debug/app-debug.apk'), timeout=120)
     adb('install', '-t', str(APK_DIR / 'androidTest/debug/app-debug-androidTest.apk'), timeout=120)
@@ -111,45 +136,26 @@ def main():
             failures.append(name)
             print(f'::error::{name}: {error}')
             (directory / 'failure.txt').write_text(str(error))
-            with (directory / 'failure.png').open('wb') as stream:
-                subprocess.run(['timeout', '15', 'adb', 'exec-out', 'screencap', '-p'], stdout=stream)
+            if preview == 'off':
+                # The test watcher captures the app before ActivityScenario returns to the launcher.
+                subprocess.run(['timeout', '15', 'adb', 'pull', f'{SHOTS}/.', str(directory)])
         finally:
             print('::endgroup::')
 
-    run('launch', 'AppLaunchInstrumentedTest', clear=False)
-    run('migration', 'migration.LegacyWebStorageReaderTest')
-    run('backup', 'platform.BackupFilesInstrumentedTest')
-    run('updater', 'update.UpdaterAndroidTest')
-    run('core', 'AureusRuntimeTest#coreFlows', required=('empty.png',))
-    # Preserve the core transactions, but restart the process before every capture.
-    for dp, size in [('412x915', '824x1830'), ('320x640', '640x1280')]:
-        for mode in ['day', 'night']:
-            for font in ['1.0', '1.5']:
-                run(f'{dp}-{mode}-{font}', 'AureusRuntimeTest#screenshots', clear=False,
-                    size=size, night=mode == 'night', font=font,
-                    required=('home.png', 'keyboard.png', 'back.png'))
+    if preview == 'off':
+        run('launch', 'AppLaunchInstrumentedTest', clear=False)
+        run('migration', 'migration.LegacyWebStorageReaderTest')
+        run('backup', 'platform.BackupFilesInstrumentedTest')
+        run('updater', 'update.UpdaterAndroidTest')
+        run('core', 'AureusRuntimeTest#coreFlows')
+        run('restart', 'AureusRuntimeTest#persistedInteractions', clear=False)
+        run('reminders', 'platform.ReminderPlatformTest')
 
-    # Only the reminder test gets a runtime permission, after the fresh UI flows.
-    configure(evidence, '824x1830', False, '1.0')
-    run('reminders', 'platform.ReminderPlatformTest')
-
-    # Independent gallery: one normal portrait run per destination group, not the 8-case matrix.
-    # Run after the existing gates and clear EACH profile, including after a failed core flow.
-    for method in ['primary', 'emptyDestinations', 'entry', 'voiceDenial', 'history',
-                   'favoritesAndReport', 'accountsAndBudgets', 'subscriptions',
-                   'settingsDetails', 'backupPreview']:
-        run(f'gallery-day-{method}', f'AureusGalleryTest#{method}', required=(
-            {'primary': 'home-populated.png', 'emptyDestinations': 'home-empty.png',
-             'entry': 'entry-new.png', 'voiceDenial': 'voice-denied.png',
-             'history': 'history-detail.png', 'favoritesAndReport': 'favorite-draft.png',
-             'accountsAndBudgets': 'account-add.png', 'subscriptions': 'subscription-add.png',
-             'settingsDetails': 'theme-picker.png', 'backupPreview': 'backup.png'}[method],))
-    for method, frame in [('primary', 'home-populated.png'), ('emptyDestinations', 'home-empty.png')]:
-        run(f'gallery-night-{method}', f'AureusGalleryTest#{method}', night=True, required=(frame,))
-
-    # End the fresh suite before installing the old APK. Never reset an upgrade.
-    adb('uninstall', f'{PACKAGE}.test')
-    adb('uninstall', PACKAGE)
+        # End the fresh suite before installing the old APK. Never reset an upgrade.
+        adb('uninstall', f'{PACKAGE}.test')
+        adb('uninstall', PACKAGE)
+    else:
+        preview_frames(run, preview)
     if failures:
         sys.exit('Failed emulator cases: ' + ', '.join(failures))
 

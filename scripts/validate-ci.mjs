@@ -33,10 +33,12 @@ async function workflow(name) {
     assert.ok(!job['continue-on-error'] && !job.strategy, `${id} must be a required gate`);
     if (!signing) assert.ok(!/AUREUS_ANDROID_|\bsecrets\b(?!\.GITHUB_TOKEN\b)/.test(JSON.stringify(job)), `No signing credentials in ${id}`);
     if (job.uses) {
-      assert.equal(`${name}:${id}`, 'android-build.yml:emulator');
+      const capture = name === 'android-preview.yml' && id === 'capture';
+      if (!capture) assert.equal(`${name}:${id}`, 'android-build.yml:emulator');
       assert.equal(job.uses, emulatorWorkflow);
       assert.equal(job.secrets, undefined);
-      assert.equal(job.with, undefined);
+      assert.equal(job.if, undefined);
+      assert.deepEqual(job.with, capture ? { preview: '${{ inputs.preview }}' } : undefined);
       continue;
     }
     assert.equal(job['runs-on'], 'ubuntu-24.04', `${id} runner image`);
@@ -85,12 +87,42 @@ for (const [key, value] of Object.entries({
 })) assert.equal(scripts[key], value, `Required npm gate: ${key}`);
 
 const workflows = await readdir(new URL('../.github/workflows/', import.meta.url));
-assert.deepEqual(workflows.filter((file) => /\.ya?ml$/.test(file)).sort(), ['android-build.yml', 'emulator.yml'], 'No alternate publication workflows');
+assert.deepEqual(workflows.filter((file) => /\.ya?ml$/.test(file)).sort(), ['android-build.yml', 'android-preview.yml', 'emulator.yml'], 'No alternate publication workflows');
 const ci = await workflow('android-build.yml');
 const device = await workflow('emulator.yml');
-assert.deepEqual(ci.on, { push: { branches: ['**'] } }, 'Run CI only on pushes to any branch');
-assert.deepEqual(Object.keys(device.on), ['workflow_call']);
-assert.ok(!device.on.workflow_call?.secrets && !device.on.workflow_call?.inputs);
+const preview = await workflow('android-preview.yml');
+assert.deepEqual(ci.on, {
+  push: {
+    branches: ['**'],
+    'paths-ignore': ['docs/**', 'PROJECT.md', 'behavior.md', 'liquidglasseffect-refrence.md', 'README.md', 'CHANGELOG.md', 'README', 'CHANGELOG'],
+  },
+}, 'Run CI on branch pushes unless all changes are documentation');
+const choice = preview.on.workflow_dispatch?.inputs?.preview;
+assert.deepEqual(preview.on, { workflow_dispatch: { inputs: { preview: {
+  description: choice?.description, type: 'choice', required: true, default: 'quick', options: ['quick', 'full', 'review'],
+} } } }, 'Only manual UI preview may select a capture mode');
+const mode = device.on.workflow_call?.inputs?.preview;
+assert.deepEqual(device.on, { workflow_call: { inputs: { preview: {
+  description: mode?.description, type: 'string', required: false, default: 'off',
+} } } }, 'Pushes must default to the functional and upgrade gates');
+for (const config of [preview, device]) {
+  assert.doesNotMatch(JSON.stringify(config), /\bsecrets\b|github\.token|AUREUS_ANDROID_|scripts\/release\/|\bapksigner\s+sign\b|\b(?:assemble|bundle)Release\b|\bgh\s+release\b/i, 'Preview cannot sign or publish');
+  for (const job of Object.values(config.jobs)) assert.equal(job.environment, undefined, 'No deployment environment for previews');
+}
+assert.deepEqual(Object.keys(preview.jobs).sort(), ['capture', 'gallery']);
+const { capture, gallery } = preview.jobs;
+assert.equal(capture.uses, emulatorWorkflow);
+assert.equal(capture.needs, undefined);
+needs(gallery, ['capture']);
+assert.equal(gallery.if, 'always()', 'Package available frames even after capture fails');
+const downloads = stepsUsing(gallery, 'actions/download-artifact');
+assert.equal(downloads.length, 1);
+assert.equal(downloads[0].if, undefined);
+assert.deepEqual(downloads[0].with, { name: 'ui-preview-frames', path: '${{ runner.temp }}/ui-preview-frames' });
+const formatter = gallery.steps.find((step) => step.run?.includes('scripts/preview/gallery.py'));
+assert.equal(formatter.env.CAPTURE_RESULT, '${{ needs.capture.result }}');
+assert.equal(formatter.if, undefined);
+assert.ok(stepsUsing(gallery, 'actions/upload-artifact').some((step) => step.if === undefined && step.with.path === formatter.env.GALLERY));
 assert.deepEqual(Object.keys(ci.jobs).sort(), ['emulator', 'publish', 'quality', 'sign', 'upgrade']);
 const { quality, emulator, sign, upgrade, publish } = ci.jobs;
 assert.equal(quality.if, undefined);
@@ -148,11 +180,44 @@ for (const check of ['apksigner', 'verify --verbose --print-certs', 'production_
   assert.ok(verify.includes(check), `APK verification missing: ${check}`);
 }
 
-const deviceJobs = Object.values(device.jobs);
-assert.ok(deviceJobs.length > 0 && deviceJobs.every((job) => job.if === undefined), 'Emulator checks must run on every branch');
-const deviceCommands = deviceJobs.map(runs).join('\n');
-for (const script of ['emulator/boot.sh', 'upgrade/build.sh', 'upgrade/run.sh']) assert.ok(deviceCommands.includes(`scripts/${script}`), `Missing device gate: ${script}`);
-assert.ok(deviceJobs.some((job) => stepsUsing(job, 'actions/upload-artifact').some((step) => step.with['retention-days'] === 7)), 'Retain emulator evidence');
+assert.deepEqual(Object.keys(device.jobs), ['runtime']);
+const { runtime } = device.jobs;
+assert.equal(runtime.if, undefined, 'Emulator checks must run on every branch');
+assert.equal(runtime.env.PREVIEW, '${{ inputs.preview }}');
+assert.equal(runtime.defaults.run.shell, 'bash');
+for (const step of runtime.steps) assert.equal(step.env?.PREVIEW, undefined, 'Do not override the selected runtime mode');
+const deviceCommands = runs(runtime);
+assert.match(deviceCommands, /case "\$GITHUB_EVENT_NAME:\$PREVIEW" in\s+push:off\|workflow_dispatch:quick\|workflow_dispatch:full\|workflow_dispatch:review\) ;;\s+\*\)[^\n]*exit 1 ;;/);
+const gates = runtime.steps.find((step) => step.run?.includes('scripts/emulator/runtime.py'));
+assert.ok(gates && gates.if === undefined, 'Functional runtime cannot be optional');
+const gateLines = gates.run.replace(/\\\n\s*/g, '').trim().split('\n')
+  .map((line) => line.trim().replace(/^timeout -k \d+ \d+m /, ''));
+assert.deepEqual(gateLines, [
+  'status=0',
+  'if [[ $PREVIEW == off ]]; then',
+  'bash scripts/upgrade/build.sh 2>&1 | tee "$EVIDENCE/legacy-build.log" || status=1',
+  'fi',
+  'bash scripts/emulator/boot.sh',
+  'python3 -u scripts/emulator/runtime.py 2>&1 | tee "$EVIDENCE/runtime.log" || status=1',
+  'if [[ $PREVIEW == off ]]; then',
+  'bash scripts/upgrade/run.sh "$RUNNER_TEMP/legacy.apk" "$PWD/android/app/build/outputs/apk/debug/app-debug.apk" "$EVIDENCE/upgrade" 2>&1 | tee "$EVIDENCE/upgrade.log" || status=1',
+  'fi',
+  'exit "$status"',
+], 'Pushes require functional tests, both migration steps and propagation of failures');
+const runner = await read('scripts/emulator/runtime.py');
+const functional = runner.match(/^    if preview == 'off':\n([\s\S]*?)^    else:\n        preview_frames\(run, preview\)\n    if failures:\n        sys\.exit\(/m)?.[1];
+assert.ok(functional, 'Only manual captures may replace functional tests with the gallery');
+for (const selector of [
+  'AppLaunchInstrumentedTest', 'migration.LegacyWebStorageReaderTest', 'platform.BackupFilesInstrumentedTest',
+  'update.UpdaterAndroidTest', 'AureusRuntimeTest#coreFlows', 'AureusRuntimeTest#persistedInteractions', 'platform.ReminderPlatformTest',
+]) assert.ok(functional.split('\n').some((line) => line.startsWith('        run(') && line.includes(`'${selector}'`)), `Missing push runtime case: ${selector}`);
+const uploads = stepsUsing(runtime, 'actions/upload-artifact');
+const frames = uploads.find((step) => step.with.name === 'ui-preview-frames');
+assert.equal(frames.if, "always() && inputs.preview != 'off'");
+assert.equal(frames.with.path, '${{ runner.temp }}/emulator-evidence/**/*.png');
+const proof = uploads.find((step) => step.with.path === '${{ runner.temp }}/emulator-evidence');
+assert.equal(proof.if, "always() && inputs.preview == 'off'");
+assert.equal(proof.with['retention-days'], 7);
 
 const signing = sign.steps.filter((step) => JSON.stringify(step).includes('secrets.AUREUS_ANDROID_'));
 assert.equal(signing.length, 1, 'Only one isolated signing step may receive keys');

@@ -1,0 +1,62 @@
+name: Android UI Preview
+
+on:
+  workflow_dispatch:
+    inputs:
+      preview:
+        description: UI preview coverage
+        type: choice
+        required: true
+        default: quick
+        options:
+          - quick
+          - full
+          - review
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    name: Capture UI preview frames
+    uses: ./.github/workflows/emulator.yml
+    with:
+      preview: ${{ inputs.preview }}
+
+  gallery:
+    name: Package downloadable UI preview
+    needs: capture
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout the gallery formatter
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Download this run's frames, including partial capture evidence
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ui-preview-frames
+          path: ${{ runner.temp }}/ui-preview-frames
+
+      - name: Build the offline gallery from PNGs only
+        env:
+          FRAMES: ${{ runner.temp }}/ui-preview-frames
+          GALLERY: ${{ runner.temp }}/ui-preview-gallery
+          CAPTURE_RESULT: ${{ needs.capture.result }}
+        run: python3 scripts/preview/gallery.py "$FRAMES" "$GALLERY" "$CAPTURE_RESULT"
+
+      - name: Upload the UI preview gallery and full-resolution originals
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: aureus-ui-preview-${{ inputs.preview }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ui-preview-gallery
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Explain how to open the download
+        run: |
+          echo '## Android UI preview' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Download the aureus-ui-preview artifact, extract the ZIP, and open index.html. Select any image to open its full-resolution PNG. Capture failures remain failures; the gallery may contain only partial evidence.' >> "$GITHUB_STEP_SUMMARY"

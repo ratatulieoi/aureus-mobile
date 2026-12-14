@@ -3,7 +3,6 @@ package com.aureus.moneytracking
 import android.Manifest
 import android.content.ContentValues
 import android.content.pm.PackageManager
-import android.content.res.Configuration
 import android.content.res.Resources
 import android.os.Build
 import android.provider.MediaStore
@@ -60,7 +59,6 @@ class AureusRuntimeTest {
         visible(hasText("Belum ada transaksi. Pilih kategori di bawah."))
         visible(hasText("Pengeluaran") and hasText("Rp0"))
         visible(hasText("Pemasukan") and hasText("Rp0"))
-        capture("empty")
 
         tap("Transportasi")
         visible(hasText("Simpan")).assertIsNotEnabled()
@@ -69,11 +67,9 @@ class AureusRuntimeTest {
         checkNotNull(device.wait(Until.findObject(deny), TIMEOUT)) { "No microphone permission dialog" }.click()
         visible(hasText("Mikrofon belum diizinkan.", substring = true))
         assertEquals(PackageManager.PERMISSION_DENIED, app.checkSelfPermission(Manifest.permission.RECORD_AUDIO))
-        capture("microphone-denied")
         keys("1", "2", "000", "+", "5", "0", "0")
         amount("entry.amount", "Rp12.500")
         describe("Tiket pagi")
-        capture("entry")
         tap("Simpan")
         visible(hasText("Pengeluaran") and hasText("−Rp12.500"))
 
@@ -103,11 +99,9 @@ class AureusRuntimeTest {
         tap("Pengingat")
         visible(hasText("Belum ada pengingat"))
         visible(hasText("Tambah pengingat")).assertIsEnabled()
-        capture("reminders")
         tap("Kembali")
         tab("Riwayat")
         checkHistory()
-        capture("history")
         val search = visible(hasTestTag("history.search"))
         search.performTextReplacement("stasiun")
         search.performImeAction()
@@ -115,25 +109,42 @@ class AureusRuntimeTest {
         visible(hasText(TRIP) and hasText("−Rp18.000"))
         visible(hasText("Bersih −Rp18.000"))
         ui.onNodeWithText("Gaji proyek").assertDoesNotExist()
+        tap(TRIP)
+        scroll(hasText("Tambahkan ke favorit")).performClick()
+        ui.waitUntil("Favorit disimpan", TIMEOUT) {
+            ui.onAllNodesWithText("Detail transaksi").fetchSemanticsNodes().isEmpty()
+        }
         search.performTextReplacement("tidakditemukan")
         search.performImeAction()
         visible(hasText("Tidak ada transaksi yang cocok"))
         tap("Hapus pencarian")
         checkHistory()
-        report()
     }
 
-    // CI force-stops the process after coreFlows and between visual runs. Never reseed here.
+    // CI force-stops the process after coreFlows. Do not clear or reseed the ledger.
     @Test
-    fun screenshots() {
+    fun persistedInteractions() {
         visible(hasText("Pengeluaran") and hasText("−Rp18.500"))
         visible(hasText("Pemasukan") and hasText("+Rp10.000"))
         for (label in listOf("Beranda", "Riwayat", "Langganan", "Laporan")) {
             readable(hasText(label) and hasAnyAncestor(isSelectable()))
         }
-        val night = ui.activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        capture("home", dark = night == Configuration.UI_MODE_NIGHT_YES)
+        val favorite = hasText(TRIP) and hasText("Transportasi") and hasClickAction()
+        ui.onNode(hasScrollToIndexAction()).performScrollToNode(favorite)
+        ui.touchAboveDock(favorite)
+        visible(hasText("Transaksi baru") and isHeading())
+        scroll(hasTestTag("entry.description")).assertTextContains(TRIP)
+        amount("entry.amount", "Rp18.000")
+        visible(hasText("Simpan") and hasClickAction()).assertIsEnabled()
+        device.pressBack()
+        visible(hasText("Beranda") and isSelected())
         report()
+        val category = hasText("Transportasi") and hasClickAction()
+        ui.onNode(hasScrollToIndexAction()).performScrollToNode(category)
+        ui.touchAboveDock(category)
+        visible(hasText("Kategori · Transportasi"))
+        visible(hasText(TRIP) and hasText("−Rp18.000"))
+        scroll(hasText("Atur ulang")).performClick()
         tab("Riwayat")
         checkHistory()
         tap("Tambah transaksi")
@@ -147,13 +158,11 @@ class AureusRuntimeTest {
         field.performTextInput("Perjalanan ke stasiun")
         field.assertIsDisplayed().assertTextContains("Perjalanan ke stasiun")
         readable(hasText("Simpan"))
-        capture("keyboard")
-        assertTrue(device.pressBack())
+        device.pressBack()
         awaitIme(false)
         field.assertIsDisplayed().assertTextContains("Perjalanan ke stasiun")
         readable(hasText("Simpan"))
-        capture("back")
-        assertTrue(device.pressBack())
+        device.pressBack()
         visible(hasText("Buang perubahan?"))
         tap("Buang")
         checkHistory()
@@ -170,7 +179,6 @@ class AureusRuntimeTest {
         edit("Belanja sementara")
         scroll(hasText("Hapus transaksi")).performClick()
         visible(hasText("Hapus transaksi?"))
-        capture("confirm-delete")
         tap("Batal")
         ui.onNodeWithText("Hapus transaksi?").assertDoesNotExist()
         visible(hasTestTag("entry.description")).assertTextContains("Belanja sementara")
@@ -200,11 +208,9 @@ class AureusRuntimeTest {
         keys("5", "0", "0")
         amount("entry.fee", "Rp500")
         amount("entry.amount", "Rp2.000")
-        capture("transfer")
         tap("Simpan")
         visible(hasText("Utama") and hasText("−Rp10.500"))
         visible(hasText("Dompet") and hasText("Rp2.000"))
-        capture("accounts")
         tap("Anggaran pengeluaran")
         tap("Tambah anggaran")
         tap("Transportasi")
@@ -214,7 +220,6 @@ class AureusRuntimeTest {
         tap("Simpan")
         visible(hasText("Terpakai Rp18.000"))
         visible(hasText("Sisa Rp32.000"))
-        capture("budget")
         tap("Kembali")
         visible(hasText("Transfer dari Utama"))
         tap("Kembali")
@@ -225,14 +230,12 @@ class AureusRuntimeTest {
         tap("Tema")
         tap("Gelap")
         visible(hasText("Tema") and hasText("Gelap"))
-        capture("dark-settings", dark = true)
         tap("Tema")
         tap("Ikuti sistem")
         visible(hasText("Tema") and hasText("Ikuti sistem"))
         scroll(hasText("Periksa pembaruan")).assertHasClickAction()
         visible(hasText("Pembaruan Aureus"))
         visible(hasText("Versi terpasang ", substring = true))
-        capture("updates", dark = false)
         scroll(hasText("Cadangkan dan pulihkan")).performClick()
         previewBackup()
         tap("Kembali")
@@ -258,11 +261,13 @@ class AureusRuntimeTest {
             visible(hasText("Isi cadangan 2.0"))
             visible(hasText("0 transaksi, 1 akun", substring = true))
             visible(hasText("2 transaksi, 1 akun", substring = true))
-            capture("restore-preview")
             ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Pulihkan cadangan"))
             tap("Pulihkan cadangan")
             visible(hasText("Ganti semua data?"))
             visible(hasText("Batal") and hasAnyAncestor(isDialog())).performClick()
+            ui.waitUntil("Confirmation dismissed", TIMEOUT) {
+                ui.onAllNodesWithText("Ganti semua data?").fetchSemanticsNodes().isEmpty()
+            }
             scroll(hasText("Batal")).performClick()
             ui.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
             visible(hasText("Data saat ini"))
@@ -282,7 +287,6 @@ class AureusRuntimeTest {
         amount("report.net", "−Rp8.500")
         amount("report.income", "+Rp10.000")
         amount("report.expense", "−Rp18.500")
-        capture("report")
     }
 
     private fun edit(description: String) {
@@ -351,11 +355,6 @@ class AureusRuntimeTest {
         ui.waitUntil("IME visible = $visible", TIMEOUT) {
             ui.runOnUiThread { ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == visible }
         }
-    }
-
-    private fun capture(name: String, dark: Boolean? = null) {
-        ui.waitForIdle()
-        ScreenshotEvidence.capture(instrumentation, evidence, name, dark)
     }
 
     private companion object {

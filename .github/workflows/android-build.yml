@@ -3,6 +3,15 @@ name: Android quality gates
 on:
   push:
     branches: ['**']
+    paths-ignore:
+      - 'docs/**'
+      - 'PROJECT.md'
+      - 'behavior.md'
+      - 'liquidglasseffect-refrence.md'
+      - 'README.md'
+      - 'CHANGELOG.md'
+      - 'README'
+      - 'CHANGELOG'
 
 permissions:
   contents: read

@@ -2,16 +2,23 @@ name: Android runtime evidence
 
 on:
   workflow_call:
+    inputs:
+      preview:
+        description: 'off runs the push gates. Manual previews use quick, full, or review.'
+        type: string
+        required: false
+        default: 'off'
 
 permissions:
   contents: read
 
 jobs:
   runtime:
-    name: API 36 fresh install and v2.5.6 upgrade
+    name: ${{ inputs.preview == 'off' && 'API 36 fresh install and v2.5.6 upgrade' || 'API 36 UI preview' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
+      PREVIEW: ${{ inputs.preview }}
       ANDROID_SERIAL: emulator-5554
       TZ: Asia/Jakarta
     defaults:
@@ -20,6 +27,10 @@ jobs:
     steps:
       - name: Prepare the evidence directory
         run: |
+          case "$GITHUB_EVENT_NAME:$PREVIEW" in
+            push:off|workflow_dispatch:quick|workflow_dispatch:full|workflow_dispatch:review) ;;
+            *) echo '::error::Invalid emulator mode for this event'; exit 1 ;;
+          esac
           mkdir -p "$RUNNER_TEMP/emulator-evidence"
           echo "EVIDENCE=$RUNNER_TEMP/emulator-evidence" >> "$GITHUB_ENV"
           echo "$GITHUB_SHA" > "$RUNNER_TEMP/emulator-evidence/commit.txt"
@@ -28,7 +39,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 0
+          fetch-depth: ${{ inputs.preview == 'off' && '0' || '1' }}
           persist-credentials: false
 
       - name: Setup Node.js for versioning and the old debug build
@@ -66,16 +77,20 @@ jobs:
           bash ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest 2>&1 | tee "$EVIDENCE/native-build.log"
           sha256sum app/build/outputs/apk/{debug/app-debug,androidTest/debug/app-debug-androidTest}.apk > "$EVIDENCE/native.sha256"
 
-      - name: Build the old debug APK and test both install paths on KVM
+      - name: Run Android tests or capture a manual preview on KVM
         timeout-minutes: 55
         run: |
           status=0
-          timeout -k 30 10m bash scripts/upgrade/build.sh 2>&1 | tee "$EVIDENCE/legacy-build.log" || status=1
+          if [[ $PREVIEW == off ]]; then
+            timeout -k 30 10m bash scripts/upgrade/build.sh 2>&1 | tee "$EVIDENCE/legacy-build.log" || status=1
+          fi
           timeout -k 15 7m bash scripts/emulator/boot.sh
           timeout -k 15 25m python3 -u scripts/emulator/runtime.py 2>&1 | tee "$EVIDENCE/runtime.log" || status=1
-          timeout -k 15 6m bash scripts/upgrade/run.sh "$RUNNER_TEMP/legacy.apk" \
-            "$PWD/android/app/build/outputs/apk/debug/app-debug.apk" "$EVIDENCE/upgrade" \
-            2>&1 | tee "$EVIDENCE/upgrade.log" || status=1
+          if [[ $PREVIEW == off ]]; then
+            timeout -k 15 6m bash scripts/upgrade/run.sh "$RUNNER_TEMP/legacy.apk" \
+              "$PWD/android/app/build/outputs/apk/debug/app-debug.apk" "$EVIDENCE/upgrade" \
+              2>&1 | tee "$EVIDENCE/upgrade.log" || status=1
+          fi
           exit "$status"
 
       - name: Collect logs and fail on crashes or ANRs
@@ -83,8 +98,17 @@ jobs:
         timeout-minutes: 3
         run: bash scripts/emulator/collect.sh
 
-      - name: Upload runtime logs, screenshots and upgrade proof
-        if: always()
+      - name: Upload preview frames even after a partial run
+        if: always() && inputs.preview != 'off'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ui-preview-frames
+          path: ${{ runner.temp }}/emulator-evidence/**/*.png
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload required test results, logs and upgrade proof
+        if: always() && inputs.preview == 'off'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: aureus-emulator-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
