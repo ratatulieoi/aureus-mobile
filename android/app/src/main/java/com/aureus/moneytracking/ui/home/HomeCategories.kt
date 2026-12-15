@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -82,7 +83,7 @@ internal fun CategoryPicker(state: ScreenState, actions: AppActions, voice: Bool
             }
         }
         OutlinedButton(onClick = { dismiss(); actions.open(Page.CATEGORIES) }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Outlined.Label, null, Modifier.size(18.dp))
+            Icon(Icons.AutoMirrored.Outlined.Label, null, Modifier.size(18.dp))
             Text("Kelola kategori", Modifier.padding(start = 8.dp))
         }
     }

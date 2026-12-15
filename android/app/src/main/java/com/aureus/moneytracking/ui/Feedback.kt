@@ -46,7 +46,7 @@ internal class Feedback(val message: String, val cue: Cue, val detail: String? =
 
 internal fun feedback(before: LedgerSnapshot?, after: LedgerSnapshot, message: String): Feedback {
     val added = before != null && after.transactions.size > before.transactions.size
-    val row = if (added) after.transactions.take(after.transactions.size - before!!.transactions.size)
+    val row = if (added) after.transactions.take(after.transactions.size - before.transactions.size)
         .firstOrNull { it.recordedOn != null } else null
     val cue = when {
         row != null || (added && message == "Transaksi disimpan") -> Cue.Record

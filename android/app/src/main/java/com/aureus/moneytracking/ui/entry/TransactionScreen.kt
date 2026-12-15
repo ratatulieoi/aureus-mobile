@@ -211,7 +211,7 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
                     manual(); form = form.copy(category = name); focusAmount()
                 }, {
                     form.toAccountId?.let { target -> form = form.copy(accountId = target, toAccountId = form.accountId) }
-                }, ::pick, ::manage)
+                }, ::pick)
                 if (amountRejected || form.transfer && feeRejected) {
                     InlineError(if (amountRejected) "Jumlah atau perhitungan terlalu panjang. Koreksi jumlah."
                         else "Biaya atau perhitungan terlalu panjang. Koreksi biaya.")
@@ -267,7 +267,7 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
         fun dismiss() { picker = null }
         when (val open = picker) {
             Picker.Category, Picker.Source, Picker.Destination -> ChoiceSheet(
-                open, state, form, original, { form = it; dismiss() }, ::manage, ::dismiss,
+                open, state, actions, form, original, { form = it; dismiss() }, ::manage, ::dismiss,
             )
             Picker.Date -> DateSheet(displayed, state.today, {
                 datePicked = it != originalDay
@@ -289,7 +289,7 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
                     title = { Text(if (deleting) "Hapus transaksi?" else "Buang perubahan?") },
                     text = {
                         Text(
-                            if (deleting && original != null) "${original.description}\n${rupiah(original.amount)} · ${dateLabel(initial.date)}"
+                            if (deleting) "${original.description}\n${rupiah(original.amount)} · ${dateLabel(initial.date)}"
                             else "Perubahan yang belum disimpan akan hilang.",
                             Modifier.verticalScroll(rememberScrollState()),
                         )
@@ -301,7 +301,7 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
                             onClick = {
                                 dismiss()
                                 manual()
-                                if (deleting && original != null) {
+                                if (deleting) {
                                     actions.write("Transaksi dihapus", onCommitted = actions::back) {
                                         deleteTransaction(original.id, generation)
                                     }

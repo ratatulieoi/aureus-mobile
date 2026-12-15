@@ -15,6 +15,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -131,7 +133,15 @@ internal fun TransactionDetails(state: ScreenState, actions: AppActions, row: Tr
 
 @Composable
 private fun RowScope.DetailAction(label: String, icon: ImageVector, enabled: Boolean, onClick: () -> Unit) {
-    Column(Modifier.weight(1f).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(vertical = 8.dp),
+    val description = when (label) {
+        "Favorit" -> "Tambahkan ke favorit"
+        "Lepas" -> "Lepas dari favorit"
+        "Ubah" -> "Ubah atau hapus"
+        "Ulangi" -> "Ulangi transaksi"
+        else -> label
+    }
+    Column(Modifier.weight(1f).semantics { contentDescription = description }
+        .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Icon(icon, null, Modifier.size(44.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape).padding(11.dp))
         Text(label, style = MaterialTheme.typography.labelMedium)

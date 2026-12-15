@@ -184,7 +184,7 @@ internal object ReminderCoordinator {
         if (!snapshot.notificationPreferences.enabled || signature(snapshot, entry.reminder.notificationId, entry.reminder.subscriptionId, zone) != entry.signature) return false
         val subscription = snapshot.subscriptions.first { it.id == entry.reminder.subscriptionId }
         if (entry.reminder.notificationId == RENEWAL && snapshot.notifications.none { subscription.id in it.subscriptionIds }) {
-            return entry.reminder.at == renewalAt(subscription, zone)
+            return matchesRenewal(subscription, entry.reminder.at, zone)
         }
         val rule = snapshot.notifications.firstOrNull { it.id == entry.reminder.notificationId } ?: return false
         val at = entry.reminder.at.atZone(zone)

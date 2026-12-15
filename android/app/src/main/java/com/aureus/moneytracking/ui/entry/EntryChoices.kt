@@ -28,6 +28,8 @@ import com.aureus.moneytracking.ui.ScreenState
 import com.aureus.moneytracking.ui.design.*
 import com.aureus.moneytracking.ui.subscriptions.CalendarSheet
 import androidx.compose.foundation.horizontalScroll
+import com.aureus.moneytracking.ui.AppActions
+import com.aureus.moneytracking.ui.accounts.AccountForm
 import androidx.compose.foundation.rememberScrollState
 import java.time.LocalDate
 
@@ -74,7 +76,6 @@ internal fun EntryDetails(
     onCategory: (String) -> Unit,
     onSwap: () -> Unit,
     onPick: (Picker) -> Unit,
-    onManage: (Page) -> Unit,
 ) {
     val accounts = state.snapshot.accounts
     val source = accounts.find { it.id == form.accountId }
@@ -121,7 +122,7 @@ internal fun EntryDetails(
         LedgerRow(
             title = destination?.name ?: if (needsAccount) "Tambah akun tujuan" else "Pilih akun tujuan",
             subtitle = "Ke", art = "account-wallet",
-            onClick = if (state.busy) null else ({ if (needsAccount) onManage(Page.ACCOUNTS) else onPick(Picker.Destination) }),
+            onClick = if (state.busy) null else ({ onPick(Picker.Destination) }),
         ) { Icon(Icons.Outlined.ExpandMore, "Akun tujuan") }
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -157,6 +158,7 @@ internal fun EntryDetails(
 internal fun ChoiceSheet(
     picker: Picker,
     state: ScreenState,
+    actions: AppActions,
     form: EntryForm,
     original: Transaction?,
     onChange: (EntryForm) -> Unit,
@@ -165,6 +167,15 @@ internal fun ChoiceSheet(
 ) {
     val category = picker == Picker.Category
     val destination = picker == Picker.Destination
+    var creating by rememberSaveable { mutableStateOf(destination && state.snapshot.accounts.size == 1) }
+    fun applyAccount(id: String) {
+        onChange(if (destination) form.copy(toAccountId = id)
+        else form.copy(accountId = id, toAccountId = form.toAccountId?.takeUnless { it == id }))
+    }
+    if (creating) {
+        AccountForm(state, actions, null, dismiss, ::applyAccount)
+        return
+    }
     val title = when {
         category -> "Pilih kategori"
         destination -> "Akun tujuan"
@@ -186,11 +197,9 @@ internal fun ChoiceSheet(
                 onChange(form.copy(category = name))
             }
         } else {
+            TextButton(onClick = { creating = true }) { Text("Tambah akun") }
             state.snapshot.accounts.filterNot { destination && it.id == form.accountId }.forEach { account ->
-                LedgerRow(account.name, art = "account-wallet", onClick = {
-                    onChange(if (destination) form.copy(toAccountId = account.id)
-                    else form.copy(accountId = account.id, toAccountId = form.toAccountId?.takeUnless { it == account.id }))
-                }) {
+                LedgerRow(account.name, art = "account-wallet", onClick = { applyAccount(account.id) }) {
                     if (account.id == (if (destination) form.toAccountId else form.accountId)) Icon(Icons.Outlined.Check, "Dipilih")
                 }
             }
@@ -217,7 +226,7 @@ internal fun PatternsSheet(
         if (pins.isNotEmpty()) {
             SectionLabel("Favorit")
             pins.forEach { item ->
-                LedgerRow(item.description, subtitle = "${item.type.label} · ${item.category}", icon = Icons.Outlined.PushPin,
+                LedgerRow(item.description, subtitle = "${item.type.label} · ${item.category}", art = categoryArt(data, item.category, item.type),
                     onClick = { onChange(item.form(form.date)) }) { MoneyText(item.amount) }
             }
         }

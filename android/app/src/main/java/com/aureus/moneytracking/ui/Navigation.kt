@@ -21,8 +21,8 @@ internal data class Navigation(
     val stack: List<Destination> = emptyList(),
     val sequence: Long = 0,
     val activeType: TransactionType = TransactionType.EXPENSE,
-    private val days: Int = 1,
-    private val homeMonth: YearMonth? = YearMonth.now(),
+    private val days: Int = -1,
+    private val homeMonth: YearMonth? = null,
     private val selectedMonth: YearMonth? = null,
     private val allMonths: Boolean = false,
     private val type: TransactionType? = null,
@@ -33,6 +33,7 @@ internal data class Navigation(
 ) : Serializable {
     val period: LedgerPeriod get() = when {
         homeMonth != null -> LedgerPeriod.Month(homeMonth)
+        days < 0 -> LedgerPeriod.Month(YearMonth.now())
         days == 0 -> LedgerPeriod.AllThroughToday
         else -> LedgerPeriod.Rolling(days)
     }
@@ -49,7 +50,7 @@ internal data class Navigation(
     fun period(value: LedgerPeriod) = when (value) {
         LedgerPeriod.AllThroughToday -> copy(days = 0, homeMonth = null)
         is LedgerPeriod.Rolling -> copy(days = value.days, homeMonth = null)
-        is LedgerPeriod.Month -> copy(homeMonth = value.value)
+        is LedgerPeriod.Month -> copy(days = -1, homeMonth = value.value.takeUnless { it == YearMonth.now() })
     }
 
     fun report(month: YearMonth) = copy(selectedMonth = month, allMonths = false)

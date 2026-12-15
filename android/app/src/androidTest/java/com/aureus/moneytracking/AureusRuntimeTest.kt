@@ -116,7 +116,7 @@ class AureusRuntimeTest {
         visible(hasText("Bersih −Rp18.000"))
         ui.onNodeWithText("Gaji proyek").assertDoesNotExist()
         tap(TRIP)
-        scroll(hasText("Tambahkan ke favorit")).performClick()
+        scroll(hasContentDescription("Tambahkan ke favorit")).performClick()
         ui.waitUntil("Favorit disimpan", TIMEOUT) {
             ui.onAllNodesWithText("Detail transaksi").fetchSemanticsNodes().isEmpty()
         }
@@ -186,7 +186,7 @@ class AureusRuntimeTest {
         edit("Belanja sementara")
         scroll(hasText("Hapus transaksi")).performClick()
         visible(hasText("Hapus transaksi?"))
-        tap("Batal")
+        visible(hasText("Batal") and hasAnyAncestor(isDialog())).performClick()
         ui.onNodeWithText("Hapus transaksi?").assertDoesNotExist()
         visible(hasTestTag("entry.description")).assertTextContains("Belanja sementara")
         scroll(hasContentDescription("Batal")).performClick()

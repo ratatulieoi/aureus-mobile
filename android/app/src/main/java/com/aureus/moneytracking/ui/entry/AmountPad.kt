@@ -4,7 +4,7 @@ import android.view.KeyEvent as AndroidKey
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Backspace
+import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -119,7 +119,7 @@ internal fun AmountPad(enabled: Boolean, onKey: (String) -> Unit) {
                         contentColor = if (operator) colors.onSecondaryContainer else colors.onSurface,
                     ) {
                         Box(Modifier.heightIn(min = 50.dp).padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
-                            if (key == ERASE) Icon(Icons.Outlined.Backspace, "Hapus digit terakhir")
+                            if (key == ERASE) Icon(Icons.AutoMirrored.Outlined.Backspace, "Hapus digit terakhir")
                             else Text(key, textAlign = TextAlign.Center, style = if (key == "000") MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge)
                         }
                     }

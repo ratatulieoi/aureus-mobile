@@ -100,7 +100,7 @@ internal fun SubscriptionEditor(
         busy = state.busy, dirty = dirty, valid = enabled && valid, close = close,
         save = save@{
             val price = subscriptionAmount(cost) ?: return@save
-            if (!enabled || !valid || start == null || due == null || days == null) return@save
+            if (!enabled || !valid) return@save
             if (original == null) {
                 val draft = SubscriptionDraft(name, price, start, days, accountId,
                     createTransactionNow = showFirst && firstPayment && price > 0, manual = manual, icon = icon)

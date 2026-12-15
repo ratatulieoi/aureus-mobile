@@ -31,7 +31,6 @@ import com.aureus.moneytracking.contract.Transaction
 import com.aureus.moneytracking.contract.TransactionType
 import com.aureus.moneytracking.contract.TransactionType.*
 import com.aureus.moneytracking.ui.AppActions
-import com.aureus.moneytracking.ui.EntryRequest
 import com.aureus.moneytracking.ui.ScreenState
 import com.aureus.moneytracking.ui.design.*
 import java.time.YearMonth
@@ -242,33 +241,5 @@ private val timeFormat = DateTimeFormatter.ofPattern("HH.mm", Locale.forLanguage
 internal fun SelectedTransaction(state: ScreenState, actions: AppActions, selected: String?, dismiss: () -> Unit) {
     if (selected == null) return
     val row = state.snapshot.transactions.firstOrNull { it.id == selected } ?: return
-    val accounts = row.accountLabel(state.snapshot.accounts.associate { it.id to it.name })
-    val busy = state.busy
-    val date = row.date.atZone(state.zone)
-    AureusSheet(
-        title = "Detail transaksi",
-        onDismiss = dismiss,
-        footer = {
-            PrimaryButton("Ubah atau hapus", enabled = !busy, onClick = {
-                dismiss()
-                actions.entry(EntryRequest.Edit(row.id))
-            })
-        },
-    ) {
-        ArtBadge(categoryArt(state.snapshot, row.category, row.type), Modifier.size(60.dp))
-        Text(if (row.type == TRANSFER) row.type.label else "${row.type.label} · ${row.category}")
-        TransactionAmount(row, detail = true)
-        Text(row.description, style = MaterialTheme.typography.titleMedium)
-        Text("${dateLabel(date.toLocalDate())} · ${date.format(timeFormat)}", style = MaterialTheme.typography.bodyMedium)
-        Text(accounts, style = MaterialTheme.typography.bodyMedium)
-        HorizontalDivider()
-        TextButton(enabled = !busy, onClick = { dismiss(); actions.entry(EntryRequest.Repeat(row.id)) }) {
-            Text("Ulangi transaksi")
-        }
-        TextButton(enabled = !busy, onClick = {
-            actions.write("Ditambahkan ke favorit", onCommitted = dismiss) { generation ->
-                pinTransaction(row.id, generation)
-            }
-        }) { Text("Tambahkan ke favorit") }
-    }
+    com.aureus.moneytracking.ui.home.TransactionDetails(state, actions, row, dismiss)
 }

@@ -13,23 +13,40 @@ import com.aureus.moneytracking.storage.LedgerRepositoryFactory
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+import com.aureus.moneytracking.domain.CalendarDates
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 
 internal const val RENEWAL = "aureus:renewal:2"
 
-internal fun renewalAt(sub: Subscription, zone: ZoneId) = sub.nextPaymentDate.minusDays(2).atTime(9, 0).atZone(zone).toInstant()
+private fun renewalAt(due: LocalDate, zone: ZoneId) = due.minusDays(2).atTime(9, 0).atZone(zone).toInstant()
+
+internal fun matchesRenewal(sub: Subscription, at: Instant, zone: ZoneId): Boolean {
+    val due = at.atZone(zone).toLocalDate().plusDays(2)
+    val days = ChronoUnit.DAYS.between(sub.nextPaymentDate, due)
+    return due > sub.startDate && days >= 0 && (days == 0L || !sub.manual && days % sub.cycleDays == 0L) &&
+        at == renewalAt(due, zone)
+}
 
 internal fun renewalSignature(sub: Subscription, zone: ZoneId) = buildJsonArray {
-    add(sub.name); add(sub.manual); add(sub.nextPaymentDate.toString()); add(sub.startDate.toString()); add(zone.id)
+    add(sub.name); add(sub.manual); add(sub.cycleDays); add(sub.nextPaymentDate.toString()); add(sub.startDate.toString()); add(zone.id)
 }.toString()
 
 internal fun renewalReminders(data: LedgerSnapshot, now: Instant, zone: ZoneId): List<PlannedReminder> {
     val assigned = data.notifications.flatMap { it.subscriptionIds }.toSet()
     return data.subscriptions.mapNotNull { sub ->
-        if (sub.paused || sub.id in assigned || sub.nextPaymentDate <= sub.startDate) return@mapNotNull null
-        val at = renewalAt(sub, zone)
-        if (at <= now) return@mapNotNull null
+        if (sub.paused || sub.id in assigned) return@mapNotNull null
+        val first = sub.nextPaymentDate
+        val cycle = sub.cycleDays.toLong()
+        // Delivery refills the queue even when the ledger has not been opened since the last renewal.
+        val delta = ChronoUnit.DAYS.between(first, now.atZone(zone).toLocalDate().plusDays(2))
+        var due = CalendarDates.plus(first, maxOf(0L, delta / cycle) * cycle) ?: return@mapNotNull null
+        if (due == sub.startDate || renewalAt(due, zone) <= now) {
+            due = CalendarDates.plus(due, cycle) ?: return@mapNotNull null
+        }
+        if (sub.manual && due != first) return@mapNotNull null
+        val at = renewalAt(due, zone)
         val message = if (sub.manual) "Perpanjang ${sub.name} dalam 2 hari." else "${sub.name} akan diperpanjang 2 hari lagi."
         PlannedReminder(100_000_000 + Math.floorMod(sub.id.hashCode(), 1_900_000_000), at,
             "Pengingat langganan", message, RENEWAL, sub.id)

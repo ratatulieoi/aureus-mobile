@@ -18,7 +18,7 @@ import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.SaveAlt
@@ -150,9 +150,9 @@ internal fun About(version: String, onBack: () -> Unit) {
         LedgerRow(
             "Aureus di GitHub", subtitle = "Kode sumber dan laporan masalah",
             onClick = { open("https://github.com/ratatulieoi/aureus-mobile") },
-        ) { Icon(Icons.Outlined.OpenInNew, "Buka tautan eksternal") }
+        ) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, "Buka tautan eksternal") }
         LedgerRow("Instagram", subtitle = "@rmeydani_", onClick = { open("https://instagram.com/rmeydani_") }) {
-            Icon(Icons.Outlined.OpenInNew, "Buka tautan eksternal")
+            Icon(Icons.AutoMirrored.Outlined.OpenInNew, "Buka tautan eksternal")
         }
         if (linkError) InlineError("Tautan tidak bisa dibuka. Pastikan ada peramban di perangkat ini.")
     }
