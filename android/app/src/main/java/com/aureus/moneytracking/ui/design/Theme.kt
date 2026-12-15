@@ -18,10 +18,17 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-val PageGutter = 20.dp
+val PageGutter: Dp
+    @Composable get() {
+        val width = LocalConfiguration.current.screenWidthDp
+        return if (width >= 540) 23.dp else (width * .056f).coerceIn(17f, 26f).dp
+    }
+
 internal val Ink = Color(0xFF132D40)
 internal val BrandInk = Color(0xFF0D110E)
 internal val BrandLime = Color(0xFFD7DF70)
@@ -47,12 +54,16 @@ private val Day = lightColorScheme(
     inverseSurface = Ink, inverseOnSurface = Paper, inversePrimary = Color(0xFF8FC9FC),
 )
 
-private val Headings = FontFamily(Font(R.font.manrope_750, FontWeight.Bold), Font(R.font.manrope_800, FontWeight.ExtraBold))
-private val Body = FontFamily(Font(R.font.jakarta_500, FontWeight.Medium), Font(R.font.jakarta_650, FontWeight.SemiBold), Font(R.font.jakarta_750, FontWeight.Bold))
+internal val Headings = FontFamily(Font(R.font.manrope_750, FontWeight.Bold), Font(R.font.manrope_800, FontWeight.ExtraBold))
+private val Body = FontFamily(
+    Font(R.font.jakarta_550, FontWeight.Normal), Font(R.font.jakarta_500, FontWeight.Medium),
+    Font(R.font.jakarta_650, FontWeight.SemiBold), Font(R.font.jakarta_750, FontWeight.Bold),
+    Font(R.font.jakarta_800, FontWeight.ExtraBold),
+)
 
 private fun type(size: Int, line: Int, weight: FontWeight, tracking: Float = 0f) = TextStyle(
     fontFamily = if (size >= 20) Headings else Body,
-    fontWeight = if (size >= 24) FontWeight.ExtraBold else if (size >= 20) FontWeight.Bold else weight,
+    fontWeight = if (size >= 20) FontWeight.ExtraBold else weight,
     fontSize = size.sp,
     lineHeight = line.sp,
     letterSpacing = tracking.sp,
@@ -67,13 +78,13 @@ private val LedgerType = Typography(
     headlineLarge = type(36, 44, FontWeight.SemiBold, -0.7f),
     headlineMedium = type(30, 38, FontWeight.SemiBold, -0.5f),
     headlineSmall = type(24, 32, FontWeight.SemiBold, -0.3f),
-    titleLarge = type(21, 28, FontWeight.SemiBold, -0.25f),
+    titleLarge = type(21, 25, FontWeight.ExtraBold, -0.9f),
     titleMedium = type(16, 22, FontWeight.SemiBold, -0.1f),
     titleSmall = type(14, 20, FontWeight.SemiBold),
     bodyLarge = type(16, 24, FontWeight.Normal),
-    bodyMedium = type(14, 20, FontWeight.Normal),
-    bodySmall = type(13, 18, FontWeight.Normal),
-    labelLarge = type(15, 20, FontWeight.SemiBold),
+    bodyMedium = type(15, 21, FontWeight.Normal),
+    bodySmall = type(13, 19, FontWeight.Normal),
+    labelLarge = type(15, 21, FontWeight.SemiBold, -0.27f),
     labelMedium = type(13, 18, FontWeight.Medium, 0.1f),
     labelSmall = type(12, 16, FontWeight.Medium, 0.1f),
 )

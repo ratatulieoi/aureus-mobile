@@ -76,6 +76,9 @@ try:
         adb('uninstall', package)
     adb('install', source)
     start()
+    if mode == 'native':
+        wait_for(r'^Hanya di perangkat ini$', tap=True)
+        wait_for(r'^Pengeluaran$', tap=True)
     wait_for(r'^Transportasi\b', tap=True)
     if mode == 'legacy':
         wait_for(r'Tutup formulir transaksi')
@@ -88,7 +91,7 @@ try:
     else:
         for digit in '12345':
             wait_for(f'^{digit}$', tap=True)
-        wait_for(r'Deskripsi opsional', tap=True)
+        wait_for(r'^(Deskripsi opsional|Tambah catatan)$', tap=True)
         adb('shell', 'input', 'text', marker)
         wait_for(marker)
         wait_for(r'^Simpan$', tap=True)

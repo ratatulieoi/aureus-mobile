@@ -146,14 +146,14 @@ internal class LedgerJson(private val migration: Boolean, private val zone: Zone
         return result
     }
 
-    private fun entry(row: JsonObject, path: String, current: Boolean): TransactionTemplate {
+    private fun entry(row: JsonObject, path: String, current: Boolean, uncategorized: Boolean = false): TransactionTemplate {
         val type = when (row.string("type", path)) {
             "income" -> TransactionType.INCOME
             "expense" -> TransactionType.EXPENSE
             "transfer" -> if (current) TransactionType.TRANSFER else invalid("$path.type", "versi lama tidak mendukung transfer")
             else -> invalid("$path.type", "tipe tidak valid")
         }
-        var category = row.trimmed("category", path)
+        var category = if (uncategorized) "" else row.trimmed("category", path)
         if (migration && category == "Hashihan") {
             category = "Tagihan"
             changed("$path.category", "Kategori Hashihan diubah menjadi Tagihan.")
@@ -171,7 +171,8 @@ internal class LedgerJson(private val migration: Boolean, private val zone: Zone
 
     private fun transaction(row: JsonObject, path: String, current: Boolean): Transaction {
         row.only(if (current) transactionFields else oldTransactionFields, path)
-        val entry = entry(row, path, current)
+        val uncategorized = current && row["category"] == JsonNull
+        val entry = entry(row, path, current, uncategorized)
         val raw = row.string("date", path)
         val date = CalendarDates.instant(raw, "$path.date", migration, zone)
         if (raw != wireInstant(date)) {
@@ -179,7 +180,8 @@ internal class LedgerJson(private val migration: Boolean, private val zone: Zone
                 else "Waktu ditulis dalam UTC dengan tiga digit milidetik.")
         }
         return Transaction(
-            entry.id, entry.type, entry.amount, entry.category, entry.description, date, entry.accountId, entry.toAccountId, entry.fee,
+            entry.id, entry.type, entry.amount, entry.category.takeUnless { uncategorized }, entry.description, date,
+            entry.accountId, entry.toAccountId, entry.fee,
             recordedOn = row["recordedOn"]?.let { CalendarDates.day(it.text("$path.recordedOn"), "$path.recordedOn") },
             subscriptionId = row["subscriptionId"]?.text("$path.subscriptionId"),
         )
@@ -386,13 +388,13 @@ internal object FinancialJson {
     }
 
     private fun JsonObjectBuilder.entry(
-        id: String, type: TransactionType, amount: Long, category: String, description: String,
+        id: String, type: TransactionType, amount: Long, category: String?, description: String,
         accountId: String, toAccountId: String?, fee: Long,
     ) {
         put("id", id)
         put("type", type.name.lowercase())
         put("amount", amount)
-        put("category", category)
+        put("category", JsonPrimitive(category))
         put("description", description)
         put("accountId", accountId)
         put("toAccountId", JsonPrimitive(toAccountId))

@@ -2,6 +2,14 @@ package com.aureus.moneytracking.ui.entry
 
 import android.view.KeyEvent as AndroidKey
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Backspace
@@ -15,6 +23,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -28,7 +37,7 @@ private const val ERASE = "erase"
 private const val CLEAR = "clear"
 private val rows = listOf(
     listOf("1", "2", "3", "÷"), listOf("4", "5", "6", "×"),
-    listOf("7", "8", "9", "−"), listOf("000", "0", ERASE, "+"),
+    listOf("7", "8", "9", "−"), listOf("0", "000", ERASE, "+"),
 )
 
 internal fun KeyEvent.amountKey(): String? {
@@ -67,32 +76,34 @@ internal fun AmountLine(
         expression -> "Rp…"
         else -> "Rp${AmountExpression.format(raw)}"
     }
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().then(if (fee) Modifier.background(colors.surfaceVariant, RoundedCornerShape(15.dp)) else Modifier), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.width(if (fee) 6.dp else 48.dp))
             Column(
-                modifier.weight(1f).semantics { selected = active }
+                modifier.weight(1f).semantics { selected = active; contentDescription = label }
                     .clickable(enabled = enabled, role = Role.Button, onClickLabel = "Ubah ${label.lowercase()}", onClick = onSelect)
                     .heightIn(min = 48.dp).padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(label, style = type.labelMedium, color = if (active) colors.primary else colors.onSurfaceVariant)
-                if (expression) Text(AmountExpression.format(raw), style = type.bodyLarge, color = colors.onSurfaceVariant)
                 Text(
                     // Compose 1.9.4 recomputes plain String semantics at the parent's max width.
-                    text = AnnotatedString(formatted),
+                    text = AnnotatedString(if (fee) "Biaya $formatted" else formatted),
                     modifier = Modifier.testTag(if (fee) "entry.fee" else "entry.amount"),
-                    style = when {
-                        !active -> type.titleLarge
-                        formatted.length > 14 -> type.headlineSmall
-                        else -> type.headlineLarge
-                    },
-                    color = if (raw.isEmpty()) colors.onSurfaceVariant else colors.onSurface,
+                    style = if (fee) type.labelMedium else type.displayLarge.copy(
+                        fontSize = (500f / formatted.length).coerceIn(20f, if (LocalConfiguration.current.screenHeightDp <= 730) 38f else 51f).sp,
+                        lineHeight = (650f / formatted.length).coerceIn(26f, if (LocalConfiguration.current.screenHeightDp <= 730) 49f else 66f).sp,
+                        letterSpacing = (-1.8).sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    ),
+                    textAlign = TextAlign.Center,
+                    color = if (fee && active) colors.primary else colors.onSurface,
                 )
+                if (expression) Text(AmountExpression.format(raw), Modifier.horizontalScroll(rememberScrollState()), style = type.bodySmall, color = colors.onSurfaceVariant)
             }
-            if (active) IconButton(onClick = onClear, enabled = enabled && raw.isNotEmpty(), modifier = Modifier.size(48.dp)) {
+            if (raw.isNotEmpty()) IconButton(onClick = onClear, enabled = enabled && raw.isNotEmpty(), modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Outlined.Clear, "Kosongkan ${label.lowercase()}")
-            }
+            } else Spacer(Modifier.width(if (fee) 6.dp else 48.dp))
         }
-        HorizontalDivider(thickness = if (active) 2.dp else 1.dp, color = if (active) colors.primary else colors.outlineVariant)
         if (result == null && raw.isNotEmpty()) {
             val hint = when {
                 !raw.last().isDigit() -> "Lanjutkan perhitungan."
@@ -114,13 +125,14 @@ internal fun AmountPad(enabled: Boolean, onKey: (String) -> Unit) {
                     val operator = key == row.last()
                     Surface(
                         onClick = { onKey(key) }, enabled = enabled,
-                        modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.small,
-                        color = if (operator) colors.secondaryContainer else colors.surfaceContainer,
-                        contentColor = if (operator) colors.onSecondaryContainer else colors.onSurface,
+                        modifier = Modifier.weight(if (operator) .8f else 1f), shape = RoundedCornerShape(15.dp),
+                        border = if (operator) BorderStroke(1.dp, colors.outlineVariant) else null,
+                        color = if (operator) colors.surfaceBright else colors.surfaceVariant,
+                        contentColor = if (operator) colors.primary else colors.onSurface,
                     ) {
-                        Box(Modifier.heightIn(min = 50.dp).padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.heightIn(min = (LocalConfiguration.current.screenHeightDp * .073f).coerceIn(48f, 69f).dp).padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
                             if (key == ERASE) Icon(Icons.AutoMirrored.Outlined.Backspace, "Hapus digit terakhir")
-                            else Text(key, textAlign = TextAlign.Center, style = if (key == "000") MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge)
+                            else Text(key, textAlign = TextAlign.Center, style = if (key == "000") MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
                         }
                     }
                 }

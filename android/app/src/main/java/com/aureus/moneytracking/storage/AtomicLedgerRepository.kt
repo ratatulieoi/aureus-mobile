@@ -220,7 +220,8 @@ internal class AtomicLedgerRepository(
 
     override suspend fun pinTransaction(id: String, generation: String) = mutate(generation) { snapshot ->
         val row = snapshot.findTransaction(id)
-        snapshot.pin(TransactionTemplate("", row.type, row.amount, row.category, row.description, row.accountId, row.toAccountId, row.fee))
+        val category = row.category ?: invalid("category", "Pilih kategori sebelum menyimpan favorit.")
+        snapshot.pin(TransactionTemplate("", row.type, row.amount, category, row.description, row.accountId, row.toAccountId, row.fee))
     }
 
     override suspend fun pinDraft(draft: TransactionDraft, generation: String) = mutate(generation) { snapshot ->
@@ -253,7 +254,12 @@ internal class AtomicLedgerRepository(
         if (type == TransactionType.EXPENSE && snapshot.budgets.any { it.category == name }) {
             invalid("category", "hapus anggaran kategori ini terlebih dahulu")
         }
-        snapshot.copy(categories = Categories.replace(snapshot.categories, type, names - name))
+        snapshot.copy(
+            categories = Categories.replace(snapshot.categories, type, names - name),
+            transactions = snapshot.transactions.map { row ->
+                if (row.type == type && row.category == name) row.copy(category = null) else row
+            },
+        )
     }
 
     override suspend fun addAccount(name: String, openingBalance: Long, generation: String) = mutate(generation) { snapshot ->

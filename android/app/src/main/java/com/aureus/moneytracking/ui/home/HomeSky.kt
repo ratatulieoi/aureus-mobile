@@ -1,5 +1,8 @@
 package com.aureus.moneytracking.ui.home
 
+import androidx.compose.ui.res.painterResource
+import com.aureus.moneytracking.R
+
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -46,7 +49,7 @@ internal fun HomeSky(state: ScreenState, actions: AppActions, data: HomeData, se
             WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).clipToBounds()) {
             val unit = maxWidth / 390
             val narrow = maxWidth < 365.dp
-            val fit = maxWidth.value * .126f
+            val width = maxWidth.value
             AwanArt("sky-sun", Modifier.offset(unit * 316, unit * 58).size(unit * 62, unit * 38))
             AwanArt("sky-ridge", Modifier.offset(unit * 270.8f, unit * 72).size(unit * 124.2f, unit * 40.8f)
                 .graphicsLayer { scaleX = -1f })
@@ -61,13 +64,19 @@ internal fun HomeSky(state: ScreenState, actions: AppActions, data: HomeData, se
                     Text("Aureus", Modifier.padding(start = 7.dp).weight(1f), style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.ExtraBold, letterSpacing = (-.057).em, fontSize = if (narrow) 21.sp else 23.sp)
                     IconButton(onClick = { actions.open(Page.STORAGE) }, modifier = Modifier.size(44.dp)) {
-                        Icon(Icons.Outlined.Folder, "Penyimpanan lokal", Modifier.size(22.dp))
+                        Icon(painterResource(R.drawable.glyph_folder), "Penyimpanan lokal", Modifier.size(20.dp))
                     }
+                    Spacer(Modifier.width(5.dp))
                     val update = state.update.available != null
                     IconButton(onClick = { actions.open(Page.SETTINGS) }, modifier = Modifier.size(44.dp)) {
                         Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Outlined.Settings, if (update) "Pengaturan, pembaruan tersedia" else "Pengaturan", Modifier.size(22.dp))
-                            if (update) Box(Modifier.align(Alignment.TopEnd).size(10.dp).background(Color.White, CircleShape)
+                            val label = buildString {
+                                append("Pengaturan")
+                                if (data.uncategorized > 0) append(", ${data.uncategorized} transaksi tanpa kategori")
+                                if (update) append(", pembaruan tersedia")
+                            }
+                            Icon(painterResource(R.drawable.glyph_gear), label, Modifier.size(20.dp))
+                            if (update || data.uncategorized > 0) Box(Modifier.align(Alignment.TopEnd).size(10.dp).background(Color.White, CircleShape)
                                 .padding(1.dp).background(Color(0xFFDC2638), CircleShape))
                         }
                     }
@@ -88,6 +97,8 @@ internal fun HomeSky(state: ScreenState, actions: AppActions, data: HomeData, se
                 Box(Modifier.fillMaxWidth().zIndex(1f).clickable(role = Role.Button, onClickLabel = "Lihat saldo akun") { actions.open(Page.ACCOUNTS) }
                     .semantics { contentDescription = "Selisih ${homePeriodLabel(state.period)}" }
                     .heightIn(min = 44.dp).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                    val length = digits.length + if (net.signum() == 0) 0 else 1
+                    val fit = width * minOf(.126f, 1.22f / length)
                     val maxSize = minOf(if (!hidden && digits.length > 13) 36f else 58f, fit).coerceAtLeast(16f)
                     BasicText(amount, style = MaterialTheme.typography.displayLarge.copy(color = SkyInk, fontWeight = FontWeight.ExtraBold,
                         letterSpacing = (-.057).em, textAlign = TextAlign.Center, lineHeight = 1.18.em), maxLines = 1,

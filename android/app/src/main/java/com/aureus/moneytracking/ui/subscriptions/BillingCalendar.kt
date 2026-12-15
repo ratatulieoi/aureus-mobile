@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -15,8 +16,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.aureus.moneytracking.contract.Subscription
 import com.aureus.moneytracking.ui.design.*
 import java.time.LocalDate
@@ -52,16 +55,20 @@ internal fun BillingCalendar(
         }
     }
     val colors = MaterialTheme.colorScheme
-    val shape = MaterialTheme.shapes.large
-    Box(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 14.dp).background(Color(0xFFEFD596), shape).padding(bottom = 4.dp)) {
-        Column(Modifier.fillMaxWidth().background(colors.surfaceBright, shape).padding(8.dp)) {
+    val shape = RoundedCornerShape(21.dp)
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 8.dp)
+        .semantics { contentDescription = "Kalender tagihan" }
+        .background(Color(0xFFEFD596), shape).padding(bottom = 4.dp)) {
+        val dayHeight = ((maxWidth + PageGutter * 2) * .091f).coerceIn(33.dp, 39.dp)
+        Column(Modifier.fillMaxWidth().background(SubscriptionPaper, shape).padding(start = 10.dp, top = 8.dp, end = 10.dp, bottom = 9.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { changeMonth(month.minusMonths(1)) }, enabled = month > YearMonth.of(1, 1)) {
                     Icon(Icons.Outlined.ChevronLeft, "Bulan sebelumnya")
                 }
                 TextButton(onClick = { changeMonth(null) }, modifier = Modifier.weight(1f)
                     .semantics { onClick(label = "Kembali ke bulan ini", action = null) }) {
-                    Text(monthLabel(month), style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                    Text(monthLabel(month), style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = SubscriptionHeadingFont, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold), color = colors.onSurface)
                 }
                 IconButton(onClick = { changeMonth(month.plusMonths(1)) }, enabled = month < YearMonth.of(9999, 12)) {
                     Icon(Icons.Outlined.ChevronRight, "Bulan berikutnya")
@@ -69,8 +76,8 @@ internal fun BillingCalendar(
             }
             Row {
                 for (name in listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min")) {
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        Text(name, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                    Box(Modifier.weight(1f).heightIn(min = 28.dp), contentAlignment = Alignment.Center) {
+                        Text(name, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold))
                     }
                 }
             }
@@ -85,7 +92,7 @@ internal fun BillingCalendar(
                             val active = due.firstOrNull { !it.paused }
                             val paused = due.isNotEmpty() && active == null
                             val action = if (due.isEmpty()) Modifier else Modifier.clickable(role = Role.Button) { select(date, due) }
-                            Box(Modifier.weight(1f).heightIn(min = 42.dp).then(action).semantics(mergeDescendants = true) {
+                            Box(Modifier.weight(1f).heightIn(min = dayHeight).then(action).semantics(mergeDescendants = true) {
                                 contentDescription = buildString {
                                     append(dateLabel(date))
                                     if (date == today) append(", hari ini")
@@ -93,12 +100,20 @@ internal fun BillingCalendar(
                                 }
                                 if (due.isNotEmpty()) this.selected = date == selectedDay
                             }, contentAlignment = Alignment.Center) {
-                                val ring = if (date == selectedDay) Modifier.border(2.dp, colors.onSurface, CircleShape) else Modifier
-                                val fill = active?.tone() ?: if (paused) colors.surfaceVariant else Color.Transparent
-                                Box(Modifier.sizeIn(minWidth = 34.dp, minHeight = 34.dp).background(fill, CircleShape).then(ring),
+                                val dateShape = RoundedCornerShape(11.dp)
+                                val ring = if (date == selectedDay) Modifier.border(2.dp, colors.onSurface, dateShape) else Modifier
+                                val fill = active?.tone() ?: if (paused) Color(0xFFECEDEC) else Color.Transparent
+                                Box(Modifier.padding(1.dp).widthIn(max = 42.dp).fillMaxWidth()
+                                    .heightIn(min = dayHeight - 2.dp).background(fill, dateShape).then(ring),
                                     contentAlignment = Alignment.Center) {
-                                    Text(day.toString(), style = MaterialTheme.typography.titleSmall,
-                                        color = if (date < today && due.isEmpty()) colors.onSurfaceVariant else colors.onSurface,
+                                    Text(day.toString(), style = MaterialTheme.typography.titleSmall.copy(
+                                        fontFamily = SubscriptionHeadingFont, fontSize = 14.sp,
+                                        fontWeight = if (due.isNotEmpty() || date == today) FontWeight.ExtraBold else FontWeight.Bold),
+                                        color = when {
+                                            due.isNotEmpty() -> Color(0xFF243042)
+                                            date < today -> Color(0xFF73808B)
+                                            else -> colors.onSurface
+                                        },
                                         textDecoration = when {
                                             paused -> TextDecoration.LineThrough
                                             date == today -> TextDecoration.Underline
@@ -114,12 +129,12 @@ internal fun BillingCalendar(
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().offset(y = (-10).dp), horizontalArrangement = Arrangement.SpaceAround) {
-            repeat(2) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    repeat(2) { Spacer(Modifier.size(7.dp, 22.dp).background(colors.onSurface, CircleShape)) }
-                }
-            }
+        Row(Modifier.offset(x = maxWidth * .16f, y = (-10).dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            repeat(2) { Spacer(Modifier.size(7.dp, 22.dp).background(colors.onSurface, CircleShape)) }
+        }
+        Row(Modifier.align(Alignment.TopEnd).offset(x = -(maxWidth * .21f), y = (-10).dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            repeat(2) { Spacer(Modifier.size(7.dp, 22.dp).background(colors.onSurface, CircleShape)) }
         }
     }
 }

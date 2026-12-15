@@ -5,6 +5,7 @@ import com.aureus.moneytracking.contract.LedgerSummary
 import com.aureus.moneytracking.contract.MoneyAccount
 import com.aureus.moneytracking.contract.Transaction
 import com.aureus.moneytracking.contract.TransactionType
+import com.aureus.moneytracking.contract.UNCATEGORIZED
 import java.text.NumberFormat
 import java.time.YearMonth
 import java.time.ZoneId
@@ -24,7 +25,7 @@ object CsvExport {
             append("\r\n")
             listOf(
                 local.toLocalDate().toString(), time.format(local), kind(entry.type), entry.amount.toString(),
-                entry.category, entry.description, names.getValue(entry.accountId),
+                entry.category ?: UNCATEGORIZED, entry.description, names.getValue(entry.accountId),
                 entry.toAccountId?.let(names::getValue).orEmpty(), entry.fee.toString(), entry.id,
             ).joinTo(this, separator = ",", transform = ::escape)
         }
@@ -66,7 +67,7 @@ object CsvExport {
         for (entry in rows) {
             val transfer = entry.type == TransactionType.TRANSFER
             row(
-                date.format(entry.date.atZone(zone)), kind(entry.type), rupiah(entry.amount), entry.category, entry.description,
+                date.format(entry.date.atZone(zone)), kind(entry.type), rupiah(entry.amount), entry.category ?: UNCATEGORIZED, entry.description,
                 account(entry.accountId), if (transfer) account(requireNotNull(entry.toAccountId)) else "",
                 if (transfer) rupiah(entry.fee) else "",
             )

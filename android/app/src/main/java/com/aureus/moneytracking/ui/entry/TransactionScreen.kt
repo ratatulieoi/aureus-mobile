@@ -1,7 +1,17 @@
 package com.aureus.moneytracking.ui.entry
 
+import androidx.compose.ui.res.painterResource
+import com.aureus.moneytracking.R
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Stop
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -159,7 +169,9 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
         val currentDraft = draft()
         val canSave = currentDraft != null
         val pinned = currentDraft?.let { ready -> snapshot.templates.find { it.draft(ready.date) == ready } }
-        val compact = LocalDensity.current.fontScale > 1.3f
+        val compact = LocalDensity.current.fontScale > 1.3f || LocalConfiguration.current.screenWidthDp < 340
+        val height = LocalConfiguration.current.screenHeightDp
+        val entryGap = if (height >= 760) (height * .018f).coerceIn(12f, 19f).dp else (height * .013f).coerceIn(6f, 14f).dp
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = PageGutter)
                 .onPreviewKeyEvent { event ->
@@ -170,18 +182,23 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
                     } else false
                 },
         ) {
-            Column(Modifier.weight(1f).verticalScroll(scroll)) {
+            Column(Modifier.weight(1f).verticalScroll(scroll).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(entryGap)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { manual(); actions.back() }, enabled = !state.busy) {
-                        Icon(Icons.Outlined.Close, "Batal")
+                    FilledIconButton(onClick = { manual(); actions.back() }, enabled = !state.busy,
+                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface)) {
+                        Icon(painterResource(R.drawable.glyph_close), "Batal")
                     }
-                    Text(if (original == null) "Transaksi baru" else "Edit transaksi",
+                    Text(if (original == null) "Catat transaksi" else "Edit transaksi",
                         Modifier.weight(1f).semantics { heading() }, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge)
-                    VoiceButton(
+                    FilledIconButton(
                         onClick = if (voice.listening) voice.stop else voice.start,
-                        listening = voice.listening,
+                        modifier = Modifier.semantics { if (voice.listening) stateDescription = "Sedang mendengarkan" },
                         enabled = enabled && (voice.canStart || voice.listening),
-                    )
+                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0xFFFFCA49), contentColor = Color(0xFF182B35)),
+                    ) {
+                        if (voice.listening) Icon(Icons.Outlined.Stop, "Berhenti mendengarkan")
+                        else Icon(painterResource(R.drawable.glyph_mic), "Catat dengan suara")
+                    }
                 }
                 if (stale) InlineError("Transaksi ini sudah berubah. Buka lagi sebelum mengedit.")
                 VoiceStatus(voice)
@@ -198,35 +215,31 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
                     onClear = { manual(); form = form.copy(amount = ""); amountRejected = false },
                     modifier = Modifier.focusRequester(amountFocus),
                 )
-                if (form.transfer) {
-                    AmountLine(
-                        form.fee, fee = true, active = editingFee, enabled = enabled,
-                        onSelect = { manual(); editingFee = true },
-                        onClear = { manual(); form = form.copy(fee = ""); feeRejected = false },
-                    )
-                    Text("Biaya dipotong dari akun asal, di luar jumlah transfer.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
                 EntryDetails(state, displayed, original, { name ->
                     manual(); form = form.copy(category = name); focusAmount()
                 }, {
                     form.toAccountId?.let { target -> form = form.copy(accountId = target, toAccountId = form.accountId) }
-                }, ::pick)
+                }, editingFee, { manual(); editingFee = true },
+                    { manual(); form = form.copy(fee = ""); feeRejected = false }, ::pick)
                 if (amountRejected || form.transfer && feeRejected) {
                     InlineError(if (amountRejected) "Jumlah atau perhitungan terlalu panjang. Koreksi jumlah."
                         else "Biaya atau perhitungan terlalu panjang. Koreksi biaya.")
                 }
-                Spacer(Modifier.height(8.dp))
                 val required = original != null && form.description.jsTrim().isEmpty()
-                OutlinedTextField(
+                TextField(
                     value = form.description,
                     onValueChange = { voice.cancel(); form = form.copy(description = it) },
                     modifier = Modifier.fillMaxWidth().testTag("entry.description").onFocusChanged {
                         descriptionFocused = it.isFocused
                         if (it.isFocused) voice.cancel()
                     },
-                    label = { Text(if (original == null) "Deskripsi opsional" else "Deskripsi") },
-                    placeholder = { Text(if (form.transfer) "Contoh: Isi saldo" else "Contoh: Makan siang") },
+                    placeholder = { Text(if (original == null) "Tambah catatan" else "Catatan") },
+                    leadingIcon = { Icon(painterResource(R.drawable.glyph_edit), null, Modifier.size(18.dp)) },
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+                        disabledContainerColor = Color.Transparent, errorContainerColor = Color.Transparent,
+                        unfocusedIndicatorColor = MaterialTheme.colorScheme.outlineVariant,
+                    ),
                     trailingIcon = {
                         Row {
                             IconButton(onClick = { pick(Picker.Patterns) }, enabled = enabled) {
@@ -247,21 +260,31 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
                 )
-                if (required) InlineError("Isi deskripsi transaksi.")
-                Spacer(Modifier.height(10.dp))
+                if (required) InlineError("Isi catatan")
                 AmountPad(enabled, ::changeAmount)
-                if (original != null) {
-                    TextButton(onClick = { pick(Picker.Delete) }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Icon(Icons.Outlined.DeleteOutline, null, tint = MaterialTheme.colorScheme.error)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Hapus transaksi", color = MaterialTheme.colorScheme.error)
-                    }
-                } else if (compact) SaveAnother(canSave) { save(true) }
+
             }
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+            val saveButton: @Composable (Modifier) -> Unit = { modifier ->
+                Button(onClick = { save(false) }, modifier = modifier.heightIn(min = 50.dp), enabled = canSave,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onSurface,
+                        contentColor = MaterialTheme.colorScheme.surface,
+                        disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        disabledContentColor = MaterialTheme.colorScheme.onSurface)) {
+                    Text(if (original == null) "Simpan" else "Simpan perubahan", textAlign = TextAlign.Center)
+                }
+            }
+            if (compact) Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (original == null) SaveAnother(canSave, Modifier.fillMaxWidth()) { save(true) }
+                else TextButton(onClick = { pick(Picker.Delete) }, enabled = enabled) { Text("Hapus transaksi", color = MaterialTheme.colorScheme.error) }
+                saveButton(Modifier.fillMaxWidth())
+            } else Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (original == null && !compact) SaveAnother(canSave, Modifier.weight(1.2f)) { save(true) }
-                PrimaryButton("Simpan", onClick = { save(false) }, modifier = Modifier.weight(1f), enabled = canSave)
+                if (original == null) SaveAnother(canSave, Modifier.weight(1.15f)) { save(true) }
+                else IconButton(onClick = { pick(Picker.Delete) }, enabled = enabled) {
+                    Icon(painterResource(R.drawable.glyph_trash), "Hapus transaksi", tint = MaterialTheme.colorScheme.error)
+                }
+                saveButton(Modifier.weight(1f))
             }
         }
         fun dismiss() { picker = null }
@@ -318,7 +341,9 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
 
 @Composable
 private fun SaveAnother(enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    TextButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), enabled = enabled) {
+    TextButton(onClick = onClick, modifier = modifier.heightIn(min = 50.dp), enabled = enabled,
+        shape = RoundedCornerShape(16.dp),
+        colors = ButtonDefaults.textButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface)) {
         Text("Simpan dan lanjut", textAlign = TextAlign.Center)
     }
 }

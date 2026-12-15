@@ -49,7 +49,7 @@ private fun CategoryList(state: ScreenState, actions: AppActions) {
         state = list,
     ) {
         item {
-            ScreenHeader("Kelola kategori", onBack = actions::back)
+            ScreenHeader("Kategori", onBack = actions::back)
             CategoryType(type, onSelect = { type = it })
             PrimaryButton("Tambah kategori", { adding = true }, Modifier.padding(vertical = 12.dp), enabled = !state.busy)
             if (names.isEmpty()) {
@@ -76,6 +76,9 @@ private fun CategoryList(state: ScreenState, actions: AppActions) {
     }
     deleting?.let { name ->
         val budgeted = type == TransactionType.EXPENSE && state.snapshot.budgets.any { it.category == name }
+        val affected = remember(state.snapshot.transactions, type, name) {
+            state.snapshot.transactions.count { it.type == type && it.category == name }
+        }
         val dismiss = { deleting = null }
         AlertDialog(
             onDismissRequest = dismiss,
@@ -85,7 +88,8 @@ private fun CategoryList(state: ScreenState, actions: AppActions) {
                     Text("${type.label}: $name", style = MaterialTheme.typography.titleMedium)
                     Text(
                         if (budgeted) "Hapus anggaran untuk kategori ini terlebih dahulu."
-                        else "Kategori ini tidak akan muncul untuk transaksi baru. Riwayat dan favorit tetap tersimpan.",
+                        else if (affected > 0) "$affected transaksi akan masuk ke Tanpa kategori. Saldo dan catatan tidak berubah."
+                        else "Kategori ini tidak akan muncul untuk transaksi baru. Favorit tetap tersimpan.",
                     )
                 }
             },

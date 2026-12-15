@@ -62,7 +62,7 @@ internal data class EntryForm(
 }
 
 internal fun Transaction.form(day: LocalDate) = EntryForm(
-    type, category, day, accountId, amount.toString(), description, toAccountId, fee.takeIf { it != 0L }?.toString().orEmpty(),
+    type, categoryKey, day, accountId, amount.toString(), description, toAccountId, fee.takeIf { it != 0L }?.toString().orEmpty(),
 )
 
 internal fun TransactionTemplate.form(day: LocalDate) = draft(day).run {

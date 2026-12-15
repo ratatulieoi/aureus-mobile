@@ -1,5 +1,8 @@
 package com.aureus.moneytracking.ui.entry
 
+import androidx.compose.ui.res.painterResource
+import com.aureus.moneytracking.R
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -28,6 +31,16 @@ import com.aureus.moneytracking.ui.ScreenState
 import com.aureus.moneytracking.ui.design.*
 import com.aureus.moneytracking.ui.subscriptions.CalendarSheet
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import com.aureus.moneytracking.ui.AppActions
 import com.aureus.moneytracking.ui.accounts.AccountForm
 import androidx.compose.foundation.rememberScrollState
@@ -47,23 +60,28 @@ internal fun TypeSelector(selected: TransactionType, enabled: Boolean, onSelect:
     val colors = MaterialTheme.colorScheme
     val stack = LocalDensity.current.fontScale > 1.25f
     val types = listOf(TransactionType.EXPENSE, TransactionType.INCOME, TransactionType.TRANSFER)
-    val container = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(colors.surfaceContainer).selectableGroup()
+    val container = Modifier.fillMaxWidth().selectableGroup()
     val option: @Composable (TransactionType, Modifier) -> Unit = { type, modifier ->
             val active = type == selected
+            val tint = when (type) {
+                TransactionType.EXPENSE -> Color(0xFFFFE1CE) to Color(0xFF91310E)
+                TransactionType.INCOME -> Color(0xFFC6EFDC) to Color(0xFF075A42)
+                TransactionType.TRANSFER -> Color(0xFFD9ECFF) to Color(0xFF174878)
+            }
             Box(
                 modifier
-                    .clip(MaterialTheme.shapes.medium)
-                    .background(if (active) colors.inverseSurface else colors.surfaceContainer)
+                    .clip(RoundedCornerShape(32.dp))
+                    .background(if (active) tint.first else Color.Transparent)
                     .selectable(active, enabled = enabled, role = Role.RadioButton, onClick = { onSelect(type) })
                     .heightIn(min = 48.dp).padding(vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(type.label, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium,
-                    color = if (active) colors.inverseOnSurface else colors.onSurfaceVariant)
+                Text(type.label, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = if (active) tint.second else colors.onSurfaceVariant)
             }
     }
     if (stack) Column(container) { types.forEach { option(it, Modifier.fillMaxWidth()) } }
-    else Row(container) {
+    else Row(container, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         types.forEach { option(it, Modifier.weight(if (it == TransactionType.TRANSFER) 0.86f else 1.1f)) }
     }
 }
@@ -75,6 +93,9 @@ internal fun EntryDetails(
     original: Transaction?,
     onCategory: (String) -> Unit,
     onSwap: () -> Unit,
+    editingFee: Boolean,
+    onFee: () -> Unit,
+    onClearFee: () -> Unit,
     onPick: (Picker) -> Unit,
 ) {
     val accounts = state.snapshot.accounts
@@ -83,74 +104,119 @@ internal fun EntryDetails(
     val categories = Categories.list(state.snapshot.categories, form.type)
     val available = form.category in categories
     val retained = original?.type == form.type && original.category == form.category
-    if (!form.transfer) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                (listOfNotNull(form.category.takeIf { retained && !available }) + categories).forEach { name ->
-                    val active = name == form.category
-                    Column(Modifier.width(82.dp).clip(MaterialTheme.shapes.medium)
-                        .background(if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
-                        .selectable(active, enabled = !state.busy, role = Role.RadioButton, onClick = { onCategory(name) })
-                        .padding(vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        ArtBadge(categoryArt(state.snapshot, name, form.type), Modifier.size(38.dp))
-                        Text(name, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, maxLines = 2,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    }
-                }
-            }
-            TextButton(onClick = { onPick(Picker.Category) }, enabled = !state.busy, contentPadding = PaddingValues(6.dp)) {
-                Text(if (form.category.isEmpty()) "Pilih kategori" else "Semua")
-            }
-        }
-        if (!available && !retained && form.category.isNotBlank()) InlineError("Pilih kategori yang masih tersedia.")
-    }
     val date = when (form.date) {
         state.today -> "Hari ini"
         state.today.minusDays(1) -> "Kemarin"
         else -> dateLabel(form.date)
     }
     if (form.transfer) {
-        LedgerRow(source?.name ?: "Pilih akun asal", subtitle = "Dari", art = "account-wallet",
-            onClick = if (state.busy) null else ({ onPick(Picker.Source) })) {
-            Icon(Icons.Outlined.ExpandMore, "Akun asal")
+        val stack = LocalDensity.current.fontScale > 1.3f
+        val accountButtons: @Composable RowScope.() -> Unit = {
+            EntryTool(source?.name ?: "Pilih akun", "Akun asal", Modifier.weight(1f), !state.busy, { onPick(Picker.Source) })
+            IconButton(onClick = onSwap, enabled = !state.busy && destination != null) {
+                AwanArt("transfer", Modifier.size(24.dp).semantics { contentDescription = "Tukar akun" })
+            }
+            EntryTool(destination?.name ?: if (accounts.size < 2) "Tambah akun tujuan" else "Pilih tujuan", "Akun tujuan", Modifier.weight(1f), !state.busy, { onPick(Picker.Destination) })
         }
-        if (destination != null) TextButton(onClick = onSwap, enabled = !state.busy) {
-            AwanArt("transfer", Modifier.size(22.dp))
-            Text("Tukar akun", Modifier.padding(start = 6.dp))
-        }
-        val needsAccount = accounts.size < 2
-        LedgerRow(
-            title = destination?.name ?: if (needsAccount) "Tambah akun tujuan" else "Pilih akun tujuan",
-            subtitle = "Ke", art = "account-wallet",
-            onClick = if (state.busy) null else ({ onPick(Picker.Destination) }),
-        ) { Icon(Icons.Outlined.ExpandMore, "Akun tujuan") }
+        if (stack) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            EntryTool(source?.name ?: "Pilih akun", "Akun asal", Modifier.fillMaxWidth(), !state.busy, { onPick(Picker.Source) })
+            TextButton(onClick = onSwap, enabled = !state.busy && destination != null) { Text("Tukar akun") }
+            EntryTool(destination?.name ?: if (accounts.size < 2) "Tambah akun tujuan" else "Pilih tujuan", "Akun tujuan", Modifier.fillMaxWidth(), !state.busy, { onPick(Picker.Destination) })
+        } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, content = accountButtons)
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (!form.transfer) {
             TextButton(
                 onClick = { onPick(Picker.Source) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                colors = ButtonDefaults.textButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface),
+                shape = RoundedCornerShape(15.dp),
                 enabled = !state.busy, contentPadding = PaddingValues(4.dp),
             ) {
                 AwanArt("account-wallet", Modifier.size(22.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(source?.name ?: "Pilih akun")
+                Text(source?.name ?: "Pilih akun", Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Icon(painterResource(R.drawable.glyph_down), null, Modifier.size(14.dp))
             }
-            VerticalDivider(Modifier.height(20.dp))
+            Spacer(Modifier.width(6.dp))
+        }
+        if (form.transfer) {
+            Box(Modifier.weight(1f)) {
+                AmountLine(form.fee, fee = true, active = editingFee, enabled = !state.busy,
+                    onSelect = onFee, onClear = onClearFee)
+            }
+            Spacer(Modifier.width(6.dp))
         }
         TextButton(
+            colors = ButtonDefaults.textButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface),
+            shape = RoundedCornerShape(15.dp),
             onClick = { onPick(Picker.Date) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
             enabled = !state.busy, contentPadding = PaddingValues(4.dp),
         ) {
-            Icon(Icons.Outlined.DateRange, "Tanggal transaksi", Modifier.size(20.dp))
+            Icon(painterResource(R.drawable.glyph_calendar), "Tanggal transaksi", Modifier.size(20.dp))
             Spacer(Modifier.width(6.dp))
-            Text(date)
+            Text(date, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Icon(Icons.Outlined.ExpandMore, null, Modifier.size(14.dp))
         }
+    }
+    if (form.transfer) Text("Biaya dipotong dari akun asal.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (!form.transfer) {
+        val names = listOfNotNull(form.category.takeIf { retained && !available }) + categories
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            BoxWithConstraints(Modifier.weight(1f)) {
+                val tileWidth = (maxWidth - 12.dp) / if (LocalConfiguration.current.screenWidthDp < 359) 2.4f else 3f
+                val stripScroll = rememberScrollState()
+                val offset = (tileWidth + 6.dp) * names.indexOf(form.category).coerceAtLeast(0) - (maxWidth - tileWidth) / 2
+                val selectedOffset = with(LocalDensity.current) { offset.roundToPx() }
+                LaunchedEffect(form.category, tileWidth) { stripScroll.scrollTo(selectedOffset.coerceAtLeast(0)) }
+                Row(Modifier.horizontalScroll(stripScroll).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    names.forEach { name ->
+                        val active = name == form.category
+                        val shape = RoundedCornerShape(15.dp)
+                        Column(Modifier.width(tileWidth).clip(shape)
+                            .background(if (active) Color(0xFFDBEDFF) else MaterialTheme.colorScheme.surfaceVariant)
+                            .then(if (active) Modifier.border(2.dp, Color(0xFF256CA6), shape) else Modifier)
+                            .selectable(active, enabled = !state.busy, role = Role.RadioButton, onClick = { onCategory(name) })
+                            .semantics { contentDescription = name }
+                            .padding(horizontal = 4.dp, vertical = if (LocalConfiguration.current.screenHeightDp >= 760) 11.dp else 7.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            AwanArt(categoryArt(state.snapshot, name, form.type), Modifier.size(if (LocalConfiguration.current.screenHeightDp <= 730) 30.dp else 43.dp))
+                            Text(if (name == "Makanan & Minuman") "Makanan" else name, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+                        }
+                    }
+                }
+            }
+            Surface(onClick = { onPick(Picker.Category) }, enabled = !state.busy, shape = RoundedCornerShape(15.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                Column(Modifier.width(56.dp).heightIn(min = 72.dp).padding(4.dp).semantics { contentDescription = "Semua kategori" }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    if (names.isEmpty()) Icon(Icons.Outlined.Add, null, Modifier.size(30.dp))
+                    else Icon(painterResource(R.drawable.glyph_more), null, Modifier.size(30.dp))
+                    Text(if (names.isEmpty()) "Tambah" else "Semua", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+        if (original != null && original.category == null && form.category.isEmpty()) {
+            Text("Pilih kategori untuk transaksi ini.", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else if (!available && !retained && form.category.isNotBlank()) InlineError("Pilih kategori yang masih tersedia.")
     }
     if (form.date > state.today) {
         Text(
             if (original?.date?.atZone(state.zone)?.toLocalDate() == form.date) "Tanggal asli dari impor."
             else "Pilih hari ini atau tanggal sebelumnya.", style = MaterialTheme.typography.bodySmall,
         )
+    }
+}
+
+@Composable
+private fun EntryTool(text: String, label: String, modifier: Modifier, enabled: Boolean, onClick: () -> Unit) {
+    TextButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), enabled = enabled,
+        shape = RoundedCornerShape(15.dp), contentPadding = PaddingValues(horizontal = 8.dp),
+        colors = ButtonDefaults.textButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface)) {
+        Icon(painterResource(R.drawable.awan_account_wallet), label, Modifier.size(20.dp), Color.Unspecified)
+        Spacer(Modifier.width(6.dp))
+        Text(text, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
+        Icon(Icons.Outlined.ExpandMore, null, Modifier.size(14.dp))
     }
 }
 
@@ -192,9 +258,12 @@ internal fun ChoiceSheet(
     ) {
         if (category) {
             val names = Categories.list(state.snapshot.categories, form.type)
-            val legacy = original?.takeIf { it.type == form.type && it.category !in names }?.category
-            CategoryGrid(state.snapshot, form.type, listOfNotNull(legacy) + names, form.category) { name ->
-                onChange(form.copy(category = name))
+            val legacy = original?.takeIf { it.type == form.type }?.category?.takeUnless { it in names }
+            (listOfNotNull(legacy) + names).forEach { name ->
+                LedgerRow(if (name == legacy) "$name (lama)" else name, art = categoryArt(state.snapshot, name, form.type),
+                    onClick = if (state.busy) null else ({ onChange(form.copy(category = name)) })) {
+                    if (name == form.category) Icon(Icons.Outlined.Check, "Dipilih")
+                }
             }
         } else {
             TextButton(onClick = { creating = true }) { Text("Tambah akun") }

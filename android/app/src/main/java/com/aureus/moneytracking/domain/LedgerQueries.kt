@@ -16,7 +16,7 @@ object LedgerQueries {
     // A fee belongs to the transfer. Never create a second row or report the principal as spending.
     private val Transaction.expenseCategory: String?
         get() = when (type) {
-            EXPENSE -> category
+            EXPENSE -> categoryKey
             TRANSFER -> if (fee > 0) TRANSFER_FEE_CATEGORY else null
             INCOME -> null
         }
@@ -30,7 +30,7 @@ object LedgerQueries {
 
     private fun Transaction.categoryFor(kind: TransactionType): String? = when {
         kind == EXPENSE -> expenseCategory
-        kind == type -> category
+        kind == type -> categoryKey
         else -> null
     }
 
@@ -78,8 +78,8 @@ object LedgerQueries {
             (query.month == null || YearMonth.from(row.day(zone)) == query.month) &&
                 (query.accountId == null || query.accountId == row.accountId || query.accountId == row.toAccountId) &&
                 (query.type == null || query.type == row.type || query.type == EXPENSE && feeMatch) &&
-                (categories.isEmpty() || row.category in categories || feeMatch) &&
-                (search.isEmpty() || "${row.description} ${row.category}".folded().contains(search) ||
+                (categories.isEmpty() || row.categoryKey in categories || feeMatch) &&
+                (search.isEmpty() || "${row.description} ${row.categoryKey.categoryLabel}".folded().contains(search) ||
                     row.type == TRANSFER && row.fee > 0 && TRANSFER_FEE_CATEGORY.folded().contains(search))
         }
         return immutable(rows.sortedByDescending { it.date })

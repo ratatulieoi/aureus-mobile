@@ -10,14 +10,13 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
+import com.aureus.moneytracking.ui.design.PreferenceSwitch
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -90,22 +89,12 @@ internal fun DeliveryControl(state: ScreenState, actions: AppActions, daily: Boo
         }
     }
 
-    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(
-                value = enabled, enabled = available, role = Role.Switch,
-                onValueChange = { if (it) enable() else save(false, state.ready.generation) },
-            ),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(if (daily) "Ingatkan mencatat pukul 20.00" else "Ingatkan 2 hari sebelumnya",
-                    style = MaterialTheme.typography.titleMedium)
-                if (requestedFor != null) Note("Menunggu izin Android")
-                if (!daily) Note("Untuk semua langganan aktif.")
-            }
-            Switch(enabled, onCheckedChange = null, enabled = available)
+    Column(Modifier.padding(top = if (daily) 0.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PreferenceSwitch(if (daily) "Ingatkan mencatat pukul 20.00" else "Ingatkan 2 hari sebelumnya", enabled, available) {
+            if (it) enable() else save(false, state.ready.generation)
         }
+        if (requestedFor != null) Note("Menunggu izin Android")
+        if (!daily) Note("Untuk semua langganan aktif.")
         val blocked = allowed == false && (enabled || denied)
         if (allowed == null || blocked) {
             InlineError(

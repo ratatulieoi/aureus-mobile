@@ -1,10 +1,18 @@
 package com.aureus.moneytracking.ui.history
 
+import androidx.compose.ui.res.painterResource
+import com.aureus.moneytracking.R
+
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -27,6 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.aureus.moneytracking.contract.HistoryQuery
+import com.aureus.moneytracking.contract.categoryLabel
 import com.aureus.moneytracking.contract.Transaction
 import com.aureus.moneytracking.contract.TransactionType
 import com.aureus.moneytracking.contract.TransactionType.*
@@ -36,7 +45,6 @@ import com.aureus.moneytracking.ui.design.*
 import java.time.YearMonth
 import java.time.LocalDate
 import java.time.format.TextStyle
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
@@ -63,16 +71,19 @@ fun HistoryScreen(state: ScreenState, actions: AppActions, bottomPadding: Dp) {
                 }
             }
         }
-        items(data.lines, key = { it.key }, contentType = { it is HistoryLine.Day }) { line ->
+        itemsIndexed(data.lines, key = { _, line -> line.key }, contentType = { _, line -> line is HistoryLine.Day }) { index, line ->
             when (line) {
                 is HistoryLine.Day -> DayHeading(line, state.today)
                 is HistoryLine.Entry -> {
                     val row = line.row
                     val accounts = row.accountLabel(data.accounts)
-                    LedgerRow(
-                        title = row.description.ifBlank { row.category },
-                        subtitle = "${row.type.label} · ${row.category} · ${row.date.atZone(state.zone).format(timeFormat)} · $accounts",
-                        art = categoryArt(state.snapshot, row.category, row.type),
+                    val label = row.categoryKey.categoryLabel
+                    LedgerEntry(
+                        title = row.description.ifBlank { label },
+                        subtitle = if (row.type == TRANSFER || row.description == row.category) accounts else "$label · $accounts",
+                        first = data.lines.getOrNull(index - 1) is HistoryLine.Day,
+                        last = data.lines.getOrNull(index + 1) !is HistoryLine.Entry,
+                        art = categoryArt(state.snapshot, row.categoryKey, row.type),
                         onClick = { focus.clearFocus(); selected = row.id },
                     ) { TransactionAmount(row) }
                 }
@@ -103,29 +114,30 @@ private fun HistoryControls(state: ScreenState, actions: AppActions, data: Histo
         actions.setHistory(next)
     }
     Column {
-        ScreenHeader("Riwayat") {
-            if (query != HistoryQuery()) TextButton(onClick = { apply(HistoryQuery()) }) { Text("Atur ulang") }
-        }
-        MonthControl(query.month, YearMonth.from(state.today),
+        LedgerHeader("Riwayat", query.month, YearMonth.from(state.today),
             onMonth = { apply(query.copy(month = it)) }, onAll = { apply(query.copy(month = null)) })
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
-            TextField(
+        Row(Modifier.fillMaxWidth().padding(bottom = 16.dp),  Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
+            BasicTextField(
                 value = query.text,
                 onValueChange = { actions.setHistory(query.copy(text = it)) },
-                modifier = Modifier.weight(1f).testTag("history.search"),
+                modifier = Modifier.weight(1f).testTag("history.search").semantics { contentDescription = "Cari transaksi" },
                 singleLine = true,
-                shape = MaterialTheme.shapes.medium,
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.White, unfocusedContainerColor = Color.White,
-                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-                ),
-                label = { Text("Cari transaksi") },
-                leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                trailingIcon = if (query.text.isEmpty()) null else ({
-                    IconButton(onClick = { actions.setHistory(query.copy(text = "")) }) {
-                        Icon(Icons.Outlined.Close, "Hapus pencarian")
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Ink),
+                decorationBox = { input ->
+                    Row(Modifier.background(MaterialTheme.colorScheme.surface, RoundedCornerShape(16.dp))
+                        .heightIn(min = 46.dp).padding(horizontal = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(painterResource(R.drawable.glyph_search), null, Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Box(Modifier.weight(1f)) {
+                            if (query.text.isEmpty()) Text("Cari transaksi", style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            input()
+                        }
+                        if (query.text.isNotEmpty()) IconButton(onClick = { actions.setHistory(query.copy(text = "")) }) {
+                            Icon(painterResource(R.drawable.glyph_close), "Hapus pencarian", Modifier.size(18.dp))
+                        }
                     }
-                }),
+                },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
             )
@@ -135,10 +147,10 @@ private fun HistoryControls(state: ScreenState, actions: AppActions, data: Histo
                 contentPadding = PaddingValues(horizontal = 12.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (active == 0) Color(0xFFCFE7FC) else Ink,
-                    contentColor = if (active == 0) Ink else Color.White,
+                    contentColor = if (active == 0) Color(0xFF164D7A) else Color.White,
                 ),
             ) {
-                Icon(Icons.Outlined.Tune, null, Modifier.size(18.dp))
+                Icon(painterResource(R.drawable.glyph_filter), null, Modifier.size(18.dp))
                 Text("Filter", Modifier.padding(start = 6.dp))
                 if (active > 0) Text(active.toString(), Modifier.padding(start = 5.dp)
                     .background(Color(0xFFE4E997), MaterialTheme.shapes.small).padding(horizontal = 6.dp), color = Ink)
@@ -148,15 +160,15 @@ private fun HistoryControls(state: ScreenState, actions: AppActions, data: Histo
             query.type?.let { FilterToken(it.label) { apply(query.copy(type = null)) } }
             query.accountId?.let { id ->
                 val name = state.snapshot.accounts.firstOrNull { it.id == id }?.name ?: id
-                FilterToken("Akun · $name") { apply(query.copy(accountId = null)) }
+                FilterToken(name) { apply(query.copy(accountId = null)) }
             }
-            for (name in categories) FilterToken("Kategori · $name") {
+            for (name in categories) FilterToken(name.categoryLabel) {
                 apply(query.copy(category = null, categories = categories - name))
             }
             TextButton(onClick = { apply(HistoryQuery(month = query.month, text = query.text)) }) { Text("Reset") }
         }
         if (data != null) {
-            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) {
                 for (type in listOf(INCOME, EXPENSE)) {
                     val income = type == INCOME
                     val chosen = query.type == type
@@ -165,10 +177,10 @@ private fun HistoryControls(state: ScreenState, actions: AppActions, data: Histo
                     Column(Modifier.weight(1f).fillMaxHeight().clip(shape)
                         .background(if (income) Color(0xFFCCF1DE) else Color(0xFFFFE0CB))
                         .then(if (chosen) Modifier.border(2.dp, Ink, shape) else Modifier)
-                        .selectable(chosen) { apply(query.copy(type = if (chosen) null else type)) }
+                        .selectable(chosen, role = Role.Button) { apply(query.copy(type = if (chosen) null else type)) }
                         .padding(horizontal = 12.dp, vertical = 10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(type.label, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium,
+                            Text(type.label, Modifier.weight(1f),  style = MaterialTheme.typography.labelMedium,
                                 color = if (income) Color(0xFF175A49) else Color(0xFF8F3D20))
                             AwanArt(if (income) "flow-in" else "flow-out", Modifier.size(34.dp))
                         }
@@ -177,9 +189,12 @@ private fun HistoryControls(state: ScreenState, actions: AppActions, data: Histo
                     }
                 }
             }
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("${data.count} transaksi", style = MaterialTheme.typography.titleSmall)
-                Text("Bersih ${rupiah(data.net, signed = true)}", style = MaterialTheme.typography.titleMedium)
+            FlowRow(Modifier.fillMaxWidth().padding(top = 9.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("${data.count} transaksi", style = MaterialTheme.typography.bodySmall, color = Color(0xFF40596B))
+                Row(Modifier.semantics(mergeDescendants = true) { }, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Selisih", style = MaterialTheme.typography.bodySmall, color = Color(0xFF40596B))
+                    MoneyText(data.net, signed = true, style = MaterialTheme.typography.titleLarge.copy(fontSize = 16.05.sp))
+                }
             }
             if (data.hasTransfers) Text(
                 "Hanya biaya transfer yang mengurangi jumlah bersih.",
@@ -194,7 +209,7 @@ private fun HistoryControls(state: ScreenState, actions: AppActions, data: Histo
 @Composable
 private fun FilterToken(label: String, remove: () -> Unit) {
     InputChip(selected = true, onClick = remove, label = { Text(label) },
-        trailingIcon = { Icon(Icons.Outlined.Close, "Hapus filter $label", Modifier.size(16.dp)) })
+        trailingIcon = { Icon(painterResource(R.drawable.glyph_close), "Hapus filter $label", Modifier.size(16.dp)) })
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -206,17 +221,21 @@ private fun DayHeading(line: HistoryLine.Day, today: LocalDate) {
         else -> line.date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.forLanguageTag("id-ID"))
     }
     FlowRow(
-        Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 4.dp).semantics(mergeDescendants = true) { heading() },
+        Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 10.dp).semantics(mergeDescendants = true) { heading() },
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text("$day · ${dateLabel(line.date)}", Modifier.padding(end = 8.dp), style = MaterialTheme.typography.titleSmall)
-        MoneyText(line.net, signed = true, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(day, style = MaterialTheme.typography.titleLarge.copy(fontSize = 16.05.sp))
+            Text(if (line.date.year == today.year) line.date.format(com.aureus.moneytracking.ui.home.ShortDate) else dateLabel(line.date),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        MoneyText(line.net, signed = true, style = MaterialTheme.typography.titleLarge.copy(fontSize = 13.65.sp))
     }
 }
 
 internal fun Transaction.accountLabel(names: Map<String, String>): String {
     val source = names.getValue(accountId)
-    return toAccountId?.let { "$source ke ${names.getValue(it)}" } ?: source
+    return toAccountId?.let { "$source → ${names.getValue(it)}" } ?: source
 }
 
 @Composable
@@ -225,17 +244,15 @@ internal fun TransactionAmount(row: Transaction, detail: Boolean = false) {
         MoneyText(
             if (row.type == EXPENSE) -row.amount else row.amount,
             signed = row.type == INCOME,
-            style = if (detail) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium,
+            style = if (detail) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge.copy(fontSize = 15.sp, lineHeight = 20.sp),
             color = if (row.type == INCOME) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
             align = if (detail) TextAlign.Start else TextAlign.End,
         )
         if (row.type == TRANSFER && (row.fee > 0 || detail)) {
-            Text("Biaya ${rupiah(-row.fee)}", style = MaterialTheme.typography.bodySmall)
+            Text("Biaya ${rupiah(row.fee)}", style = MaterialTheme.typography.bodySmall)
         }
     }
 }
-
-private val timeFormat = DateTimeFormatter.ofPattern("HH.mm", Locale.forLanguageTag("id-ID"))
 
 @Composable
 internal fun SelectedTransaction(state: ScreenState, actions: AppActions, selected: String?, dismiss: () -> Unit) {

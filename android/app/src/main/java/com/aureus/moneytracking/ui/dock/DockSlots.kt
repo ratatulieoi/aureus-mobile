@@ -54,6 +54,9 @@ internal fun dockSlots(
                 (measure(tab, fontSize) + labelPadding).coerceAtLeast(minTarget)
             }.chunked(columns)
             if ((columns > 2 || fontSize > 11) && groups.any { it.sum() > width }) continue
+            val ratios = listOf(1f, .95f, 1.24f, 1f)
+            val preferred = ratios.map { width * it / ratios.sum() }
+            val exact = columns == 4 && groups.first().indices.all { preferred[it] >= groups.first()[it] }
             val boxes = buildList {
                 groups.forEachIndexed { row, widths ->
                     val total = widths.sum()
@@ -61,7 +64,8 @@ internal fun dockSlots(
                     val rowHeight = 1f / groups.size
                     var start = 0f
                     widths.forEachIndexed { column, minimum ->
-                        val end = if (column == columns - 1) 1f else start + (minimum + spare) / maxOf(total, width)
+                        val cell = if (exact) preferred[column] else minimum + spare
+                        val end = if (column == columns - 1) 1f else start + cell / maxOf(total, width)
                         add(Rect(
                             if (rtl) 1f - end else start, row * rowHeight,
                             if (rtl) 1f - start else end, (row + 1) * rowHeight,

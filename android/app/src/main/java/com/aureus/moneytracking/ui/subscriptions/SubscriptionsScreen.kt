@@ -1,12 +1,19 @@
 package com.aureus.moneytracking.ui.subscriptions
 
+import androidx.compose.ui.res.painterResource
+import com.aureus.moneytracking.R
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material3.*
@@ -16,11 +23,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.aureus.moneytracking.contract.Subscription
 import com.aureus.moneytracking.contract.TransactionType
 import com.aureus.moneytracking.ui.AppActions
@@ -97,42 +107,54 @@ fun SubscriptionsScreen(state: ScreenState, actions: AppActions, bottomPadding: 
     val reminders = { actions.open(Page.REMINDERS) }
     LazyColumn(
         state = list,
-        modifier = Modifier.fillMaxSize().windowInsetsPadding(
+        modifier = Modifier.fillMaxSize().background(Color(0xFFFFF3CE)).windowInsetsPadding(
             WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
         ),
-        contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = bottomPadding + 16.dp),
+        contentPadding = PaddingValues(start = PageGutter, top = 22.dp, end = PageGutter, bottom = bottomPadding + 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
-            ScreenHeader("Langganan") {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Langganan", Modifier.weight(1f).semantics { heading() },
+                    style = MaterialTheme.typography.headlineSmall.copy(fontFamily = SubscriptionHeadingFont,
+                        fontSize = 25.sp, lineHeight = 30.sp, letterSpacing = (-1.1).sp))
                 val enabled = snapshot.notificationPreferences.enabled
-                IconButton(onClick = reminders, modifier = Modifier.semantics {
+                IconButton(onClick = reminders, modifier = Modifier.size(44.dp).background(SubscriptionPaper, CircleShape).semantics {
                     stateDescription = if (enabled) "Aktif" else "Nonaktif"
                 }) {
-                    Icon(Icons.Outlined.NotificationsNone, "Pengingat langganan", Modifier
-                        .background(if (enabled) Color(0xFFFFE69D) else MaterialTheme.colorScheme.surfaceContainer,
-                            MaterialTheme.shapes.large).padding(8.dp))
+                    if (enabled) Icon(Icons.Filled.Notifications, null, tint = Color(0xFFFFCA49))
+                    Icon(painterResource(R.drawable.glyph_bell), "Pengingat langganan")
                 }
-                AddButton(add)
+                IconButton(onClick = add, modifier = Modifier.size(44.dp).background(SubscriptionPaper, CircleShape)) {
+                    Icon(Icons.Outlined.Add, "Tambah langganan")
+                }
             }
-            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(top = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Note("Perkiraan per bulan")
-                    MoneyText(remember(active) { monthlyEstimate(active) }, style = MaterialTheme.typography.headlineMedium,
+                    MoneyText(remember(active) { monthlyEstimate(active) }, modifier = Modifier.padding(top = 5.dp),
+                        style = MaterialTheme.typography.headlineMedium.copy(fontFamily = SubscriptionHeadingFont,
+                            fontWeight = FontWeight.ExtraBold, lineHeight = 35.sp, letterSpacing = (-1.35).sp),
                         align = TextAlign.Start)
                 }
-                Text("${active.size} aktif", Modifier.rotate(-6f).border(1.5.dp, Color(0xFFBA6B30), MaterialTheme.shapes.small)
-                    .padding(horizontal = 10.dp, vertical = 5.dp), color = Color(0xFF954416), style = MaterialTheme.typography.labelLarge)
+                Text("${active.size} aktif", Modifier.rotate(-6f).border(1.5.dp, Color(0xFFBA6B30), RoundedCornerShape(9.dp))
+                    .padding(horizontal = 10.dp, vertical = 5.dp), color = Color(0xFF954416),
+                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = SubscriptionHeadingFont,
+                        fontSize = 14.sp, fontWeight = FontWeight.ExtraBold))
             }
             BillingCalendar(month ?: YearMonth.from(state.today), state.today, items, selectedDay,
                 changeMonth = { month = it; collapse() },
                 select = { day, due -> if (due.size == 1) reveal(due.single(), day) else picking = day },
             )
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                SectionLabel("Jadwal tagihan", Modifier.weight(1f))
+                Text("Jadwal tagihan", Modifier.weight(1f).semantics { heading() },
+                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = SubscriptionHeadingFont,
+                        fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp))
                 if (items.size > 1) TextButton(onClick = { ordering = true }, enabled = !state.busy) {
-                    Icon(Icons.Outlined.SwapVert, null)
-                    Text("Urutkan")
+                    Icon(Icons.Outlined.SwapVert, null, Modifier.size(17.dp), tint = Color(0xFF245477))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Urutkan", color = Color(0xFF245477), style = MaterialTheme.typography.bodySmall)
                 }
             }
             if (state.blockedSubscriptionIds.isNotEmpty()) {
@@ -140,7 +162,11 @@ fun SubscriptionsScreen(state: ScreenState, actions: AppActions, bottomPadding: 
             }
             if (items.isEmpty()) {
                 Note("Catat paket internet, musik, atau layanan lain. Aureus tidak mengirim uang.", Modifier.padding(bottom = 12.dp))
-                PrimaryButton("Tambah langganan", add)
+                Button(onClick = add, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.onSurface, contentColor = SubscriptionPaper)) {
+                    Text("Tambah langganan")
+                }
             }
         }
         items(items, key = { it.id }) { item ->

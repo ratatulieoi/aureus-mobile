@@ -73,11 +73,11 @@ internal fun HomeRecent(snapshot: LedgerSnapshot, row: Transaction, first: Boole
         if (!first) HorizontalDivider()
         Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = open).heightIn(min = 66.dp).padding(vertical = 7.dp),
             Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            ArtBadge(categoryArt(snapshot, row.category, row.type), Modifier.size(41.dp))
-            val name = row.description.ifBlank { row.category }
+            ArtBadge(categoryArt(snapshot, row.categoryKey, row.type), Modifier.size(41.dp))
+            val name = row.description
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                Text(if (row.type == TRANSFER || name == row.category) row.accountNames(snapshot) else row.category,
+                Text(if (row.type == TRANSFER || name == row.category) row.accountNames(snapshot) else row.categoryKey.categoryLabel,
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             val price = row.price()
@@ -94,16 +94,18 @@ internal fun HomeRecent(snapshot: LedgerSnapshot, row: Transaction, first: Boole
 @Composable
 internal fun TransactionDetails(state: ScreenState, actions: AppActions, row: Transaction, dismiss: () -> Unit) {
     var deleting by rememberSaveable(row.id) { mutableStateOf(false) }
-    val pin = state.snapshot.templates.find { template ->
-        template == TransactionTemplate(template.id, row.type, row.amount, row.category, row.description, row.accountId, row.toAccountId, row.fee)
+    val pin = row.category?.let { category ->
+        state.snapshot.templates.find { template ->
+            template == TransactionTemplate(template.id, row.type, row.amount, category, row.description, row.accountId, row.toAccountId, row.fee)
+        }
     }
     val date = row.date.atZone(state.zone)
     AureusSheet("Detail transaksi", onDismiss = dismiss) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            ArtBadge(categoryArt(state.snapshot, row.category, row.type), Modifier.size(56.dp))
-            Text(row.description.ifBlank { row.category }, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            ArtBadge(categoryArt(state.snapshot, row.categoryKey, row.type), Modifier.size(56.dp))
+            Text(row.description, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
             Text(row.price(), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
-            Text("${row.category} · ${dateLabel(date.toLocalDate())} · ${date.format(DateTimeFormatter.ofPattern("HH.mm"))}",
+            Text("${row.categoryKey.categoryLabel} · ${dateLabel(date.toLocalDate())} · ${date.format(DateTimeFormatter.ofPattern("HH.mm"))}",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             Text(row.accountNames(state.snapshot), textAlign = TextAlign.Center)
             if (row.fee > 0) Text("Biaya ${rupiah(row.fee)}", style = MaterialTheme.typography.bodySmall)
@@ -111,7 +113,7 @@ internal fun TransactionDetails(state: ScreenState, actions: AppActions, row: Tr
         Row(Modifier.fillMaxWidth()) {
             DetailAction("Ubah", Icons.Outlined.Edit, !state.busy) { dismiss(); actions.entry(EntryRequest.Edit(row.id)) }
             DetailAction("Ulangi", Icons.Outlined.Repeat, !state.busy) { dismiss(); actions.entry(EntryRequest.Repeat(row.id)) }
-            DetailAction(if (pin == null) "Favorit" else "Lepas", if (pin == null) Icons.Outlined.StarOutline else Icons.Outlined.Star, !state.busy) {
+            if (row.category != null) DetailAction(if (pin == null) "Favorit" else "Lepas", if (pin == null) Icons.Outlined.StarOutline else Icons.Outlined.Star, !state.busy) {
                 if (pin == null) actions.write("Ditambahkan ke favorit", dismiss) { pinTransaction(row.id, it) }
                 else actions.write("Favorit dilepas", dismiss) { deleteTemplate(pin.id, it) }
             }

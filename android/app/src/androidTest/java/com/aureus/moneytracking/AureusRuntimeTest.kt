@@ -85,7 +85,7 @@ class AureusRuntimeTest {
         tap("Kosongkan jumlah")
         keys("1", "8", "000")
         describe(TRIP)
-        tap("Simpan")
+        tap("Simpan perubahan")
         visible(hasText(TRIP) and hasText("−Rp18.000"))
         ui.onNodeWithText("Tiket pagi").assertDoesNotExist()
         addAndDeleteTemporaryExpense()
@@ -113,7 +113,7 @@ class AureusRuntimeTest {
         search.performImeAction()
         visible(hasText("1 transaksi"))
         visible(hasText(TRIP) and hasText("−Rp18.000"))
-        visible(hasText("Bersih −Rp18.000"))
+        visible(hasText("Selisih") and hasText("−Rp18.000"))
         ui.onNodeWithText("Gaji proyek").assertDoesNotExist()
         tap(TRIP)
         scroll(hasContentDescription("Tambahkan ke favorit")).performClick()
@@ -139,7 +139,7 @@ class AureusRuntimeTest {
         ui.onNodeWithTag("home.list").performScrollToNode(hasText("Catat cepat"))
         scroll(favorite)
         ui.touchAboveDock(favorite)
-        visible(hasText("Transaksi baru") and isHeading())
+        visible(hasText("Catat transaksi") and isHeading())
         scroll(hasTestTag("entry.description")).assertTextContains(TRIP)
         amount("entry.amount", "Rp18.000")
         visible(hasText("Simpan") and hasClickAction()).assertIsEnabled()
@@ -149,13 +149,13 @@ class AureusRuntimeTest {
         val category = hasText("Transportasi") and hasClickAction()
         ui.onNode(hasScrollToIndexAction()).performScrollToNode(category)
         ui.touchAboveDock(category)
-        visible(hasText("Kategori · Transportasi"))
+        visible(hasText("Transportasi") and hasContentDescription("Hapus filter Transportasi") and isSelected())
         visible(hasText(TRIP) and hasText("−Rp18.000"))
-        scroll(hasText("Atur ulang")).performClick()
+        scroll(hasText("Reset")).performClick()
         tab("Riwayat")
         checkHistory()
         tap("Tambah transaksi")
-        tap("Pilih kategori")
+        tap("Semua kategori")
         scroll(hasText("Transportasi") and hasAnyAncestor(isDialog()) and hasClickAction()).performClick()
         keys("9", "8", "7", "000")
         amount("entry.amount", "Rp987.000")
@@ -177,27 +177,27 @@ class AureusRuntimeTest {
 
     private fun addAndDeleteTemporaryExpense() {
         tap("Tambah transaksi")
-        tap("Pilih kategori")
+        tap("Semua kategori")
         scroll(hasText("Belanja") and hasAnyAncestor(isDialog()) and hasClickAction()).performClick()
         keys("7", "000")
         describe("Belanja sementara")
         tap("Simpan")
-        visible(hasText("Bersih −Rp25.000"))
+        visible(hasText("Selisih") and hasText("−Rp25.000"))
         edit("Belanja sementara")
-        scroll(hasText("Hapus transaksi")).performClick()
+        tap("Hapus transaksi")
         visible(hasText("Hapus transaksi?"))
         visible(hasText("Batal") and hasAnyAncestor(isDialog())).performClick()
         ui.onNodeWithText("Hapus transaksi?").assertDoesNotExist()
         visible(hasTestTag("entry.description")).assertTextContains("Belanja sementara")
         scroll(hasContentDescription("Batal")).performClick()
         visible(hasText("Riwayat") and isSelected())
-        visible(hasText("Bersih −Rp25.000"))
+        visible(hasText("Selisih") and hasText("−Rp25.000"))
         visible(hasText("Belanja sementara") and hasText("−Rp7.000"))
         edit("Belanja sementara")
-        scroll(hasText("Hapus transaksi")).performClick()
+        tap("Hapus transaksi")
         tap("Hapus")
         visible(hasText("1 transaksi"))
-        visible(hasText("Bersih −Rp18.000"))
+        visible(hasText("Selisih") and hasText("−Rp18.000"))
         ui.onNodeWithText("Belanja sementara").assertDoesNotExist()
     }
 
@@ -208,12 +208,12 @@ class AureusRuntimeTest {
         tap("Simpan")
         visible(hasText("Dompet") and hasText("Rp0"))
         tap("Transfer dari Tunai")
-        tap("Pilih akun tujuan")
+        tap("Pilih tujuan")
         tap("Dompet")
         keys("2", "000")
         tap("Biaya transfer")
         keys("5", "0", "0")
-        amount("entry.fee", "Rp500")
+        amount("entry.fee", "Biaya Rp500")
         amount("entry.amount", "Rp2.000")
         tap("Simpan")
         visible(hasText("Tunai") and hasText("−Rp10.500"))
@@ -230,7 +230,7 @@ class AureusRuntimeTest {
         tap("Kembali")
         visible(hasText("Transfer dari Tunai"))
         tap("Kembali")
-        visible(hasText("Kelola kategori"))
+        visible(hasText("Kategori"))
     }
 
     private fun checkSettings() {
@@ -247,7 +247,7 @@ class AureusRuntimeTest {
         previewBackup()
         tap("Kembali")
         tap("Kembali")
-        scroll(hasText("Kelola kategori"))
+        scroll(hasText("Kategori"))
     }
 
     private fun previewBackup() {
@@ -287,14 +287,15 @@ class AureusRuntimeTest {
 
     private fun checkHistory() {
         visible(hasText("3 transaksi"))
-        visible(hasText("Bersih −Rp8.500"))
+        visible(hasText("Selisih") and hasText("−Rp8.500"))
     }
 
     private fun report() {
         tab("Laporan")
+        ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Arus kas"))
         amount("report.net", "−Rp8.500")
-        amount("report.income", "+Rp10.000")
-        amount("report.expense", "−Rp18.500")
+        amount("report.income", "Rp10.000")
+        amount("report.expense", "Rp18.500")
     }
 
     private fun edit(description: String) {

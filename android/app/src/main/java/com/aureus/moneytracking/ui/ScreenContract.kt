@@ -32,7 +32,7 @@ data class ScreenState(
     val today: LocalDate = now.atZone(zone).toLocalDate()
 }
 
-enum class Page { SETTINGS, CATEGORIES, REMINDERS, ACCOUNTS, BUDGETS, STORAGE, UPDATES, ABOUT, FAVORITES }
+enum class Page { SETTINGS, CATEGORIES, UNCATEGORIZED, REMINDERS, ACCOUNTS, BUDGETS, STORAGE, UPDATES, ABOUT, FAVORITES }
 
 sealed interface EntryRequest : java.io.Serializable {
     data class New(

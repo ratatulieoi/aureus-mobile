@@ -106,7 +106,7 @@ class BackupCodecTest {
             subscriptions = listOf(base.subscriptions.single().copy(accountId = "bank", amount = 0)),
             accounts = listOf(MoneyAccount("bank", "Bank", -MAX_AMOUNT), MoneyAccount("main", "Tunai", 4000)),
             templates = listOf(
-                TransactionTemplate("saved", transfer.type, transfer.amount, transfer.category, transfer.description, "bank", "main", 2500),
+                TransactionTemplate("saved", transfer.type, transfer.amount, requireNotNull(transfer.category), transfer.description, "bank", "main", 2500),
                 TransactionTemplate("removed", TransactionType.INCOME, 100, "Sudah dihapus", "Tip"),
             ),
             budgets = listOf(CategoryBudget("Kopi", 100000), CategoryBudget(TRANSFER_FEE_CATEGORY, 4000)),

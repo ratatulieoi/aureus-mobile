@@ -5,6 +5,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.*
@@ -19,13 +22,24 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.aureus.moneytracking.contract.HistoryQuery
+import com.aureus.moneytracking.contract.categoryLabel
 import com.aureus.moneytracking.contract.TransactionType
 import com.aureus.moneytracking.contract.TransactionType.*
 import com.aureus.moneytracking.ui.ScreenState
 import com.aureus.moneytracking.ui.design.*
-import com.aureus.moneytracking.ui.home.HomeChoice
+
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+@Composable
+private fun HistoryChoice(label: String, active: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Box(Modifier.clip(RoundedCornerShape(14.dp)).background(if (active) Ink else Color(0xFFEDF2F4))
+        .selectable(active, role = Role.RadioButton, onClick = onClick)
+        .heightIn(min = 44.dp).padding(horizontal = 10.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = if (active) colors.surface else Ink)
+    }
+}
 
 internal val HistoryQuery.selectedCategories: Set<String>
     get() = category?.let { categories + it } ?: categories
@@ -63,15 +77,15 @@ internal fun HistoryFilter(
     }) {
         SectionLabel("Jenis")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            HomeChoice("Semua", type == null) { type = null }
+            HistoryChoice("Semua", type == null) { type = null }
             for (kind in TransactionType.entries) {
-                HomeChoice(when (kind) { INCOME -> "Masuk"; EXPENSE -> "Keluar"; TRANSFER -> "Transfer" }, type == kind) { type = kind }
+                HistoryChoice(when (kind) { INCOME -> "Masuk"; EXPENSE -> "Keluar"; TRANSFER -> "Transfer" }, type == kind) { type = kind }
             }
         }
         SectionLabel("Akun")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            HomeChoice("Semua", account == null) { account = null }
-            for (item in snapshot.accounts) HomeChoice(item.name, account == item.id) { account = item.id }
+            HistoryChoice("Semua", account == null) { account = null }
+            for (item in snapshot.accounts) HistoryChoice(item.name, account == item.id) { account = item.id }
         }
         SectionLabel("Kategori")
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -81,7 +95,7 @@ internal fun HistoryFilter(
         }
         if (names.size > 12) OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(),
             label = { Text("Cari kategori") }, singleLine = true, shape = MaterialTheme.shapes.medium)
-        val matches = names.filter { it.contains(search.trim(), ignoreCase = true) }
+        val matches = names.filter { it.categoryLabel.contains(search.trim(), ignoreCase = true) }
         if (matches.isEmpty()) Text("Tidak ada kategori yang cocok.")
         val colors = MaterialTheme.colorScheme
         for (line in matches.chunked(2)) {
@@ -91,15 +105,15 @@ internal fun HistoryFilter(
                     val kind = if (name in snapshot.categories.income && name !in snapshot.categories.expense) INCOME else EXPENSE
                     val shape = MaterialTheme.shapes.medium
                     Box(Modifier.weight(1f).fillMaxHeight().clip(shape)
-                        .background(if (active) colors.secondaryContainer else colors.surface)
-                        .border(if (active) 2.dp else 1.dp, if (active) colors.primary else colors.outlineVariant, shape)
+                        .background(if (active) Color(0xFFDEEFFF) else colors.surface)
+                        .border(if (active) 2.dp else 1.dp, if (active) Color(0xFF236CA5) else Color(0xFFD8E1E5), shape)
                         .toggleable(active, role = Role.Checkbox) { picked = if (it) picked + name else picked - name }) {
                         Row(Modifier.heightIn(min = 54.dp).padding(8.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                             AwanArt(categoryArt(snapshot, name, kind), Modifier.size(32.dp))
-                            Text(if (name == "Transfer") "Kategori transfer" else name, style = MaterialTheme.typography.labelMedium)
+                            Text(if (name == "Transfer") "Kategori transfer" else name.categoryLabel, style = MaterialTheme.typography.labelMedium)
                         }
                         if (active) Icon(Icons.Outlined.Check, null, Modifier.align(Alignment.TopEnd)
-                            .background(colors.primary, CircleShape).size(18.dp).padding(2.dp), tint = colors.onPrimary)
+                            .background(Color(0xFF236CA5), CircleShape).size(18.dp).padding(2.dp), tint = colors.onPrimary)
                     }
                 }
                 if (line.size == 1) Spacer(Modifier.weight(1f))

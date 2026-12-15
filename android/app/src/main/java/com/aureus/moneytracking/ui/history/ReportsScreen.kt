@@ -1,8 +1,13 @@
 package com.aureus.moneytracking.ui.history
 
+import androidx.compose.ui.res.painterResource
+import com.aureus.moneytracking.R
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
@@ -23,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.aureus.moneytracking.contract.HistoryQuery
+import com.aureus.moneytracking.contract.categoryLabel
 import com.aureus.moneytracking.contract.LedgerState
 import com.aureus.moneytracking.contract.TransactionType.EXPENSE
 import com.aureus.moneytracking.contract.TransactionType.INCOME
@@ -124,13 +130,14 @@ fun ReportsScreen(state: ScreenState, actions: AppActions, bottomPadding: Dp) {
         load = { monthReport(state.snapshot, month, state.now, state.zone) },
         header = { report ->
             Column {
-                ScreenHeader("Laporan") {
-                    IconButton(onClick = { csv = true }) { Icon(Icons.Outlined.Download, "Ekspor CSV") }
+                LedgerHeader("Laporan", month, YearMonth.from(state.today), actions::setReportMonth) {
+                    IconButton(onClick = { csv = true }, modifier = Modifier.size(40.dp)
+                        .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(20.dp))) {
+                        Icon(painterResource(R.drawable.glyph_download), "Ekspor CSV", Modifier.size(20.dp))
+                    }
                 }
-                MonthControl(month, YearMonth.from(state.today), actions::setReportMonth)
                 if (report != null) {
                     ReportChart(report, type, month, state.today, selected, ::select, ::switch)
-                    ReportTotals(report)
                 }
             }
         },
@@ -147,23 +154,25 @@ fun ReportsScreen(state: ScreenState, actions: AppActions, bottomPadding: Dp) {
         val groups = if (type == EXPENSE) report.spending else report.earnings
         val total = if (type == EXPENSE) report.expense else report.income
         item(key = "header:ranking") {
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 10.dp),  verticalAlignment = Alignment.CenterVertically) {
                 SectionLabel("Per kategori", Modifier.weight(1f))
-                FilledTonalButton(onClick = ::switch) {
+                FilledTonalButton(onClick = ::switch, shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xFFEDF2F4), contentColor = Ink)) {
                     Text(type.label)
                     Icon(Icons.Outlined.SwapVert, "Ganti jenis laporan", Modifier.size(18.dp))
                 }
             }
-            if (groups.isEmpty()) Text("Belum ada ${type.label.lowercase()} bulan ini.")
+            if (groups.isEmpty()) Text("Belum ada ${type.label.lowercase()}.")
         }
         itemsIndexed(groups, key = { _, category -> "category:$type:${category.name}" }) { index, category ->
             val name = category.name
-            CategoryRank(index, category, total, type, selected == name, { select(name) }, { drill(name) })
+            CategoryRank(index, category, total, selected == name, { select(name) }, { drill(name) })
             if (selected == name) {
                 for (row in report.previews[type to name].orEmpty()) {
-                    LedgerRow(
-                        row.description.ifBlank { row.category }, subtitle = dateLabel(row.date.atZone(state.zone).toLocalDate()),
-                        art = categoryArt(state.snapshot, row.category, row.type), onClick = { detail = row.id },
+                    LedgerEntry(
+                        row.description, subtitle = row.categoryKey.categoryLabel,
+                        art = categoryArt(state.snapshot, row.categoryKey, row.type), onClick = { detail = row.id },
                     ) { TransactionAmount(row) }
                 }
                 TextButton(onClick = { drill(name) }, modifier = Modifier.fillMaxWidth()) {
@@ -171,16 +180,19 @@ fun ReportsScreen(state: ScreenState, actions: AppActions, bottomPadding: Dp) {
                 }
             }
         }
+        item(key = "header:totals") { ReportTotals(report) }
         item(key = "header:export") {
             Column(Modifier.padding(top = 16.dp)) {
                 LedgerRow("Penyimpanan lokal", icon = Icons.Outlined.Folder, onClick = { actions.open(Page.STORAGE) })
-                LedgerRow("Ekspor CSV", subtitle = monthLabel(month), icon = Icons.Outlined.Download, onClick = { csv = true })
+                LedgerRow("Ekspor CSV · ${monthLabel(month)}", icon = Icons.Outlined.Download, onClick = { csv = true })
             }
         }
     }
     SelectedTransaction(state, actions, detail) { detail = null }
     if (csv) AureusSheet("Ekspor CSV", onDismiss = { if (!working) csv = false }, guardDismissal = working) {
-        Text("Hanya transaksi dan ringkasan ${monthLabel(month)}, bukan periode tanggal gajian.")
+        Text("${monthLabel(month)} · ${state.snapshot.transactions.count { YearMonth.from(it.date.atZone(state.zone)) == month }} transaksi",
+            style = MaterialTheme.typography.titleMedium)
+        Text("Hanya transaksi dan ringkasan bulan kalender, bukan periode tanggal gajian.", style = MaterialTheme.typography.bodySmall)
         Text(
             "CSV berisi data keuangan tanpa enkripsi. Bagikan hanya kepada orang yang Anda percaya.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -204,31 +216,28 @@ fun ReportsScreen(state: ScreenState, actions: AppActions, bottomPadding: Dp) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReportTotals(report: MonthReport) {
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp).background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.large)
-        .padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             SectionLabel("Arus kas", Modifier.weight(1f))
             Text("${report.count} transaksi", style = MaterialTheme.typography.bodySmall)
         }
         for (type in listOf(INCOME, EXPENSE)) {
             val income = type == INCOME
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AwanArt(if (income) "flow-in" else "flow-out", Modifier.size(28.dp))
-                    Text(type.label, Modifier.padding(horizontal = 6.dp))
-                }
-                MoneyText(if (income) report.income else -report.expense,
-                    Modifier.testTag(if (income) "report.income" else "report.expense"), signed = income,
-                    color = if (income) MaterialTheme.colorScheme.tertiary else Ink)
+            FlowRow(Modifier.fillMaxWidth().padding(vertical = 11.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(type.label, style = MaterialTheme.typography.bodyMedium)
+                MoneyText(if (income) report.income else report.expense,
+                    Modifier.testTag(if (income) "report.income" else "report.expense"),
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 15.sp), color = Ink)
             }
         }
         HorizontalDivider()
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Bersih periode", style = MaterialTheme.typography.titleSmall)
-            MoneyText(report.net, Modifier.testTag("report.net"), signed = true, style = MaterialTheme.typography.titleLarge)
+        FlowRow(Modifier.fillMaxWidth().padding(vertical = 11.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Selisih", style = MaterialTheme.typography.bodyMedium)
+            MoneyText(report.net, Modifier.testTag("report.net"), signed = true,
+                style = MaterialTheme.typography.titleLarge.copy(fontSize = 15.sp))
         }
         report.previousNet?.let { previous ->
-            Text("Bersih bulan sebelumnya ${rupiah(previous, signed = true)}", style = MaterialTheme.typography.bodySmall,
+            Text("Bulan sebelumnya: ${rupiah(previous, signed = true)}", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (report.hasTransfers) Text("Hanya biaya transfer yang dihitung sebagai pengeluaran.",

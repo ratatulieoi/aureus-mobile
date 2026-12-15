@@ -1,5 +1,8 @@
 package com.aureus.moneytracking.ui.home
 
+import androidx.compose.ui.res.painterResource
+import com.aureus.moneytracking.R
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -16,7 +19,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.aureus.moneytracking.contract.*
@@ -27,7 +29,6 @@ import com.aureus.moneytracking.ui.AppActions
 import com.aureus.moneytracking.ui.Page
 import com.aureus.moneytracking.ui.ScreenState
 import com.aureus.moneytracking.ui.design.*
-import com.aureus.moneytracking.ui.updates.updatePhaseLabel
 import java.math.BigInteger
 import java.time.Instant
 import java.time.LocalDate
@@ -45,6 +46,7 @@ internal class HomeData(
     val dayNet: BigInteger,
     val spending: List<BigInteger>,
     val records: Map<LocalDate, Int>,
+    val uncategorized: Int,
 ) {
     val recent get() = todayRows.take(3)
 }
@@ -64,7 +66,9 @@ internal fun homeData(
     val records = mutableMapOf<LocalDate, Int>()
     val rows = mutableListOf<Transaction>()
     var income = BigInteger.ZERO
+    var uncategorized = 0
     for (row in snapshot.transactions) {
+        if (row.category == null) uncategorized++
         // Recording activity follows the day of entry, not the date on the receipt.
         if (row.type != TRANSFER) row.recordedOn?.let { records[it] = records.getOrDefault(it, 0) + 1 }
         val day = row.date.atZone(zone).toLocalDate()
@@ -82,7 +86,7 @@ internal fun homeData(
     }
     return HomeData(
         summary, summary.categories.filter { it.name in available }, LedgerQueries.budgets(snapshot, now, zone),
-        rows.sortedByDescending { it.date }, income - spending[today.dayOfWeek.value - 1], spending, records,
+        rows.sortedByDescending { it.date }, income - spending[today.dayOfWeek.value - 1], spending, records, uncategorized,
     )
 }
 
@@ -172,29 +176,32 @@ private fun HomeLinks(state: ScreenState, actions: AppActions, report: BudgetRep
         .background(MaterialTheme.colorScheme.surfaceContainerLowest, RoundedCornerShape(21.dp))
         .padding(horizontal = 16.dp, vertical = 5.dp)) {
         if (state.update.available != null) {
-            HomeLink(Icons.Outlined.Download, updatePhaseLabel(state.update.phase)) { actions.open(Page.UPDATES) }
+            HomeLink(R.drawable.glyph_download, "Pembaruan tersedia") { actions.open(Page.UPDATES) }
+            HorizontalDivider()
         }
-        HomeLink(Icons.Outlined.AccountBalanceWallet, "Akun", "${state.snapshot.accounts.size} akun") { actions.open(Page.ACCOUNTS) }
+        HomeLink(R.drawable.awan_account_wallet, "Akun", "${state.snapshot.accounts.size} akun") { actions.open(Page.ACCOUNTS) }
         val remaining = report.items.fold(BigInteger.ZERO) { total, item -> total + item.budget.amount.toBigInteger() - item.spent }
         val status = if (report.items.isEmpty()) "Atur" else {
             (if (remaining.signum() < 0) "Lewat " else "Sisa ") + if (hidden) "••••••" else rupiah(remaining.abs())
         }
-        HomeLink(Icons.Outlined.PieChart, "Anggaran", status,
+        HorizontalDivider()
+        HomeLink(R.drawable.glyph_budget, "Anggaran", status,
             "${report.start.format(ShortDate)} – ${report.endInclusive.format(ShortDate)}") { actions.open(Page.BUDGETS) }
     }
 }
 
 @Composable
-private fun HomeLink(icon: ImageVector, title: String, value: String = "", subtitle: String? = null, open: () -> Unit) {
+private fun HomeLink(icon: Int, title: String, value: String = "", subtitle: String? = null, open: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = open).heightIn(min = 52.dp).padding(vertical = 6.dp),
         Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.size(21.dp))
+        Icon(painterResource(icon), null, Modifier.size(20.dp),
+            tint = if (icon == R.drawable.awan_account_wallet) Color.Unspecified else SkyInk)
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.labelLarge)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (value.isNotEmpty()) Text(value, Modifier.widthIn(max = 142.dp), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Icon(Icons.Outlined.ChevronRight, null, Modifier.size(16.dp))
+        Icon(painterResource(R.drawable.glyph_right), null, Modifier.size(16.dp))
     }
 }

@@ -2,37 +2,35 @@ package com.aureus.moneytracking.ui.settings
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material.icons.outlined.StarOutline
-import androidx.compose.material.icons.outlined.SystemUpdate
-import com.aureus.moneytracking.ui.EntryRequest
-import com.aureus.moneytracking.ui.subscriptions.DeliveryControl
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.Category
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.Savings
-import androidx.compose.material.icons.outlined.SaveAlt
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import com.aureus.moneytracking.R
+import com.aureus.moneytracking.contract.UNCATEGORIZED
+import com.aureus.moneytracking.ui.EntryRequest
+import com.aureus.moneytracking.ui.subscriptions.DeliveryControl
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
-import com.aureus.moneytracking.contract.ThemeMode
 import com.aureus.moneytracking.ui.AppActions
 import com.aureus.moneytracking.ui.Page
 import com.aureus.moneytracking.ui.ScreenState
@@ -42,35 +40,69 @@ import com.aureus.moneytracking.ui.updates.UpdateSettings
 @Composable
 fun SettingsScreen(state: ScreenState, actions: AppActions) {
     val data = state.snapshot
-    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = PageGutter)) {
-        ScreenHeader("Pengaturan", onBack = actions::back)
-        Destination("Akun", Icons.Outlined.AccountBalanceWallet, "${data.accounts.size} akun") { actions.open(Page.ACCOUNTS) }
-        Destination("Anggaran", Icons.Outlined.Savings, "Mulai tanggal ${data.monthStartDay}") { actions.open(Page.BUDGETS) }
-        Destination("Kelola kategori", Icons.Outlined.Category, "${data.categories.expense.size} pengeluaran, ${data.categories.income.size} pemasukan") { actions.open(Page.CATEGORIES) }
-        Destination("Favorit", Icons.Outlined.StarOutline, "${data.templates.size} favorit") { actions.open(Page.FAVORITES) }
-        Destination("Pengingat langganan", Icons.Outlined.Notifications, if (data.notifications.isNotEmpty()) "${data.notifications.size} aturan pengingat" else if (data.notificationPreferences.enabled) "Aktif" else "Nonaktif") { actions.open(Page.REMINDERS) }
-        DeliveryControl(state, actions, daily = true)
-        Spacer(Modifier.height(16.dp))
-        Destination("Penyimpanan lokal", Icons.Outlined.SaveAlt, "Data Aureus dan CSV") { actions.open(Page.STORAGE) }
-        PreferenceSwitch("Efek suara", data.soundEnabled, !state.busy) { value ->
-            actions.write("") { setSoundEnabled(value, it) }
+    val pending = remember(data.transactions) { data.transactions.count { it.category == null } }
+    val width = LocalConfiguration.current.screenWidthDp
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHigh).safeDrawingPadding()
+        .verticalScroll(rememberScrollState()).padding(horizontal = PageGutter).padding(top = 22.dp, bottom = 32.dp)) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 19.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = actions::back, modifier = Modifier.size(44.dp).background(MaterialTheme.colorScheme.surface, CircleShape)) {
+                Icon(painterResource(R.drawable.glyph_back), "Kembali")
+            }
+            Text("Pengaturan", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium,
+                fontSize = (width * .063f).coerceIn(20.25f, 27.75f).sp, lineHeight = 1.17.em, letterSpacing = (-.043).em)
         }
-        PreferenceSwitch("Animasi awan", data.cloudMotion, !state.busy) { value ->
-            actions.write("") { setCloudMotion(value, it) }
+        PreferenceGroup {
+            Destination("Akun", R.drawable.awan_account_wallet, data.accounts.size.toString()) { actions.open(Page.ACCOUNTS) }
+            Destination("Anggaran", R.drawable.glyph_budget, "Mulai tgl "+data.monthStartDay) { actions.open(Page.BUDGETS) }
+            Destination("Kategori", R.drawable.glyph_tag, (data.categories.expense.size + data.categories.income.size).toString()) { actions.open(Page.CATEGORIES) }
+            if (pending > 0) Destination(UNCATEGORIZED, R.drawable.glyph_tag, "$pending transaksi", notice = true) {
+                actions.open(Page.UNCATEGORIZED)
+            }
+            Destination("Favorit", R.drawable.glyph_star, data.templates.size.takeIf { it > 0 }?.toString()) { actions.open(Page.FAVORITES) }
+            Destination("Pengingat langganan", R.drawable.glyph_bell,
+                if (data.notifications.isNotEmpty()) "${data.notifications.size} aturan pengingat"
+                else if (data.notificationPreferences.enabled) "Aktif" else "Nonaktif") { actions.open(Page.REMINDERS) }
+            DeliveryControl(state, actions, daily = true)
         }
-        Destination("Pembaruan", Icons.Outlined.SystemUpdate, state.update.available?.let { "Versi ${it.versionName} tersedia" }.orEmpty()) { actions.open(Page.UPDATES) }
-        Destination("Tentang Aureus", Icons.Outlined.Info, "Versi ${state.update.installedVersion}") { actions.open(Page.ABOUT) }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(12.dp))
+        PreferenceGroup {
+            Destination("Penyimpanan lokal", R.drawable.glyph_folder) { actions.open(Page.STORAGE) }
+            PreferenceSwitch("Efek suara", data.soundEnabled, !state.busy) { value ->
+                actions.write("") { setSoundEnabled(value, it) }
+            }
+            HorizontalDivider()
+            PreferenceSwitch("Animasi awan", data.cloudMotion, !state.busy) { value ->
+                actions.write("") { setCloudMotion(value, it) }
+            }
+            HorizontalDivider()
+            Destination("Pembaruan", R.drawable.glyph_repeat, state.update.available?.let { "Tersedia" }, notice = state.update.available != null) { actions.open(Page.UPDATES) }
+            Destination("Tentang Aureus", R.drawable.glyph_info, state.update.installedVersion, divider = false) { actions.open(Page.ABOUT) }
+        }
     }
 }
 
 @Composable
-private fun PreferenceSwitch(label: String, checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(checked, enabled, Role.Switch, onValueChange = change),
-        verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-        Switch(checked, onCheckedChange = null, enabled = enabled)
+private fun PreferenceGroup(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(21.dp))
+        .padding(horizontal = 16.dp, vertical = 3.dp), content = content)
+}
+
+@Composable
+private fun Destination(title: String, icon: Int, detail: String? = null, divider: Boolean = true, notice: Boolean = false, open: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = open).padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+        Icon(painterResource(icon), null, Modifier.size(20.dp),
+            tint = if (icon == R.drawable.awan_account_wallet) Color.Unspecified else MaterialTheme.colorScheme.primary)
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+        if (detail != null) {
+            if (notice) Box(Modifier.size(8.dp).background(Color(0xFFDC2638), CircleShape))
+            Text(detail, Modifier.widthIn(max = 100.dp), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(painterResource(R.drawable.glyph_right), null, Modifier.size(16.dp), MaterialTheme.colorScheme.onSurfaceVariant)
     }
+    if (divider) HorizontalDivider()
 }
 
 @Composable
@@ -85,7 +117,7 @@ internal fun UpdatesPage(state: ScreenState, actions: AppActions) {
 internal fun FavoritesPage(state: ScreenState, actions: AppActions) {
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = PageGutter)) {
         ScreenHeader("Favorit", onBack = actions::back)
-        if (state.snapshot.templates.isEmpty()) SupportingText("Pilih transaksi di Riwayat untuk menambah favorit.")
+        if (state.snapshot.templates.isEmpty()) SupportingText("Ketuk bintang pada transaksi untuk menyimpannya di sini.")
         state.snapshot.templates.forEach { item ->
             LedgerRow(item.description, subtitle = rupiah(item.amount), art = categoryArt(state.snapshot, item.category, item.type),
                 onClick = { actions.entry(EntryRequest.Favorite(item.id)) }) {
@@ -95,13 +127,6 @@ internal fun FavoritesPage(state: ScreenState, actions: AppActions) {
             }
         }
         PrimaryButton("Tambah dari riwayat", { actions.showHistory(com.aureus.moneytracking.contract.HistoryQuery()) })
-    }
-}
-
-@Composable
-private fun Destination(title: String, icon: ImageVector, subtitle: String, open: () -> Unit) {
-    LedgerRow(title, subtitle = subtitle, icon = icon, onClick = open) {
-        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

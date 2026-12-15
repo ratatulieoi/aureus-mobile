@@ -42,6 +42,7 @@ internal object Categories {
     }
 
     private fun checkReserved(type: TransactionType, name: String) {
+        if (name.folded() == UNCATEGORIZED.folded()) invalid("category", "Nama $UNCATEGORIZED dikelola otomatis")
         // A web catalog may already contain this name. Keep it on import but reserve it for new catalogs.
         if (type == TransactionType.EXPENSE && name.folded() == TRANSFER_FEE_CATEGORY.folded()) {
             invalid("category", "Kategori $TRANSFER_FEE_CATEGORY dikelola otomatis")

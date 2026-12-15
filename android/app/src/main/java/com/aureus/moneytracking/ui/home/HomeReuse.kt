@@ -1,5 +1,8 @@
 package com.aureus.moneytracking.ui.home
 
+import androidx.compose.ui.res.painterResource
+import com.aureus.moneytracking.R
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.snapping.SnapPosition
@@ -79,8 +82,7 @@ internal fun QuickEntries(snapshot: LedgerSnapshot, actions: AppActions, pick: (
     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = if (compact) 7.dp else 10.dp, bottom = if (compact) 13.dp else 18.dp)) {
         val narrow = maxWidth < 365.dp
         val gap = (maxWidth * .03f).coerceIn(9.dp, 13.dp)
-        val gaps = if (snapshot.templates.size >= 3) 3 else 2
-        val width = ((maxWidth - PageGutter * 2 - gap * gaps) / 3).coerceAtLeast(1.dp)
+        val width = ((maxWidth - PageGutter * 2 - gap * 2) / 3).coerceAtLeast(1.dp)
         val height = minOf(width / 1.34f, if (compact) 73.dp else 96.dp)
         Column {
             Row(Modifier.fillMaxWidth().padding(start = PageGutter, end = PageGutter - 7.dp),
@@ -88,13 +90,13 @@ internal fun QuickEntries(snapshot: LedgerSnapshot, actions: AppActions, pick: (
                 Text("Catat cepat", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
                     fontSize = if (narrow) 18.sp else 20.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-.043).em)
                 val button = Modifier.size(if (narrow) 34.dp else 41.dp, 44.dp)
-                IconButton(onClick = { pick(true) }, modifier = button) { Icon(Icons.Outlined.Mic, "Catat dengan suara", Modifier.size(21.dp), tint = iris) }
-                IconButton(onClick = favorites, modifier = button) { Icon(Icons.Outlined.StarOutline, "Kelola favorit", Modifier.size(22.dp), tint = iris) }
+                IconButton(onClick = { pick(true) }, modifier = button) { Icon(painterResource(R.drawable.glyph_mic), "Catat dengan suara", Modifier.size(20.dp), tint = iris) }
+                IconButton(onClick = favorites, modifier = button) { Icon(painterResource(R.drawable.glyph_star), "Kelola favorit", Modifier.size(20.dp), tint = iris) }
                 Row(Modifier.clickable(role = Role.Button) { pick(false) }.heightIn(min = 44.dp).padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Text("Kategori", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
                         fontSize = if (narrow) 12.sp else 13.sp, color = iris)
-                    Icon(Icons.Outlined.ChevronRight, null, Modifier.size(14.dp), tint = iris)
+                    Icon(painterResource(R.drawable.glyph_right), null, Modifier.size(14.dp), tint = iris)
                 }
             }
             val list = rememberLazyListState()
@@ -119,7 +121,7 @@ internal fun QuickEntries(snapshot: LedgerSnapshot, actions: AppActions, pick: (
                     Column(Modifier.width(width).semantics { contentDescription = "Tambah favorit dari riwayat" }
                         .clickable(role = Role.Button, onClick = history), horizontalAlignment = Alignment.CenterHorizontally) {
                         RaisedTile(Color(0xFFEDF2F4), Color(0xFFDFE6E7), Modifier.fillMaxWidth().height(height)) {
-                            Icon(Icons.Outlined.StarOutline, null, Modifier.size(36.dp), tint = iris)
+                            Icon(painterResource(R.drawable.glyph_star), null, Modifier.size(36.dp), tint = iris)
                         }
                         Text("Tambah", Modifier.padding(top = 7.dp), color = iris, style = MaterialTheme.typography.titleSmall)
                     }

@@ -1,86 +1,56 @@
 package com.aureus.moneytracking.ui.dock
 
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
 import androidx.annotation.RequiresApi
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.RenderEffect as ComposeEffect
 import androidx.compose.ui.graphics.asComposeRenderEffect
 
-internal fun interface GlassFilter {
-    fun effect(size: Size, radius: Float, pill: Rect, padding: Float): ComposeEffect
-}
+// Downsample only the frosted page, never the illustrations or text under the moving lens.
+internal const val GlassScale = .33f
 
 @RequiresApi(31)
-internal fun glassFilter(density: Float): GlassFilter? {
-    val blur = try {
-        RenderEffect.createBlurEffect(5f * density, 5f * density, Shader.TileMode.CLAMP)
-    } catch (_: RuntimeException) {
-        return null
-    }
-    val soft = blur.asComposeRenderEffect()
-    val fallback = GlassFilter { _, _, _, _ -> soft }
-    if (Build.VERSION.SDK_INT < 33) return fallback
+internal fun pageEffect(size: Size, radius: Float, density: Float, padding: Float): ComposeEffect? = try {
+    val color = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(1.5f) })
+    val blur = density * 8f
+    val frosted = RenderEffect.createBlurEffect(blur, blur, RenderEffect.createColorFilterEffect(color), Shader.TileMode.CLAMP)
+    val refraction = if (Build.VERSION.SDK_INT >= 33) {
+        lensShader()?.refract(size, radius, padding, 24f * density, 24f * density, depth = true)
+    } else null
+    (if (refraction == null) frosted else RenderEffect.createChainEffect(refraction, frosted)).asComposeRenderEffect()
+} catch (_: RuntimeException) {
+    null
+}
+
+@RequiresApi(33)
+private fun lensShader() = try { RuntimeShader(LensShader) } catch (_: RuntimeException) { null }
+
+@RequiresApi(33)
+private fun RuntimeShader.refract(size: Size, radius: Float, padding: Float, height: Float, amount: Float, depth: Boolean): RenderEffect? {
     return try {
-        RefractingGlass(density, blur, soft)
+        setFloatUniform("size", size.width, size.height)
+        setFloatUniform("offset", -padding, -padding)
+        setFloatUniform("cornerRadii", radius, radius, radius, radius)
+        setFloatUniform("refractionHeight", height)
+        setFloatUniform("refractionAmount", -amount)
+        setFloatUniform("depthEffect", if (depth) 1f else 0f)
+        setFloatUniform("chromaticAberration", 1f)
+        RenderEffect.createRuntimeShaderEffect(this, "content")
     } catch (_: RuntimeException) {
-        fallback
+        null
     }
 }
 
 @RequiresApi(33)
-private class RefractingGlass(
-    density: Float,
-    private val blur: RenderEffect,
-    private val fallback: ComposeEffect,
-) : GlassFilter {
-    private var shader: RuntimeShader? = RuntimeShader(Refraction).apply { setFloatUniform("unitPx", density) }
-    private var lastSize = Size.Zero
-    private var lastPill = Rect.Zero
-    private var lastEffect = fallback
+internal class SelectionFilter(private val density: Float) {
+    private val shader = lensShader()
 
-    override fun effect(size: Size, radius: Float, pill: Rect, padding: Float): ComposeEffect {
-        val lens = shader ?: return fallback
-        if (size == lastSize && pill == lastPill) return lastEffect
-        return try {
-            lens.setFloatUniform("outer", size.width / 2f, size.height / 2f, radius, padding)
-            lens.setFloatUniform("pill", pill.center.x, pill.center.y, pill.width / 2f, pill.height / 2f)
-            val bend = RenderEffect.createRuntimeShaderEffect(lens, "scene")
-            lastEffect = RenderEffect.createChainEffect(bend, blur).asComposeRenderEffect()
-            lastSize = size
-            lastPill = pill
-            lastEffect
-        } catch (_: RuntimeException) {
-            // Stop retrying on a device that rejects a uniform or shader effect.
-            shader = null
-            fallback
-        }
-    }
+    fun effect(size: Size, lift: Float): ComposeEffect? = shader?.refract(
+        size, size.minDimension / 2f, 0f, 12f * density * lift, 14f * density * lift, depth = false,
+    )?.asComposeRenderEffect()
 }
-
-// Displace a sample towards the centre of curvature of each rounded edge. The flat core stays still.
-private const val Refraction = """
-    uniform shader scene;
-    uniform float unitPx;
-    uniform float4 outer;
-    uniform float4 pill;
-
-    float2 bend(float2 p, float2 extent, float radius, float strength) {
-        float2 core = max(extent - radius, float2(0.0));
-        float2 normal = p - clamp(p, -core, core);
-        float distanceToCore = length(normal);
-        float depth = (radius - distanceToCore) / unitPx;
-        float weight = smoothstep(-1.0, 1.5, depth) * (1.0 - smoothstep(1.5, 10.0, depth));
-        return normal * (weight * strength * unitPx / max(distanceToCore, 1.0));
-    }
-
-    half4 main(float2 xy) {
-        float2 p = xy - outer.w;
-        float2 rim = bend(p - outer.xy, outer.xy, outer.z, 4.25);
-        float2 lens = bend(p - pill.xy, pill.zw, min(pill.z, pill.w), 3.5);
-        return scene.eval(xy - rim - lens);
-    }
-"""

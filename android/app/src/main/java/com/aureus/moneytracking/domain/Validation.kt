@@ -88,11 +88,11 @@ private fun checkId(value: String, path: String, max: Int = 128) {
 }
 
 internal fun validateEntry(
-    type: TransactionType, amount: Long, category: String, description: String,
+    type: TransactionType, amount: Long, category: String?, description: String,
     accountId: String, toAccountId: String?, fee: Long, path: String,
 ) {
     if (amount !in 1..MAX_AMOUNT) invalid("$path.amount", "jumlah harus Rupiah bulat positif sampai $MAX_AMOUNT")
-    checkText(category, "$path.category", 100)
+    if (category != null) checkText(category, "$path.category", 100)
     checkText(description, "$path.description", 500)
     checkId(accountId, "$path.accountId")
     if (type == TransactionType.TRANSFER) {

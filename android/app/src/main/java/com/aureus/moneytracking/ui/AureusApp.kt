@@ -159,6 +159,7 @@ private fun Screens(state: ScreenState, nav: Navigation, actions: AppActions, se
                 Page.UPDATES -> UpdatesPage(state, actions)
                 Page.ABOUT -> About(state.update.installedVersion, actions::back)
                 Page.CATEGORIES -> CategoriesScreen(state, actions)
+                Page.UNCATEGORIZED -> UncategorizedScreen(state, actions)
                 Page.REMINDERS -> RemindersScreen(state, actions)
                 Page.ACCOUNTS -> AccountsScreen(state, actions)
                 Page.BUDGETS -> BudgetsScreen(state, actions)

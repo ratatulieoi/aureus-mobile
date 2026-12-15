@@ -1,51 +1,37 @@
 package com.aureus.moneytracking.ui.dock
 
 import android.os.Build
-import androidx.compose.material3.ColorScheme
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-internal class Backdrop(val screen: GraphicsLayer, val filter: GlassFilter) {
+internal class Backdrop(val screen: GraphicsLayer) {
     var screenOrigin by mutableStateOf(Offset.Zero)
 }
 
 @Composable
-internal fun rememberBackdrop(enabled: Boolean): Backdrop? {
-    if (!enabled || Build.VERSION.SDK_INT < 31 || !LocalView.current.isHardwareAccelerated) return null
+internal fun rememberBackdrop(): Backdrop? {
+    if (Build.VERSION.SDK_INT < 31 || !LocalView.current.isHardwareAccelerated) return null
     val screen = rememberGraphicsLayer()
-    val density = LocalDensity.current.density
-    return remember(screen, density) { glassFilter(density)?.let { Backdrop(screen, it) } }
+    return remember(screen) { Backdrop(screen) }
 }
 
-/** Only the screen is recorded. Its display list is shared by the window and the dock strip. */
 internal fun Modifier.captureScreen(backdrop: Backdrop?): Modifier {
     if (backdrop == null) return this
     return onGloballyPositioned { backdrop.screenOrigin = it.positionInRoot() }
@@ -53,58 +39,119 @@ internal fun Modifier.captureScreen(backdrop: Backdrop?): Modifier {
             if (drawContext.canvas.nativeCanvas.isHardwareAccelerated) {
                 backdrop.screen.record { this@drawWithContent.drawContent() }
                 drawLayer(backdrop.screen)
-            } else {
-                drawContent()
-            }
+            } else drawContent()
         }
 }
 
+/** The selection refracts the already frosted bar and the sharp tab row, not a second blur of the page. */
 @Composable
 internal fun Modifier.glass(
     backdrop: Backdrop?,
-    lens: State<Rect>,
-    colors: ColorScheme,
-    rows: Int,
-    rim: Dp,
-    add: Boolean = false,
+    rows: Int = 1,
+    selection: (() -> GlassSelection)? = null,
 ): Modifier {
-    var originInRoot by remember { mutableStateOf(Offset.Zero) }
-    val positioned = if (backdrop == null) this else onGloballyPositioned { originInRoot = it.positionInRoot() }
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    val positioned = if (backdrop == null) this else onGloballyPositioned { origin = it.positionInRoot() }
     return positioned.drawWithCache {
-        val strip = if (backdrop != null) obtainGraphicsLayer() else null
-        val edge = rim.toPx()
+        val button = selection == null
         val radius = if (rows == 1) size.height / 2 else 30.dp.toPx()
-        val corners = CornerRadius(radius)
-        val inner = Size(size.width - edge * 2, size.height - edge * 2)
-        val rimLight = Color.White.copy(alpha = .72f)
-        val stroke = Stroke(1.dp.toPx())
-        val rimStroke = Stroke(2.dp.toPx())
-        val padding = 12.dp.toPx().roundToInt()
-        val stripSize = IntSize(size.width.roundToInt() + padding * 2, size.height.roundToInt() + padding * 2)
+        val bounds = Rect(Offset.Zero, size)
+        val shape = Path().apply { addRoundRect(RoundRect(bounds, CornerRadius(radius))) }
+        val margin = 16.dp.toPx() * GlassScale
+        val scaled = size * GlassScale
+        val pixels = IntSize(ceil(scaled.width + margin * 2).toInt(), ceil(scaled.height + margin * 2).toInt())
+        val frost = if (backdrop != null && Build.VERSION.SDK_INT >= 31) {
+            pageEffect(scaled, radius * GlassScale, density * GlassScale, margin)
+        } else null
+        val strip = frost?.let { obtainGraphicsLayer().apply { renderEffect = it } }
+        val filter = if (!button && strip != null && Build.VERSION.SDK_INT >= 33) SelectionFilter(density) else null
+        val bar = if (!button) obtainGraphicsLayer() else null
+        val moving = filter?.let { obtainGraphicsLayer() }
+        val mask = Path()
         onDrawWithContent {
-            val box = lens.value
-            val pill = Rect(
-                Offset(edge + box.left * inner.width, edge + box.top * inner.height),
-                Size(box.width * inner.width, box.height * inner.height),
-            )
-            val pillRadius = CornerRadius(minOf(pill.width, pill.height) / 2f)
-            val tint = if (backdrop != null && strip != null && drawContext.canvas.nativeCanvas.isHardwareAccelerated) {
-                val origin = backdrop.screenOrigin - originInRoot
-                // Leave a gutter for blur samples beyond the capsule, not a full-screen bitmap.
-                strip.record(stripSize) {
-                    translate(origin.x + padding, origin.y + padding) { drawLayer(backdrop.screen) }
+            val sampled = strip != null && backdrop != null && drawContext.canvas.nativeCanvas.isHardwareAccelerated
+            if (sampled && strip != null && backdrop != null) {
+                val delta = backdrop.screenOrigin - origin
+                strip.record(pixels) {
+                    translate(margin, margin) {
+                        scale(GlassScale, pivot = Offset.Zero) {
+                            translate(delta.x, delta.y) { drawLayer(backdrop.screen) }
+                        }
+                    }
                 }
-                strip.renderEffect = backdrop.filter.effect(size, radius, pill, padding.toFloat())
-                translate(-padding.toFloat(), -padding.toFloat()) { drawLayer(strip) }
-                if (add) Color(0xA858B3FF) else Color(0x72E4F5FF)
-            } else if (add) colors.primaryContainer else Color(0xFFE4F5FF)
-            drawRoundRect(tint, cornerRadius = corners)
-            drawRoundRect(rimLight, cornerRadius = corners, style = rimStroke)
-            if (!add) {
-                drawRoundRect(Color(0x9258B7FF), pill.topLeft, pill.size, pillRadius)
-                drawRoundRect(rimLight, pill.topLeft, pill.size, pillRadius, style = stroke)
             }
-            drawContent()
+            val tint = when {
+                sampled && button -> Color(0xA858B3FF)
+                sampled -> Color(0x72E4F5FF)
+                button -> Color(0xFF80C6FF)
+                else -> Color(0xFFEFF8FF)
+            }
+            val state = selection?.invoke()
+            val pill = state?.bounds
+            val lift = if (sampled && filter != null) state?.lift ?: 0f else 0f
+            drawRoundRect(Color(0x1A224664), Offset(0f, 2.dp.toPx()), size, CornerRadius(radius))
+            fun DrawScope.surface() {
+                if (sampled && strip != null) {
+                    scale(1f / GlassScale, pivot = Offset.Zero) {
+                        translate(-margin, -margin) { drawLayer(strip) }
+                    }
+                }
+                drawRect(tint)
+            }
+            clipPath(shape) {
+                if (pill != null && bar != null) {
+                    val corner = CornerRadius(pill.size.minDimension / 2f)
+                    // Compose the selection underneath the labels, then magnify that same composite.
+                    bar.record {
+                        surface()
+                        drawRoundRect(Color(0x9258B7FF).let { it.copy(alpha = it.alpha * (1f - lift)) },
+                            pill.topLeft, pill.size, corner)
+                        this@onDrawWithContent.drawContent()
+                    }
+                    drawLayer(bar)
+                    if (lift > .01f && moving != null && filter != null && Build.VERSION.SDK_INT >= 33) {
+                        val effect = filter.effect(pill.size, lift)
+                        if (effect != null) {
+                            moving.renderEffect = effect
+                            moving.record(IntSize(pill.width.roundToInt().coerceAtLeast(1), pill.height.roundToInt().coerceAtLeast(1))) {
+                                translate(-pill.left, -pill.top) { drawLayer(bar) }
+                            }
+                            mask.reset()
+                            mask.addRoundRect(RoundRect(pill, corner))
+                            clipPath(mask) { translate(pill.left, pill.top) { drawLayer(moving) } }
+                        }
+                    }
+                    rim(pill, corner.x, selected = true, shine = true)
+                } else {
+                    surface()
+                    this@onDrawWithContent.drawContent()
+                }
+                rim(bounds, radius, selected = false, shine = button)
+            }
+        }
+    }
+}
+
+private fun DrawScope.rim(box: Rect, radius: Float, selected: Boolean, shine: Boolean) {
+    val px = 1.dp.toPx()
+    val thickness = if (selected) 2 * px else 3 * px
+    fun line(color: Color, inset: Float, width: Float) {
+        val rect = box.deflate(inset)
+        drawRoundRect(color, rect.topLeft, rect.size, CornerRadius((radius - inset).coerceAtLeast(0f)), Stroke(width))
+    }
+    clipRect(top = box.top, bottom = box.center.y) {
+        line(Color(0xE8FFFFFF), thickness / 2f, thickness)
+    }
+    clipRect(top = box.center.y, bottom = box.bottom) {
+        line(if (selected) Color(0x57458AC4) else Color(0x50629CCC), thickness / 2f, thickness)
+    }
+    line(if (selected) Color(0x752B80BE) else Color(0x775482A4), px / 2f, px)
+    if (shine) {
+        val inset = if (selected) .13f else .2f
+        val start = box.topLeft + Offset(box.width * inset, (if (selected) 6 else 8) * px)
+        val dimensions = Size(box.width * (if (selected) .12f else .15f), (if (selected) 3 else 4) * px)
+        rotate(if (selected) -32f else -26f, start + dimensions.center) {
+            drawOval(Color(0xBBFFFFFF), start, dimensions)
         }
     }
 }

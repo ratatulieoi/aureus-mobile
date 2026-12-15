@@ -1,5 +1,8 @@
 package com.aureus.moneytracking.ui.home
 
+import androidx.compose.ui.res.painterResource
+import com.aureus.moneytracking.R
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -44,7 +47,7 @@ internal fun HomePeriodControl(
             Modifier.weight(1f, fill = false).clickable(role = Role.Button, onClickLabel = "Pilih periode ringkasan") { open = true }
                 .heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Outlined.ExpandMore, null, Modifier.padding(horizontal = 14.dp).size(16.dp))
+            Icon(painterResource(R.drawable.glyph_down), null, Modifier.padding(horizontal = 14.dp).size(16.dp))
             Text(if (period == LedgerPeriod.AllThroughToday) "Total" else homePeriodLabel(period), style = MaterialTheme.typography.labelLarge)
         }
         IconButton(onClick = onHide, modifier = Modifier.size(44.dp)) {
@@ -75,9 +78,9 @@ internal fun HomePeriodControl(
                 IconButton(onClick = { year-- }, enabled = year > 1) { Icon(Icons.Outlined.ChevronLeft, "Tahun sebelumnya") }
                 TextButton(onClick = { years = true }) {
                     Text(year.toString())
-                    Icon(Icons.Outlined.ExpandMore, "Pilih tahun")
+                    Icon(painterResource(R.drawable.glyph_down), "Pilih tahun")
                 }
-                IconButton(onClick = { year++ }, enabled = year < 9999) { Icon(Icons.Outlined.ChevronRight, "Tahun berikutnya") }
+                IconButton(onClick = { year++ }, enabled = year < 9999) { Icon(painterResource(R.drawable.glyph_right), "Tahun berikutnya") }
             }
             val months = (1..12).map { YearMonth.of(year, it) }
             ChoiceGrid(months, { it.month.getDisplayName(java.time.format.TextStyle.SHORT, Indonesian) },

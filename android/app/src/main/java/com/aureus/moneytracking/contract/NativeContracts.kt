@@ -8,6 +8,7 @@ import java.time.ZoneId
 import kotlinx.coroutines.flow.StateFlow
 
 const val DEFAULT_ACCOUNT_ID = "main"
+const val UNCATEGORIZED = "Tanpa kategori"
 const val TRANSFER_CATEGORY = "Transfer"
 const val TRANSFER_FEE_CATEGORY = "Biaya transfer"
 const val LEDGER_VERSION = 7
@@ -23,7 +24,7 @@ data class Transaction(
     val id: String,
     val type: TransactionType,
     val amount: Long,
-    val category: String,
+    val category: String?,
     val description: String,
     val date: Instant,
     val accountId: String = DEFAULT_ACCOUNT_ID,
@@ -31,7 +32,12 @@ data class Transaction(
     val fee: Long = 0,
     val recordedOn: LocalDate? = null,
     val subscriptionId: String? = null,
-)
+) {
+    // An empty key cannot collide with a user category. A null filter means all categories.
+    val categoryKey: String get() = category.orEmpty()
+}
+
+val String.categoryLabel: String get() = ifEmpty { UNCATEGORIZED }
 
 data class TransactionDraft(
     val type: TransactionType,

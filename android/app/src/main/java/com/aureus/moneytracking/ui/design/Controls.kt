@@ -51,12 +51,12 @@ fun PrimaryButton(
 ) {
     Button(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().heightIn(min = 52.dp),
+        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
         enabled = enabled,
         shape = MaterialTheme.shapes.medium,
         colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            containerColor = MaterialTheme.colorScheme.onSurface,
+            contentColor = MaterialTheme.colorScheme.surface,
         ),
     ) {
         Text(AnnotatedString(text), textAlign = TextAlign.Center)
@@ -134,6 +134,8 @@ fun AureusSheet(
         onDismissRequest = onDismiss,
         modifier = modifier,
         sheetState = sheet,
+        dragHandle = null,
+        scrimColor = androidx.compose.ui.graphics.Color(0x65081A2B),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
@@ -143,7 +145,7 @@ fun AureusSheet(
                     .padding(bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                ScreenHeader(title) {
+                ScreenHeader(title, Modifier.padding(top = 9.dp)) {
                     IconButton(onClick = onDismiss) {
                         Icon(Icons.Outlined.Close, contentDescription = "Tutup")
                     }

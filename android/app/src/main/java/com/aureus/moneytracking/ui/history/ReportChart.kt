@@ -7,6 +7,9 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.ExpandLess
@@ -30,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aureus.moneytracking.contract.BudgetReport
 import com.aureus.moneytracking.contract.CategorySummary
+import com.aureus.moneytracking.contract.categoryLabel
 import com.aureus.moneytracking.contract.TransactionType
 import com.aureus.moneytracking.contract.TransactionType.EXPENSE
 import com.aureus.moneytracking.ui.design.*
@@ -59,12 +63,13 @@ internal fun ReportChart(
     }
     val last = if (month == YearMonth.from(today)) today else month.atEndOfMonth()
     val amount = chosen?.amount ?: total
-    Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(242.dp), contentAlignment = Alignment.Center) {
+    val chartSize = (LocalConfiguration.current.screenWidthDp * .6f).coerceIn(215f, 269f).dp
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(chartSize),  contentAlignment = Alignment.Center) {
             Canvas(Modifier.matchParentSize().pointerInput(groups, selection) {
                 detectTapGestures { tap ->
                     val delta = tap - Offset(size.width / 2f, size.height / 2f)
-                    if (delta.getDistance() / size.width !in .34f.. .50f) return@detectTapGestures
+                    if (delta.getDistance() / size.width !in .35f.. .49f) return@detectTapGestures
                     val angle = (Math.toDegrees(atan2(delta.x.toDouble(), -delta.y.toDouble())) + 360) % 360
                     val index = ends.indexOfFirst { angle < it }
                     if (index >= 0) select(groups[index].name)
@@ -89,10 +94,11 @@ internal fun ReportChart(
             Column(Modifier.fillMaxSize(.69f).clip(CircleShape)
                 .clickable(role = Role.Button, onClickLabel = "Ganti jenis laporan", onClick = switch),
                 verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(chosen?.name ?: type.label, Modifier.fillMaxWidth(.82f), style = MaterialTheme.typography.labelMedium,
+                Text(chosen?.name?.categoryLabel ?: type.label, Modifier.fillMaxWidth(.82f), style = MaterialTheme.typography.labelMedium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                 MoneyText(amount, align = TextAlign.Center, style = if (rupiah(amount).length > 10)
-                    MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge)
+                    MaterialTheme.typography.titleLarge.copy(fontSize = 15.75.sp) else
+                        MaterialTheme.typography.titleLarge.copy(fontSize = (LocalConfiguration.current.screenWidthDp * .0546f).coerceIn(17.4f, 25.5f).sp))
                 Text(if (chosen == null) "1–${last.format(ShortDate)}" else "${percentage(amount, total)} dari total",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -102,39 +108,42 @@ internal fun ReportChart(
 
 @Composable
 internal fun CategoryRank(
-    index: Int, category: CategorySummary, total: BigInteger, type: TransactionType,
+    index: Int, category: CategorySummary, total: BigInteger,
     expanded: Boolean, toggle: () -> Unit, drill: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
-        .background(if (expanded) colors.surface else Color.Transparent)
+    val label = category.name.categoryLabel
+    Row(Modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(20.dp))
         .selectable(expanded, role = Role.Button, onClick = toggle)
-        .heightIn(min = 56.dp).padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Spacer(Modifier.size(12.dp).background(palette[index % palette.size], CircleShape))
+        .heightIn(min = 57.dp).padding(horizontal = 15.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+        Spacer(Modifier.size(12.dp).background(palette[index % palette.size], RoundedCornerShape(4.dp)))
         Column(Modifier.weight(1f).clickable(role = Role.Button, onClickLabel = "Lihat di Riwayat", onClick = drill)
             .heightIn(min = 48.dp).padding(vertical = 5.dp), verticalArrangement = Arrangement.Center) {
-            Text(category.name, style = MaterialTheme.typography.titleSmall)
-            Text("${category.count} transaksi", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            Text(label, Modifier.semantics { contentDescription = "$label, ${category.count} transaksi" },
+                style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.8.sp),
+                color = if (expanded) colors.primary else Ink)
         }
-        Column(horizontalAlignment = Alignment.End, modifier = Modifier.widthIn(max = 148.dp)) {
-            MoneyText(if (type == EXPENSE) -category.amount else category.amount, signed = type != EXPENSE,
-                style = MaterialTheme.typography.titleSmall)
-            Text(percentage(category.amount, total), style = MaterialTheme.typography.bodySmall)
-        }
+        MoneyText(category.amount, Modifier.widthIn(max = 132.dp),
+            style = MaterialTheme.typography.titleLarge.copy(fontSize = 14.7.sp),
+            color = if (expanded) colors.primary else Ink)
+        Text(percentage(category.amount, total), Modifier.widthIn(min = 36.dp),
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp), color = colors.onSurfaceVariant, textAlign = TextAlign.End)
         Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-            "Rincian ${category.name}", Modifier.size(20.dp))
+            "Rincian $label", Modifier.size(14.dp))
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BudgetGoal(budget: BudgetReport, open: () -> Unit) {
     val limit = budget.items.sumOf { it.budget.amount.toBigInteger() }
     val spent = budget.items.sumOf { it.spent }
     val left = limit - spent
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp).clip(MaterialTheme.shapes.large)
-        .background(Color(0xFFCCEDDA)).clickable(role = Role.Button, onClick = open).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 24.dp).clip(RoundedCornerShape(18.dp))
+        .background(MaterialTheme.colorScheme.surface).clickable(role = Role.Button, onClick = open)
+        .padding(horizontal = 17.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(11.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(when { limit.signum() == 0 -> "Atur anggaran"; left.signum() < 0 -> "Lewat anggaran"; else -> "Sisa anggaran" },
                 Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
@@ -143,10 +152,14 @@ internal fun BudgetGoal(budget: BudgetReport, open: () -> Unit) {
         if (limit.signum() > 0) {
             LinearProgressIndicator(
                 progress = { (spent.toDouble() / limit.toDouble()).toFloat().coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Anggaran terpakai" },
-                color = if (left.signum() < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.fillMaxWidth().height(9.dp).clip(RoundedCornerShape(8.dp))
+                    .semantics { contentDescription = "Anggaran terpakai" },
+                color = Ink, trackColor = Color(0xFFD9E8E2),
             )
-            Text("${percentage(spent, limit)} terpakai dari ${rupiah(limit)}", style = MaterialTheme.typography.bodySmall)
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("${percentage(spent, limit)} terpakai", style = MaterialTheme.typography.bodySmall)
+                Text("dari ${rupiah(limit)}", style = MaterialTheme.typography.bodySmall)
+            }
             if (budget.start.dayOfMonth != 1) Text("${budget.start.format(ShortDate)} – ${budget.endInclusive.format(ShortDate)}",
                 style = MaterialTheme.typography.bodySmall)
         }

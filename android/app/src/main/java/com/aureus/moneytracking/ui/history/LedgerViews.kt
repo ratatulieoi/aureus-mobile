@@ -1,6 +1,12 @@
 package com.aureus.moneytracking.ui.history
 
+import androidx.compose.ui.res.painterResource
+import com.aureus.moneytracking.R
+
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import com.aureus.moneytracking.ui.design.Ink
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.PaddingValues
@@ -112,19 +118,25 @@ internal fun MonthControl(
     onMonth: (YearMonth) -> Unit,
     onAll: (() -> Unit)? = null,
     latest: YearMonth = YearMonth.of(9999, 12),
+    compact: Boolean = false,
 ) {
     var picking by rememberSaveable { mutableStateOf(false) }
     val base = (month ?: current).coerceAtMost(latest)
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { onMonth(base.minusMonths(1)) }, enabled = base > YearMonth.of(1, 1)) {
+    Row(if (compact) Modifier else Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (!compact) IconButton(onClick = { onMonth(base.minusMonths(1)) }, enabled = base > YearMonth.of(1, 1)) {
             Icon(Icons.Outlined.ChevronLeft, "Bulan sebelumnya")
         }
-        TextButton(onClick = { picking = true }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-            Icon(Icons.Outlined.CalendarMonth, null)
-            Text(month?.let(::monthLabel) ?: "Semua bulan", Modifier.weight(1f, fill = false).padding(horizontal = 6.dp), style = MaterialTheme.typography.titleMedium)
-            Icon(Icons.Outlined.ExpandMore, null)
+        TextButton(onClick = { picking = true },
+            modifier = if (compact) Modifier.heightIn(min = 44.dp) else Modifier.weight(1f).heightIn(min = 48.dp),
+            contentPadding = PaddingValues(horizontal = if (compact) 4.dp else 12.dp),
+            colors = ButtonDefaults.textButtonColors(contentColor = Ink)) {
+            Icon(painterResource(R.drawable.glyph_calendar), null, Modifier.size(if (compact) 16.dp else 24.dp))
+            Text(month?.let(::monthLabel) ?: "Semua bulan",
+                Modifier.then(if (compact) Modifier else Modifier.weight(1f, fill = false)).padding(horizontal = 3.dp),
+                style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleMedium)
+            Icon(painterResource(R.drawable.glyph_down), null, Modifier.size(if (compact) 14.dp else 24.dp))
         }
-        IconButton(onClick = { onMonth(base.plusMonths(1)) }, enabled = base < latest) {
+        if (!compact) IconButton(onClick = { onMonth(base.plusMonths(1)) }, enabled = base < latest) {
             Icon(Icons.Outlined.ChevronRight, "Bulan berikutnya")
         }
     }
@@ -156,6 +168,17 @@ internal fun MonthControl(
                 }
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    if (compact) item {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { picking = false; onMonth(base.minusMonths(1)) }, enabled = base > YearMonth.of(1, 1)) {
+                                Icon(Icons.Outlined.ChevronLeft, "Bulan sebelumnya")
+                            }
+                            Spacer(Modifier.weight(1f))
+                            IconButton(onClick = { picking = false; onMonth(base.plusMonths(1)) }, enabled = base < latest) {
+                                Icon(painterResource(R.drawable.glyph_right), "Bulan berikutnya")
+                            }
+                        }
+                    }
                     item {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { year-- }, enabled = year > 1) {
@@ -163,10 +186,10 @@ internal fun MonthControl(
                             }
                             TextButton(onClick = { years = true }, modifier = Modifier.weight(1f)) {
                                 Text(year.toString(), style = MaterialTheme.typography.titleMedium)
-                                Icon(Icons.Outlined.ExpandMore, "Pilih tahun")
+                                Icon(painterResource(R.drawable.glyph_down), "Pilih tahun")
                             }
                             IconButton(onClick = { year++ }, enabled = year < latest.year) {
-                                Icon(Icons.Outlined.ChevronRight, "Tahun berikutnya")
+                                Icon(painterResource(R.drawable.glyph_right), "Tahun berikutnya")
                             }
                         }
                     }

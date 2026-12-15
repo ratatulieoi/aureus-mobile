@@ -51,7 +51,7 @@ internal fun categoryChoices(snapshot: LedgerSnapshot, type: TransactionType?): 
         if (type == null || kind == type) categories += Categories.list(snapshot.categories, kind)
     }
     for (row in snapshot.transactions) {
-        if (type == null || row.type == type) categories += row.category
+        if (type == null || row.type == type) categories += row.categoryKey
         if (row.fee > 0 && type != INCOME) categories += TRANSFER_FEE_CATEGORY
     }
     return categories.toList()
@@ -126,7 +126,7 @@ internal fun monthReport(snapshot: LedgerSnapshot, month: YearMonth, now: Instan
     for (row in rows) {
         val key = when (row.type) {
             TRANSFER -> if (row.fee > 0) EXPENSE to TRANSFER_FEE_CATEGORY else continue
-            else -> row.type to row.category
+            else -> row.type to row.categoryKey
         }
         val preview = previews.getOrPut(key) { mutableListOf() }
         if (preview.size < 3) preview += row

@@ -8,6 +8,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -22,11 +23,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.aureus.moneytracking.contract.DEFAULT_ACCOUNT_ID
 import com.aureus.moneytracking.contract.Subscription
 import com.aureus.moneytracking.contract.SubscriptionDraft
@@ -115,7 +118,7 @@ internal fun SubscriptionEditor(
         },
     ) {
         val focus = LocalFocusManager.current
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
             Box(Modifier.clickable(enabled = enabled, role = Role.Button) { focus.clearFocus(); pickingIcon = true }) {
                 ServiceBadge(name, icon, 50.dp, original?.tone() ?: Color(0xFFFFC582))
                 Icon(Icons.Outlined.Edit, "Pilih ikon layanan", Modifier.align(Alignment.BottomEnd).size(20.dp)
@@ -123,14 +126,18 @@ internal fun SubscriptionEditor(
             }
             OutlinedTextField(
                 name, { name = it }, Modifier.weight(1f), enabled = enabled,
-                label = { Text("Nama layanan") }, singleLine = true, isError = name.isNotEmpty() && !validName,
+                label = { Text("Nama layanan") }, minLines = 1, maxLines = 4,
+                shape = RoundedCornerShape(14.dp), isError = name.isNotEmpty() && !validName,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
             )
         }
         if (name.isNotEmpty() && !validName) InlineError("Isi nama layanan, maksimal 100 karakter.")
         OutlinedTextField(
             cost, { cost = it }, Modifier.fillMaxWidth(), enabled = enabled, prefix = { Text("Rp") },
-            label = { Text("Biaya per tagihan") }, singleLine = true, textStyle = MaterialTheme.typography.titleLarge,
+            label = { Text("Biaya per tagihan") }, placeholder = { Text("0 jika gratis") },
+            shape = RoundedCornerShape(14.dp), singleLine = true,
+            textStyle = MaterialTheme.typography.titleLarge.copy(fontFamily = SubscriptionHeadingFont,
+                fontSize = 20.sp, fontWeight = FontWeight.ExtraBold),
             isError = cost.isNotEmpty() && amount == null,
             supportingText = {
                 Text(when {
@@ -156,7 +163,7 @@ internal fun SubscriptionEditor(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
         )
-        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.medium)
+        Column(Modifier.fillMaxWidth().background(Color(0xFFF1F6FA), RoundedCornerShape(17.dp))
             .padding(horizontal = 12.dp, vertical = 6.dp)) {
             DayField(if (original == null) "Tagihan pertama" else "Tanggal mulai", startText, state.today, enabled) { startText = it }
             if (original != null && dueText != null) {
@@ -227,23 +234,29 @@ internal fun SubscriptionEditor(
 @Composable
 private fun RowScope.Choice(label: String, selected: Boolean, enabled: Boolean, manual: Boolean? = null, select: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val shape = MaterialTheme.shapes.small
+    val shape = RoundedCornerShape(14.dp)
     val fill = when (manual) {
         true -> Color(0xFFFFE7D8)
         false -> Color(0xFFD9F5E8)
-        null -> colors.secondaryContainer
+        null -> Color(0xFFD4EBFF)
     }
     val edge = when (manual) {
         true -> Color(0xFFE8915C)
         false -> Color(0xFF54B590)
-        null -> colors.primary
+        null -> Color(0xFF4D95CE)
     }
-    Row(Modifier.weight(1f).clip(shape).background(if (selected) fill else colors.surfaceContainer)
-        .border(1.5.dp, if (selected) edge else colors.outlineVariant, shape)
+    val text = when (manual) {
+        true -> Color(0xFF823E1B)
+        false -> Color(0xFF154C3C)
+        null -> Color(0xFF144D7D)
+    }
+    Row(Modifier.weight(1f).clip(shape).background(if (selected) fill else colors.surfaceVariant)
+        .border(1.5.dp, if (selected) edge else Color.Transparent, shape)
         .selectable(selected, enabled, Role.RadioButton, onClick = select).heightIn(min = 48.dp).padding(3.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
         if (manual != null) AwanArt(modeArt(manual), Modifier.size(24.dp))
-        Text(label, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
+        Text(label, style = MaterialTheme.typography.titleSmall,
+            color = if (selected) text else colors.onSurface, textAlign = TextAlign.Center)
     }
 }
 
