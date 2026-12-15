@@ -16,13 +16,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,12 +34,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.aureus.moneytracking.ui.design.AureusSheet
+import com.aureus.moneytracking.ui.design.AwanArt
+import com.aureus.moneytracking.ui.design.PreferenceSwitch
+import com.aureus.moneytracking.ui.settings.PreferencePanel
 import com.aureus.moneytracking.ui.design.InlineError
 import com.aureus.moneytracking.ui.design.LedgerRow
 import com.aureus.moneytracking.ui.design.PrimaryButton
@@ -90,39 +91,31 @@ fun UpdateSettings(state: UpdateState) {
         }
     }
 
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionLabel("Pembaruan Aureus")
-        Text("Versi terpasang ${state.installedVersion}", style = MaterialTheme.typography.titleMedium)
+    PreferencePanel {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AwanArt("aureus", Modifier.size(44.dp))
+            Column {
+                SectionLabel("Pembaruan Aureus")
+                ContextText("Versi terpasang ${state.installedVersion}")
+            }
+        }
         state.available?.let { release ->
             Text("Versi baru ${release.versionName}", style = MaterialTheme.typography.bodyLarge)
             ContextText("Ukuran unduhan ${updateSize(release.sizeBytes)}")
         }
         UpdateStatus(state)
         ContextText(checkedAt)
-        TextButton(
-            onClick = updater::check,
-            enabled = !state.busy && state.phase != UpdatePhase.METERED,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        ) { Text("Periksa pembaruan") }
+        PrimaryButton("Periksa pembaruan", updater::check, enabled = !state.busy && state.phase != UpdatePhase.METERED)
         if (state.available != null || state.phase == UpdatePhase.ERROR) {
             TextButton(onClick = updater::open, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Text(if (state.phase == UpdatePhase.ERROR) "Lihat masalah pembaruan" else "Lihat pembaruan")
             }
         }
-
-        HorizontalDivider(Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(
-                value = state.automatic,
-                role = Role.Switch,
-                onValueChange = updater::setAutomatic,
-            ).padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text("Periksa otomatis", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            Switch(checked = state.automatic, onCheckedChange = null)
-        }
+    }
+    Spacer(Modifier.height(12.dp))
+    PreferencePanel {
+        PreferenceSwitch("Periksa otomatis", state.automatic, true, updater::setAutomatic)
+        HorizontalDivider()
         ContextText("Pemeriksaan otomatis menghubungi GitHub tanpa mengirim data keuangan. Unduhan dan pemasangan hanya dimulai setelah Anda setuju.")
         if (!state.automatic) ContextText("Pemeriksaan otomatis dimatikan. Anda tetap bisa memeriksa pembaruan secara manual.")
 

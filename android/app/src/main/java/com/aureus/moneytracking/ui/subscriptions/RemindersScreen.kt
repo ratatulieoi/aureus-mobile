@@ -28,6 +28,8 @@ import com.aureus.moneytracking.domain.jsTrim
 import com.aureus.moneytracking.ui.AppActions
 import com.aureus.moneytracking.ui.ScreenState
 import com.aureus.moneytracking.ui.design.*
+import com.aureus.moneytracking.ui.settings.PreferenceHeader
+import com.aureus.moneytracking.ui.settings.PreferencePanel
 
 @Composable
 fun RemindersScreen(state: ScreenState, actions: AppActions) = key(state.ready.generation) {
@@ -35,12 +37,12 @@ fun RemindersScreen(state: ScreenState, actions: AppActions) = key(state.ready.g
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     LazyColumn(
-        modifier = Modifier.fillMaxSize().safeDrawingPadding(),
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHigh).safeDrawingPadding(),
         contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = 24.dp),
     ) {
         item {
-            ScreenHeader("Pengingat langganan", onBack = actions::back)
-            DeliveryControl(state, actions)
+            PreferenceHeader("Pengingat langganan", actions::back)
+            PreferencePanel { DeliveryControl(state, actions) }
             if (rules.isNotEmpty()) {
                 SectionLabel("Jadwal dari versi sebelumnya", Modifier.padding(top = 20.dp))
                 Note("Jadwal ini tetap berlaku untuk langganan yang dipilih, menggantikan pengingat dua hari sebelumnya.")

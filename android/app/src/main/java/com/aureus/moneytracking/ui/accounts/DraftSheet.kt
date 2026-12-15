@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.aureus.moneytracking.ui.design.AureusSheet
 import com.aureus.moneytracking.ui.design.PrimaryButton
+import com.aureus.moneytracking.ui.design.RemoveButton
 
 @Composable
 internal fun DraftSheet(
@@ -23,6 +24,7 @@ internal fun DraftSheet(
     canSave: Boolean,
     onDismiss: () -> Unit,
     onSave: () -> Unit,
+    onDelete: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var discard by rememberSaveable { mutableStateOf(false) }
@@ -35,7 +37,10 @@ internal fun DraftSheet(
                 if (dirty) discard = true else onDismiss()
             }
         },
-        footer = { PrimaryButton("Simpan", onSave, enabled = !busy && canSave && !discard) },
+        footer = {
+            PrimaryButton("Simpan", onSave, enabled = !busy && canSave && !discard)
+            if (onDelete != null) RemoveButton(!busy, onDelete)
+        },
         content = content,
     )
     if (discard) {

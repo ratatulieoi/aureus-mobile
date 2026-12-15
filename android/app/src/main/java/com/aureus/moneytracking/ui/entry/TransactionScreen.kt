@@ -6,8 +6,6 @@ import com.aureus.moneytracking.R
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
@@ -17,11 +15,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Star
-import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -243,7 +237,7 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
                     trailingIcon = {
                         Row {
                             IconButton(onClick = { pick(Picker.Patterns) }, enabled = enabled) {
-                                Icon(Icons.Outlined.History, "Gunakan lagi")
+                                Icon(painterResource(R.drawable.glyph_repeat), "Gunakan lagi")
                             }
                             IconButton(onClick = {
                                 if (pinned != null) actions.write("Favorit dilepas") { deleteTemplate(pinned.id, it) }
@@ -251,8 +245,8 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
                                     if (original != null && initial == form) pinTransaction(original.id, it) else pinDraft(currentDraft, it)
                                 }
                             }, enabled = canSave) {
-                                Icon(if (pinned == null) Icons.Outlined.StarOutline else Icons.Outlined.Star,
-                                    if (pinned == null) "Tambahkan ke favorit" else "Lepas dari favorit")
+                                Icon(painterResource(if (pinned == null) R.drawable.glyph_star else R.drawable.glyph_starred),
+                                    if (pinned == null) "Tambahkan ke favorit" else "Lepas dari favorit", tint = Color.Unspecified)
                             }
                         }
                     },
@@ -271,7 +265,8 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
                         contentColor = MaterialTheme.colorScheme.surface,
                         disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                         disabledContentColor = MaterialTheme.colorScheme.onSurface)) {
-                    Text(if (original == null) "Simpan" else "Simpan perubahan", textAlign = TextAlign.Center)
+                    Text(AnnotatedString(if (original == null) "Simpan" else "Simpan perubahan"),
+                        Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
                 }
             }
             if (compact) Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -344,6 +339,6 @@ private fun SaveAnother(enabled: Boolean, modifier: Modifier = Modifier, onClick
     TextButton(onClick = onClick, modifier = modifier.heightIn(min = 50.dp), enabled = enabled,
         shape = RoundedCornerShape(16.dp),
         colors = ButtonDefaults.textButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface)) {
-        Text("Simpan dan lanjut", textAlign = TextAlign.Center)
+        Text(AnnotatedString("Simpan dan lanjut"), Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
     }
 }

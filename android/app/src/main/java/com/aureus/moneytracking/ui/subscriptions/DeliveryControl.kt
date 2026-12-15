@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.aureus.moneytracking.ui.design.PreferenceSwitch
 import androidx.compose.ui.unit.dp
@@ -89,7 +87,7 @@ internal fun DeliveryControl(state: ScreenState, actions: AppActions, daily: Boo
         }
     }
 
-    Column(Modifier.padding(top = if (daily) 0.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         PreferenceSwitch(if (daily) "Ingatkan mencatat pukul 20.00" else "Ingatkan 2 hari sebelumnya", enabled, available) {
             if (it) enable() else save(false, state.ready.generation)
         }

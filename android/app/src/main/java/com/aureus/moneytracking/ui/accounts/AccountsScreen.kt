@@ -1,22 +1,30 @@
 package com.aureus.moneytracking.ui.accounts
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import com.aureus.moneytracking.R
+import com.aureus.moneytracking.ui.settings.PreferenceGroup
+import com.aureus.moneytracking.ui.settings.PreferenceHeader
+import com.aureus.moneytracking.ui.settings.Destination
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -35,7 +43,7 @@ import com.aureus.moneytracking.ui.design.*
 import java.math.BigInteger
 
 @Composable
-fun AccountsScreen(state: ScreenState, actions: AppActions) {
+fun AccountsScreen(state: ScreenState, actions: AppActions, hidden: Boolean) {
     key(state.ready.generation) {
         var editing by rememberSaveable { mutableStateOf<String?>(null) }
         var adding by rememberSaveable { mutableStateOf(false) }
@@ -45,41 +53,42 @@ fun AccountsScreen(state: ScreenState, actions: AppActions) {
             LedgerQueries.balances(snapshot, state.now, state.zone)
         }
         LazyColumn(
-            modifier = Modifier.fillMaxSize().safeDrawingPadding().imePadding(),
+            modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHigh).safeDrawingPadding().imePadding(),
             state = rememberLazyListState(),
             contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = 24.dp),
         ) {
             item {
-                ScreenHeader("Akun", onBack = actions::back)
-                Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.secondaryContainer) {
-                    Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                        Text("Total saldo per ${dateLabel(state.today)}", style = MaterialTheme.typography.labelLarge)
-                        MoneyText(balances.values.fold(BigInteger.ZERO, BigInteger::add), style = MaterialTheme.typography.headlineMedium)
-                    }
+                PreferenceHeader("Akun", actions::back, "Tambah akun", if (state.busy) null else ({ adding = true }))
+                Column(Modifier.fillMaxWidth().background(Color(0xFFD5ECFF), RoundedCornerShape(21.dp)).padding(16.dp)) {
+                    Text("Total saldo per ${dateLabel(state.today)}", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Balance(balances.values.fold(BigInteger.ZERO, BigInteger::add), hidden, Modifier.padding(top = 4.dp))
                 }
-                PrimaryButton("Tambah akun", { adding = true }, Modifier.padding(vertical = 12.dp), enabled = !state.busy)
-                TextButton(onClick = { actions.open(Page.BUDGETS) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("Anggaran pengeluaran")
-                }
-                SectionLabel("Saldo per ${dateLabel(state.today)}", Modifier.padding(top = 8.dp, bottom = 8.dp))
             }
             items(snapshot.accounts, key = { it.id }) { account ->
                 AccountRow(
                     account = account,
                     balance = balances.getValue(account.id),
+                    hidden = hidden,
                     busy = state.busy,
                     onHistory = { actions.showHistory(HistoryQuery(accountId = account.id)) },
                     onTransfer = {
                         actions.entry(EntryRequest.New(TransactionType.TRANSFER, accountId = account.id))
                     },
                     onEdit = { editing = account.id },
-                    onDelete = { deleting = account.id },
                 )
+            }
+            item {
+                Spacer(Modifier.height(12.dp))
+                PreferenceGroup { Destination("Anggaran", R.drawable.glyph_budget, divider = false) { actions.open(Page.BUDGETS) } }
             }
         }
         if (adding) AccountForm(state, actions, null, onDismiss = { adding = false })
         snapshot.accounts.firstOrNull { it.id == editing }?.let { account ->
-            key(account.id) { AccountForm(state, actions, account, onDismiss = { editing = null }) }
+            key(account.id) {
+                AccountForm(state, actions, account, onDismiss = { editing = null },
+                    onDelete = if (account.id == DEFAULT_ACCOUNT_ID) null else ({ deleting = account.id }))
+            }
         }
         snapshot.accounts.firstOrNull { it.id == deleting }?.let { account ->
             val dismiss = { if (!state.busy) deleting = null }
@@ -90,7 +99,7 @@ fun AccountsScreen(state: ScreenState, actions: AppActions) {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(account.name, style = MaterialTheme.typography.titleMedium)
                         Text("Akun hanya bisa dihapus jika tidak dipakai oleh transaksi, favorit, atau langganan. Riwayat tidak akan dihapus.")
-                        Text("Saldo awal ${rupiah(account.openingBalance)} juga akan dihapus.")
+                        Text(if (hidden) "Saldo awal juga akan dihapus." else "Saldo awal ${rupiah(account.openingBalance)} juga akan dihapus.")
                     }
                 },
                 dismissButton = { TextButton(onClick = dismiss, enabled = !state.busy) { Text("Batal") } },
@@ -99,7 +108,7 @@ fun AccountsScreen(state: ScreenState, actions: AppActions) {
                         enabled = !state.busy && account.id != DEFAULT_ACCOUNT_ID,
                         onClick = {
                             val id = account.id
-                            actions.write("Akun dihapus", onCommitted = { deleting = null }) { generation ->
+                            actions.write("Akun dihapus", onCommitted = { deleting = null; editing = null }) { generation ->
                                 deleteAccount(id, generation)
                             }
                         },
@@ -110,47 +119,53 @@ fun AccountsScreen(state: ScreenState, actions: AppActions) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Balance(value: BigInteger, hidden: Boolean, modifier: Modifier) {
+    Text(if (hidden) "Rp •••••" else rupiah(value), modifier, textAlign = TextAlign.Start,
+        style = MaterialTheme.typography.headlineSmall.copy(letterSpacing = (-.9).sp))
+}
+
 @Composable
 private fun AccountRow(
     account: MoneyAccount,
     balance: BigInteger,
+    hidden: Boolean,
     busy: Boolean,
     onHistory: () -> Unit,
     onTransfer: () -> Unit,
     onEdit: () -> Unit,
-    onDelete: () -> Unit,
 ) {
-    LedgerRow(
-        account.name,
-        subtitle = if (account.id == DEFAULT_ACCOUNT_ID) "Akun bawaan" else "Akun pribadi",
-        art = "account-wallet",
-        onClick = onHistory,
-    ) { MoneyText(balance, color = if (balance.signum() < 0) MaterialTheme.colorScheme.error else LocalContentColor.current) }
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(
-            onClick = onHistory,
-            modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Riwayat akun ${account.name}" },
-        ) { Text("Riwayat") }
-        TextButton(
-            onClick = onTransfer,
-            enabled = !busy,
-            modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Transfer dari ${account.name}" },
-        ) { Text("Transfer dari ${account.name}") }
-        TextButton(
-            onClick = onEdit,
-            enabled = !busy,
-            modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Edit akun ${account.name}" },
-        ) { Text("Edit") }
-        if (account.id != DEFAULT_ACCOUNT_ID) {
-            TextButton(
-                onClick = onDelete,
-                enabled = !busy,
-                modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Hapus akun ${account.name}" },
-            ) { Text("Hapus", color = MaterialTheme.colorScheme.error) }
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp).background(Color.White, RoundedCornerShape(21.dp))
+        .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)) {
+        Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ArtBadge("account-wallet")
+                Column(Modifier.weight(1f)) {
+                    Text(account.name, style = MaterialTheme.typography.titleMedium)
+                    if (account.id == DEFAULT_ACCOUNT_ID) Text("Akun bawaan", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(onClick = onEdit, enabled = !busy,
+                    modifier = Modifier.size(44.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)) {
+                    Icon(painterResource(R.drawable.glyph_edit), "Edit akun ${account.name}", Modifier.size(18.dp))
+                }
+            }
+            Balance(balance, hidden, Modifier.padding(vertical = 13.dp))
+        }
+        HorizontalDivider()
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = onHistory, modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                .semantics { contentDescription = "Riwayat akun ${account.name}" }) {
+                Icon(painterResource(R.drawable.glyph_clock), null, Modifier.size(17.dp))
+                Text("Riwayat", Modifier.padding(start = 6.dp))
+            }
+            TextButton(onClick = onTransfer, enabled = !busy, modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                .semantics { contentDescription = "Transfer dari ${account.name}" }) {
+                Icon(painterResource(R.drawable.glyph_transfer), null, Modifier.size(17.dp))
+                Text("Transfer", Modifier.padding(start = 6.dp))
+            }
         }
     }
-    Spacer(Modifier.height(12.dp))
 }
 
 @Composable
@@ -160,6 +175,7 @@ internal fun AccountForm(
     original: MoneyAccount?,
     onDismiss: () -> Unit,
     onCreated: ((String) -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
 ) {
     var name by rememberSaveable { mutableStateOf(original?.name.orEmpty()) }
     val initialAmount = (original?.openingBalance ?: 0L).toBigInteger().abs().toString()
@@ -179,6 +195,7 @@ internal fun AccountForm(
         busy = state.busy,
         canSave = normalized.isNotEmpty() && nameError == null && magnitude != null,
         onDismiss = onDismiss,
+        onDelete = onDelete,
         onSave = {
             val openingBalance = magnitude?.let { if (negative) -it else it }
             if (openingBalance != null && normalized.isNotEmpty()) {
@@ -213,15 +230,7 @@ internal fun AccountForm(
             keyboardActions = KeyboardActions(onNext = { focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }),
         )
         RupiahField("Saldo awal", amount, { amount = it }, enabled = !state.busy, allowZero = true)
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                .toggleable(value = negative, enabled = !state.busy, role = Role.Checkbox, onValueChange = { negative = it })
-                .padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Checkbox(checked = negative, onCheckedChange = null)
-            Text("Saldo awal negatif", style = MaterialTheme.typography.bodyLarge)
-        }
+        PreferenceSwitch("Saldo awal negatif", negative, !state.busy) { negative = it }
         Text(
             if (original == null) "Saldo awal boleh Rp0. Ini bukan transaksi baru."
             else "Mengubah saldo awal akan mengubah saldo akun, tanpa menambah atau menghapus transaksi.",

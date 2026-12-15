@@ -96,12 +96,9 @@ internal val HomePaper: Color
     @Composable get() = MaterialTheme.colorScheme.surface
 
 @Composable
-fun HomeScreen(state: ScreenState, actions: AppActions, bottomPadding: Dp) {
+fun HomeScreen(state: ScreenState, actions: AppActions, bottomPadding: Dp, hidden: Boolean, onHide: () -> Unit) {
     val snapshot = state.snapshot
     val seed = rememberSaveable { Random.nextInt() }
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val privacy = remember(context) { context.getSharedPreferences("display", android.content.Context.MODE_PRIVATE) }
-    var hidden by remember { mutableStateOf(privacy.getBoolean("hideAmounts", false)) }
     var picker by rememberSaveable(state.ready.generation) { mutableStateOf(false) }
     var voice by rememberSaveable { mutableStateOf(false) }
     var detailId by rememberSaveable(state.ready.generation) { mutableStateOf<String?>(null) }
@@ -145,10 +142,7 @@ fun HomeScreen(state: ScreenState, actions: AppActions, bottomPadding: Dp) {
         contentPadding = PaddingValues(bottom = bottomPadding + 16.dp),
     ) {
         item(key = "sky") {
-            HomeSky(state, actions, data, seed, hidden) {
-                hidden = !hidden
-                privacy.edit().putBoolean("hideAmounts", hidden).apply()
-            }
+            HomeSky(state, actions, data, seed, hidden, onHide)
         }
         item(key = "shortcuts") {
             Column(Modifier.fillMaxWidth().background(HomePaper, RoundedCornerShape(bottomStart = 27.dp, bottomEnd = 27.dp))) {

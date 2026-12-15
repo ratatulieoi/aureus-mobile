@@ -1,16 +1,26 @@
 package com.aureus.moneytracking.ui.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.aureus.moneytracking.R
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -44,34 +54,39 @@ private fun CategoryList(state: ScreenState, actions: AppActions) {
     val names = Categories.list(state.snapshot.categories, type)
     val list = rememberLazyListState()
     LazyColumn(
-        modifier = Modifier.fillMaxSize().safeDrawingPadding(),
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHigh).safeDrawingPadding(),
         contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = 24.dp),
         state = list,
     ) {
         item {
-            ScreenHeader("Kategori", onBack = actions::back)
+            PreferenceHeader("Kategori", actions::back, "Tambah kategori", if (state.busy) null else ({ adding = true }))
             CategoryType(type, onSelect = { type = it })
-            PrimaryButton("Tambah kategori", { adding = true }, Modifier.padding(vertical = 12.dp), enabled = !state.busy)
-            if (names.isEmpty()) {
-                SupportingText("Belum ada kategori ${type.label.lowercase()}. Tambahkan kategori untuk mencatat transaksi baru.")
-            } else {
-                SectionLabel("${names.size} kategori ${type.label.lowercase()}", Modifier.padding(top = 8.dp))
-            }
+            Spacer(Modifier.height(12.dp))
+            if (names.isEmpty()) SupportingText("Belum ada kategori.")
         }
-        items(names, key = { it }) { name ->
-            LedgerRow(name, art = categoryArt(state.snapshot, name, type), onClick = { editing = name }) {
-                IconButton(onClick = { deleting = name }, enabled = !state.busy) {
-                    Icon(Icons.Outlined.DeleteOutline, "Hapus kategori $name", tint = MaterialTheme.colorScheme.error)
+        itemsIndexed(names, key = { _, name -> name }) { index, name ->
+            val top = if (index == 0) 21.dp else 0.dp
+            val bottom = if (index == names.lastIndex) 21.dp else 0.dp
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(top, top, bottom, bottom))
+                .background(Color.White).padding(horizontal = 16.dp)) {
+                if (index > 0) HorizontalDivider()
+                Row(Modifier.fillMaxWidth().clickable(enabled = !state.busy, role = Role.Button) { editing = name }
+                    .heightIn(min = 56.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                    ArtBadge(categoryArt(state.snapshot, name, type), Modifier.size(36.dp))
+                    Text(name, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                    Icon(painterResource(R.drawable.glyph_edit), "Edit kategori $name", Modifier.size(17.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
     }
     if (adding || editing != null) {
-        AddCategory(state, actions, type, editing, onDismiss = { adding = false; editing = null }, onSaved = { savedType ->
+        AddCategory(state, actions, type, editing, onDelete = { deleting = editing }, onDismiss = { adding = false; editing = null }, onSaved = { savedType ->
             type = savedType
-            adding = false
             editing = null
-            list.requestScrollToItem(Categories.list(state.snapshot.categories, savedType).size + 1)
+            if (adding) list.requestScrollToItem(Categories.list(state.snapshot.categories, savedType).size + 1)
+            adding = false
         })
     }
     deleting?.let { name ->
@@ -79,30 +94,30 @@ private fun CategoryList(state: ScreenState, actions: AppActions) {
         val affected = remember(state.snapshot.transactions, type, name) {
             state.snapshot.transactions.count { it.type == type && it.category == name }
         }
-        val dismiss = { deleting = null }
+        val dismiss = { if (!state.busy) deleting = null }
         AlertDialog(
             onDismissRequest = dismiss,
-            title = { Text(if (budgeted) "Masih ada anggaran" else "Hapus kategori?") },
+            title = { Text(if (budgeted) "Masih ada anggaran" else "Hapus kategori $name?") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${type.label}: $name", style = MaterialTheme.typography.titleMedium)
+                    if (budgeted) Text("${type.label}: $name", style = MaterialTheme.typography.titleMedium)
                     Text(
                         if (budgeted) "Hapus anggaran untuk kategori ini terlebih dahulu."
-                        else if (affected > 0) "$affected transaksi akan masuk ke Tanpa kategori. Saldo dan catatan tidak berubah."
-                        else "Kategori ini tidak akan muncul untuk transaksi baru. Favorit tetap tersimpan.",
+                        else if (affected > 0) "$affected transaksi akan menjadi Tanpa kategori. Saldo dan catatan tidak berubah."
+                        else "Tidak ada transaksi yang memakai kategori ini. Favorit tetap tersimpan.",
                     )
                 }
             },
-            dismissButton = { TextButton(onClick = dismiss) { Text("Batal") } },
+            dismissButton = { TextButton(onClick = dismiss, enabled = !state.busy) { Text("Batal") } },
             confirmButton = {
                 if (budgeted) {
-                    TextButton(onClick = { dismiss(); actions.open(Page.BUDGETS) }) { Text("Buka anggaran") }
+                    TextButton(onClick = { dismiss(); editing = null; actions.open(Page.BUDGETS) }) { Text("Buka anggaran") }
                 } else {
                     TextButton(
                         enabled = !state.busy && name in names,
                         onClick = {
                             val selected = type
-                            actions.write("Kategori dihapus", onCommitted = dismiss) { generation ->
+                            actions.write("Kategori dihapus", onCommitted = { deleting = null; editing = null }) { generation ->
                                 removeCategory(selected, name, generation)
                             }
                         },
@@ -116,18 +131,16 @@ private fun CategoryList(state: ScreenState, actions: AppActions) {
 private val TransactionType.label: String
     get() = if (this == TransactionType.INCOME) "Pemasukan" else "Pengeluaran"
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CategoryType(type: TransactionType, enabled: Boolean = true, onSelect: (TransactionType) -> Unit) {
-    FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (option in listOf(TransactionType.EXPENSE, TransactionType.INCOME)) {
-            FilterChip(
-                selected = type == option,
-                onClick = { onSelect(option) },
-                enabled = enabled,
-                label = { Text(option.label) },
-                modifier = Modifier.heightIn(min = 48.dp),
-            )
+            val active = type == option
+            Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (active) Ink else MaterialTheme.colorScheme.surfaceVariant)
+                .selectable(active, enabled = enabled, role = Role.RadioButton, onClick = { onSelect(option) })
+                .heightIn(min = 44.dp).padding(5.dp), contentAlignment = Alignment.Center) {
+                Text(option.label, style = MaterialTheme.typography.labelMedium, color = if (active) Color.White else Ink)
+            }
         }
     }
 }
@@ -145,6 +158,7 @@ private fun AddCategory(
     actions: AppActions,
     initialType: TransactionType,
     original: String?,
+    onDelete: () -> Unit,
     onDismiss: () -> Unit,
     onSaved: (TransactionType) -> Unit,
 ) {
@@ -180,6 +194,8 @@ private fun AddCategory(
                     }
                 },
             )
+            if (original != null) RemoveButton(!state.busy, onDelete,
+                Modifier.semantics { contentDescription = "Hapus kategori $original" })
         },
     ) {
         if (original == null) CategoryType(type, enabled = !state.busy, onSelect = { type = it })
@@ -197,6 +213,7 @@ private fun AddCategory(
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
         )
+        SectionLabel("Ikon kategori")
         ArtChooser(art) { art = it }
     }
     if (discard) {

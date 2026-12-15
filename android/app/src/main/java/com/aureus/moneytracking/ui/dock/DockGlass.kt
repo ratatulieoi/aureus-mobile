@@ -70,7 +70,7 @@ internal fun Modifier.glass(
         val mask = Path()
         onDrawWithContent {
             val sampled = strip != null && backdrop != null && drawContext.canvas.nativeCanvas.isHardwareAccelerated
-            if (sampled && strip != null && backdrop != null) {
+            if (sampled) {
                 val delta = backdrop.screenOrigin - origin
                 strip.record(pixels) {
                     translate(margin, margin) {
@@ -91,7 +91,7 @@ internal fun Modifier.glass(
             val lift = if (sampled && filter != null) state?.lift ?: 0f else 0f
             drawRoundRect(Color(0x1A224664), Offset(0f, 2.dp.toPx()), size, CornerRadius(radius))
             fun DrawScope.surface() {
-                if (sampled && strip != null) {
+                if (sampled) {
                     scale(1f / GlassScale, pivot = Offset.Zero) {
                         translate(-margin, -margin) { drawLayer(strip) }
                     }
@@ -109,7 +109,7 @@ internal fun Modifier.glass(
                         this@onDrawWithContent.drawContent()
                     }
                     drawLayer(bar)
-                    if (lift > .01f && moving != null && filter != null && Build.VERSION.SDK_INT >= 33) {
+                    if (lift > .01f && moving != null && Build.VERSION.SDK_INT >= 33) {
                         val effect = filter.effect(pill.size, lift)
                         if (effect != null) {
                             moving.renderEffect = effect

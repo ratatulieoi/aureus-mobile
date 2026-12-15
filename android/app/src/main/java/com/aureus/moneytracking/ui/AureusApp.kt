@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -129,6 +130,9 @@ private fun Screens(state: ScreenState, nav: Navigation, actions: AppActions, se
             focus.clearFocus(force = true)
         } else if (!state.busy) actions.back()
     }
+    val context = LocalContext.current
+    val privacy = remember(context) { context.getSharedPreferences("display", android.content.Context.MODE_PRIVATE) }
+    var hidden by remember(privacy) { mutableStateOf(privacy.getBoolean("hideAmounts", false)) }
     val holder = rememberSaveableStateHolder()
     var previous by remember { mutableStateOf(nav.stack) }
     SideEffect {
@@ -161,8 +165,8 @@ private fun Screens(state: ScreenState, nav: Navigation, actions: AppActions, se
                 Page.CATEGORIES -> CategoriesScreen(state, actions)
                 Page.UNCATEGORIZED -> UncategorizedScreen(state, actions)
                 Page.REMINDERS -> RemindersScreen(state, actions)
-                Page.ACCOUNTS -> AccountsScreen(state, actions)
-                Page.BUDGETS -> BudgetsScreen(state, actions)
+                Page.ACCOUNTS -> AccountsScreen(state, actions, hidden)
+                Page.BUDGETS -> BudgetsScreen(state, actions, hidden)
                 null -> TransactionScreen(state, actions, checkNotNull(entry))
             }
             }
@@ -192,7 +196,10 @@ private fun Screens(state: ScreenState, nav: Navigation, actions: AppActions, se
             }) {
                 holder.SaveableStateProvider(nav.screenKey) {
                     when (tab) {
-                        DockTab.HOME -> HomeScreen(state, actions, clearance)
+                        DockTab.HOME -> HomeScreen(state, actions, clearance, hidden) {
+                            hidden = !hidden
+                            privacy.edit().putBoolean("hideAmounts", hidden).apply()
+                        }
                         DockTab.HISTORY -> HistoryScreen(state, actions, clearance)
                         DockTab.SUBSCRIPTIONS -> SubscriptionsScreen(state, actions, clearance)
                         DockTab.REPORTS -> ReportsScreen(state, actions, clearance)

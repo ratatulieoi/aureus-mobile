@@ -7,13 +7,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import com.aureus.moneytracking.R
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -111,13 +112,13 @@ internal fun TransactionDetails(state: ScreenState, actions: AppActions, row: Tr
             if (row.fee > 0) Text("Biaya ${rupiah(row.fee)}", style = MaterialTheme.typography.bodySmall)
         }
         Row(Modifier.fillMaxWidth()) {
-            DetailAction("Ubah", Icons.Outlined.Edit, !state.busy) { dismiss(); actions.entry(EntryRequest.Edit(row.id)) }
-            DetailAction("Ulangi", Icons.Outlined.Repeat, !state.busy) { dismiss(); actions.entry(EntryRequest.Repeat(row.id)) }
-            if (row.category != null) DetailAction(if (pin == null) "Favorit" else "Lepas", if (pin == null) Icons.Outlined.StarOutline else Icons.Outlined.Star, !state.busy) {
+            DetailAction("Ubah", R.drawable.glyph_edit, !state.busy) { dismiss(); actions.entry(EntryRequest.Edit(row.id)) }
+            DetailAction("Ulangi", R.drawable.glyph_repeat, !state.busy) { dismiss(); actions.entry(EntryRequest.Repeat(row.id)) }
+            if (row.category != null) DetailAction(if (pin == null) "Favorit" else "Lepas", if (pin == null) R.drawable.glyph_star else R.drawable.glyph_starred, !state.busy) {
                 if (pin == null) actions.write("Ditambahkan ke favorit", dismiss) { pinTransaction(row.id, it) }
                 else actions.write("Favorit dilepas", dismiss) { deleteTemplate(pin.id, it) }
             }
-            DetailAction("Hapus", Icons.Outlined.Delete, !state.busy) { deleting = true }
+            DetailAction("Hapus", R.drawable.glyph_trash, !state.busy) { deleting = true }
         }
     }
     if (deleting) AlertDialog(
@@ -134,7 +135,7 @@ internal fun TransactionDetails(state: ScreenState, actions: AppActions, row: Tr
 }
 
 @Composable
-private fun RowScope.DetailAction(label: String, icon: ImageVector, enabled: Boolean, onClick: () -> Unit) {
+private fun RowScope.DetailAction(label: String, icon: Int, enabled: Boolean, onClick: () -> Unit) {
     val description = when (label) {
         "Favorit" -> "Tambahkan ke favorit"
         "Lepas" -> "Lepas dari favorit"
@@ -145,7 +146,8 @@ private fun RowScope.DetailAction(label: String, icon: ImageVector, enabled: Boo
     Column(Modifier.weight(1f).semantics { contentDescription = description }
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Icon(icon, null, Modifier.size(44.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape).padding(11.dp))
+        Icon(painterResource(icon), null, Modifier.size(44.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape).padding(11.dp),
+            tint = if (icon == R.drawable.glyph_trash) MaterialTheme.colorScheme.error else Color.Unspecified)
         Text(label, style = MaterialTheme.typography.labelMedium)
     }
 }

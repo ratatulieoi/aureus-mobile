@@ -148,7 +148,7 @@ private fun DockTabs(
     val active = point?.let(slots::tabAt) ?: selected
     val cell = slots.bounds(active)
     val held = motion && point != null && track.width > 0
-    val target = if (held && point != null) {
+    val target = if (held) {
         val radius = (track.height.toFloat() / slots.rows / track.width / 2).coerceAtMost(.5f)
         val x = point.x.coerceIn(radius, 1f - radius)
         Rect(x - radius, cell.top, x + radius, cell.bottom)

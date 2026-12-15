@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Stop
@@ -34,6 +33,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import com.aureus.moneytracking.R
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -60,6 +61,15 @@ fun PrimaryButton(
         ),
     ) {
         Text(AnnotatedString(text), textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+internal fun RemoveButton(enabled: Boolean, onDelete: () -> Unit, modifier: Modifier = Modifier) {
+    TextButton(onClick = onDelete, enabled = enabled, modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+        Icon(painterResource(R.drawable.glyph_trash), null, Modifier.size(17.dp))
+        Text("Hapus", Modifier.padding(start = 8.dp))
     }
 }
 
@@ -147,7 +157,7 @@ fun AureusSheet(
             ) {
                 ScreenHeader(title, Modifier.padding(top = 9.dp)) {
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Outlined.Close, contentDescription = "Tutup")
+                        Icon(painterResource(R.drawable.glyph_close), contentDescription = "Tutup")
                     }
                 }
                 content()

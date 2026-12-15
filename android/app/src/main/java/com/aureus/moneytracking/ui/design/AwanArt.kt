@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -251,32 +252,47 @@ fun ArtBadge(id: String, modifier: Modifier = Modifier) {
     }
 }
 
+private val groupColors = listOf(
+    Color(0xFFE0EFFF), Color(0xFFFFF0D2), Color(0xFFDAF3E7), Color(0xFFF3EAFA),
+    Color(0xFFFFE8DC), Color(0xFFDCEFFF), Color(0xFFFFF0D2),
+)
+
 @Composable
-private fun ArtTile(id: String, selected: Boolean, modifier: Modifier, label: String?, onSelect: () -> Unit) {
-    val shape = RoundedCornerShape(14.dp)
-    val selection = if (selected) Modifier.background(Color(0xFFDEF0FF), shape).border(2.dp, Ink, shape) else Modifier
-    Box(modifier.clip(shape).then(selection).selectable(selected, role = Role.RadioButton, onClick = onSelect)) {
-        Column(Modifier.fillMaxWidth().padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            ArtBadge(id)
-            if (label != null) Text(label, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium)
+private fun ArtTile(id: String, selected: Boolean, modifier: Modifier, label: String? = null, tile: Color? = null, onSelect: () -> Unit) {
+    val shape = RoundedCornerShape(if (tile != null) 14.dp else 16.dp)
+    val background = tile ?: if (selected) Color(0xFFDEF0FF) else Color.Transparent
+    Box(modifier.clip(shape).background(background).then(if (selected) Modifier.border(2.dp, Ink, shape) else Modifier)
+        .selectable(selected, role = Role.RadioButton, onClick = onSelect), contentAlignment = Alignment.Center) {
+        if (label == null) {
+            AwanArt(id, Modifier.fillMaxHeight(.82f).aspectRatio(1f))
+        } else {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ArtBadge(id)
+                Text(label, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium)
+            }
         }
         if (selected) Icon(Icons.Rounded.Check, null, Modifier.align(Alignment.TopEnd).padding(2.dp)
-            .background(Ink, CircleShape).size(18.dp).padding(2.dp), tint = Color.White)
+            .background(Ink, CircleShape).size(if (tile == null) 18.dp else 16.dp).padding(2.dp), tint = Color.White)
     }
 }
 
 @Composable
 fun ArtChooser(current: String?, onSelect: (String) -> Unit) {
-    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        for ((group, icons) in iconGroups) {
-            Text(group, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val columns = (maxWidth / 52.dp).toInt().coerceIn(1, 6)
-                Column {
+    val compact = LocalConfiguration.current.screenHeightDp <= 740
+    val gap = (LocalConfiguration.current.screenWidthDp * .0125f).coerceIn(4f, 7f).dp
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = ((maxWidth + gap) / (44.dp + gap)).toInt().coerceIn(1, 6)
+        val size = if (compact) 44.dp else (maxWidth - gap * (columns - 1)) / columns
+        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            iconGroups.forEachIndexed { index, (group, icons) ->
+                Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                    Text(group, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     icons.chunked(columns).forEach { line ->
-                        Row(Modifier.fillMaxWidth()) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                             line.forEach { (id, description) ->
-                                ArtTile(id, id == current, Modifier.weight(1f).semantics { contentDescription = description }, null) { onSelect(id) }
+                                ArtTile(id, id == current, Modifier.weight(1f).height(size).semantics { contentDescription = description },
+                                    tile = groupColors[index]) { onSelect(id) }
                             }
                             repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
                         }
@@ -291,7 +307,7 @@ fun ArtChooser(current: String?, onSelect: (String) -> Unit) {
 fun CategoryGrid(snapshot: LedgerSnapshot, type: TransactionType, categories: List<String>, selected: String?, onSelect: (String) -> Unit) {
     Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         categories.chunked(3).forEach { line ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 line.forEach { name ->
                     ArtTile(categoryArt(snapshot, name, type), name == selected, Modifier.weight(1f), name) { onSelect(name) }
                 }

@@ -12,7 +12,6 @@ import com.aureus.moneytracking.contract.UNCATEGORIZED
 import com.aureus.moneytracking.ui.AppActions
 import com.aureus.moneytracking.ui.EntryRequest
 import com.aureus.moneytracking.ui.ScreenState
-import com.aureus.moneytracking.ui.design.ScreenHeader
 import com.aureus.moneytracking.ui.design.dateLabel
 import com.aureus.moneytracking.ui.history.LedgerEntry
 import com.aureus.moneytracking.ui.history.LedgerList
@@ -28,7 +27,7 @@ internal fun UncategorizedScreen(state: ScreenState, actions: AppActions) {
             load = { data.transactions.filter { it.category == null }.sortedByDescending { it.date } },
             header = { rows ->
                 Column(Modifier.padding(bottom = 14.dp)) {
-                    ScreenHeader(UNCATEGORIZED, onBack = actions::back)
+                    PreferenceHeader(UNCATEGORIZED, actions::back)
                     if (rows != null) SupportingText(
                         if (rows.isEmpty()) "Semua transaksi sudah punya kategori."
                         else "${rows.size} transaksi. Ketuk transaksi untuk memilih kategori baru."

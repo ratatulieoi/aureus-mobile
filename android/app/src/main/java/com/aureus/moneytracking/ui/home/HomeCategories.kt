@@ -4,9 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.ui.res.painterResource
+import com.aureus.moneytracking.R
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -50,6 +49,7 @@ internal fun CategoryPicker(state: ScreenState, actions: AppActions, voice: Bool
             OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), enabled = !state.busy, singleLine = true,
                 label = { Text("Nama kategori") }, isError = error != null,
                 supportingText = { Text(error ?: "Maksimal 100 karakter.") })
+            SectionLabel("Ikon kategori")
             ArtChooser(icon) { icon = it }
         }
         return
@@ -58,7 +58,7 @@ internal fun CategoryPicker(state: ScreenState, actions: AppActions, voice: Bool
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             HomeChoice("Pengeluaran", type == EXPENSE, Modifier.weight(1f)) { actions.setActiveType(EXPENSE) }
             HomeChoice("Pemasukan", type == INCOME, Modifier.weight(1f)) { actions.setActiveType(INCOME) }
-            IconToggleButton(voice, { toggleVoice() }) { Icon(Icons.Outlined.Mic, "Catat dengan suara") }
+            IconToggleButton(voice, { toggleVoice() }) { Icon(painterResource(R.drawable.glyph_mic), "Catat dengan suara") }
         }
         val categories = Categories.list(state.snapshot.categories, type)
         for (line in (categories + "").chunked(3)) {
@@ -71,7 +71,7 @@ internal fun CategoryPicker(state: ScreenState, actions: AppActions, voice: Bool
                         onClick = { if (create) adding = true else start(name, voice) }).padding(vertical = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         if (create) {
-                            Icon(Icons.Outlined.Add, null, Modifier.size(56.dp).background(MaterialTheme.colorScheme.surfaceVariant,
+                            Icon(painterResource(R.drawable.glyph_plus), null, Modifier.size(56.dp).background(MaterialTheme.colorScheme.surfaceVariant,
                                 RoundedCornerShape(18.dp)).padding(16.dp), tint = MaterialTheme.colorScheme.primary)
                         } else ArtBadge(categoryArt(state.snapshot, name, type), Modifier.size(56.dp))
                         Text(if (create) "Tambah kategori" else name, textAlign = TextAlign.Center,
@@ -82,8 +82,10 @@ internal fun CategoryPicker(state: ScreenState, actions: AppActions, voice: Bool
                 repeat(3 - line.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        OutlinedButton(onClick = { dismiss(); actions.open(Page.CATEGORIES) }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.AutoMirrored.Outlined.Label, null, Modifier.size(18.dp))
+        Button(onClick = { dismiss(); actions.open(Page.CATEGORIES) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            shape = MaterialTheme.shapes.medium, colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = Ink)) {
+            Icon(painterResource(R.drawable.glyph_tag), null, Modifier.size(17.dp))
             Text("Kelola kategori", Modifier.padding(start = 8.dp))
         }
     }

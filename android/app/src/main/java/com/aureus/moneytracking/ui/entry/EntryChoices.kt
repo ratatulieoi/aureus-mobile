@@ -8,11 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.DateRange
-import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -33,8 +29,6 @@ import com.aureus.moneytracking.ui.subscriptions.CalendarSheet
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.outlined.MoreHoriz
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
@@ -155,7 +149,7 @@ internal fun EntryDetails(
             Icon(painterResource(R.drawable.glyph_calendar), "Tanggal transaksi", Modifier.size(20.dp))
             Spacer(Modifier.width(6.dp))
             Text(date, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Icon(Icons.Outlined.ExpandMore, null, Modifier.size(14.dp))
+            Icon(painterResource(R.drawable.glyph_down), null, Modifier.size(14.dp))
         }
     }
     if (form.transfer) Text("Biaya dipotong dari akun asal.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
@@ -164,7 +158,7 @@ internal fun EntryDetails(
         val names = listOfNotNull(form.category.takeIf { retained && !available }) + categories
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             BoxWithConstraints(Modifier.weight(1f)) {
-                val tileWidth = (maxWidth - 12.dp) / if (LocalConfiguration.current.screenWidthDp < 359) 2.4f else 3f
+                val tileWidth = if (LocalConfiguration.current.screenWidthDp <= 359) (maxWidth - 7.dp) / 2.4f else (maxWidth - 12.dp) / 3
                 val stripScroll = rememberScrollState()
                 val offset = (tileWidth + 6.dp) * names.indexOf(form.category).coerceAtLeast(0) - (maxWidth - tileWidth) / 2
                 val selectedOffset = with(LocalDensity.current) { offset.roundToPx() }
@@ -189,7 +183,7 @@ internal fun EntryDetails(
             }
             Surface(onClick = { onPick(Picker.Category) }, enabled = !state.busy, shape = RoundedCornerShape(15.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                 Column(Modifier.width(56.dp).heightIn(min = 72.dp).padding(4.dp).semantics { contentDescription = "Semua kategori" }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    if (names.isEmpty()) Icon(Icons.Outlined.Add, null, Modifier.size(30.dp))
+                    if (names.isEmpty()) Icon(painterResource(R.drawable.glyph_plus), null, Modifier.size(30.dp))
                     else Icon(painterResource(R.drawable.glyph_more), null, Modifier.size(30.dp))
                     Text(if (names.isEmpty()) "Tambah" else "Semua", style = MaterialTheme.typography.labelSmall)
                 }
@@ -216,7 +210,7 @@ private fun EntryTool(text: String, label: String, modifier: Modifier, enabled: 
         Icon(painterResource(R.drawable.awan_account_wallet), label, Modifier.size(20.dp), Color.Unspecified)
         Spacer(Modifier.width(6.dp))
         Text(text, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
-        Icon(Icons.Outlined.ExpandMore, null, Modifier.size(14.dp))
+        Icon(painterResource(R.drawable.glyph_down), null, Modifier.size(14.dp))
     }
 }
 

@@ -13,8 +13,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -108,7 +106,7 @@ internal fun QuickEntries(snapshot: LedgerSnapshot, actions: AppActions, pick: (
                         horizontalAlignment = Alignment.CenterHorizontally) {
                         RaisedTile(fill, edge, Modifier.fillMaxWidth().height(height)) {
                             AwanArt(categoryArt(snapshot, template.category, template.type), Modifier.offset(x = -width * .04f).size(width * .65f))
-                            Icon(Icons.Outlined.Add, null, Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 5.dp)
+                            Icon(painterResource(R.drawable.glyph_plus), null, Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 5.dp)
                                 .size(22.dp).background(SkyInk, CircleShape).padding(3.dp), tint = Color.White)
                         }
                         Text(template.description.ifBlank { template.category }, Modifier.padding(top = 7.dp), maxLines = 1,
