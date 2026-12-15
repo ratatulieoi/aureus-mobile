@@ -233,7 +233,7 @@ internal fun ChoiceSheet(
         else form.copy(accountId = id, toAccountId = form.toAccountId?.takeUnless { it == id }))
     }
     if (creating) {
-        AccountForm(state, actions, null, dismiss, ::applyAccount)
+        AccountForm(state, actions, null, onDismiss = dismiss, onCreated = ::applyAccount)
         return
     }
     val title = when {

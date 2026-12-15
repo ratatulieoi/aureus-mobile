@@ -212,9 +212,9 @@ internal fun SubscriptionEditor(
     }) {
         ArtChooser(icon) { icon = it; pickingIcon = false }
     }
-    if (addingAccount) com.aureus.moneytracking.ui.accounts.AccountForm(state, actions, null, { addingAccount = false }) { id ->
-        addingAccount = false; accountId = id
-    }
+    if (addingAccount) com.aureus.moneytracking.ui.accounts.AccountForm(
+        state, actions, null, onDismiss = { addingAccount = false }, onCreated = { accountId = it },
+    )
     if (pickingAccount) AureusSheet("Akun pembayaran", onDismiss = { pickingAccount = false }) {
         TextButton(onClick = { pickingAccount = false; addingAccount = true }) { Text("Tambah akun") }
         Column(Modifier.selectableGroup()) {
