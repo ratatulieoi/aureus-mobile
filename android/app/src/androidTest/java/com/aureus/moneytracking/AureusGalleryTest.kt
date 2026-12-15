@@ -147,7 +147,7 @@ class AureusGalleryTest {
         tap("Hari ini"); visible(hasText("Tanggal transaksi") and isHeading()); shot("entry-date-picker"); back(hasText("Tanggal transaksi") and isHeading(), hasText("Catat transaksi"))
         tap("Utama"); visible(hasText("Kelola akun")); shot("entry-account-picker"); back(hasText("Kelola akun"), hasText("Catat transaksi"))
         scroll(hasContentDescription("Gunakan lagi")).performClick(); visible(hasText("Gunakan transaksi sebelumnya")); shot("entry-reuse"); back(hasText("Gunakan transaksi sebelumnya"), hasText("Catat transaksi"))
-        device.pressBack(); visible(hasText("Buang perubahan?")); shot("entry-discard"); tap("Buang")
+        device.pressBack(); visible(hasText("Riwayat") and isSelected()); shot("entry-discard")
         tap("Tambah transaksi"); tap("Pemasukan"); tap("Semua kategori"); scroll(hasText("Gaji") and hasAnyAncestor(isDialog()) and hasClickAction()).performClick()
         keys("5", "000", "000"); shot("entry-income")
     }

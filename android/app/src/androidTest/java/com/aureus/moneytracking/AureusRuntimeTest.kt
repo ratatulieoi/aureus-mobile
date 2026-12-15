@@ -173,8 +173,8 @@ class AureusRuntimeTest {
         field.assertIsDisplayed().assertTextContains("Perjalanan ke stasiun")
         readable(hasText("Simpan"))
         device.pressBack()
-        visible(hasText("Buang perubahan?"))
-        tap("Buang")
+        visible(hasText("Riwayat") and isSelected())
+        ui.onNode(hasText("Perjalanan ke stasiun")).assertDoesNotExist()
         checkHistory()
     }
 

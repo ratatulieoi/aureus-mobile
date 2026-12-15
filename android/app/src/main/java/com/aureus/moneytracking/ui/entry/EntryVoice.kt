@@ -7,15 +7,20 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -34,7 +39,7 @@ import com.aureus.moneytracking.ui.design.rupiah
 
 private enum class Stage(val label: String) {
     Permission("Menunggu izin mikrofon"), Starting("Menyiapkan mikrofon…"),
-    Listening("Mendengarkan…"), Processing("Memproses suara…"),
+    Listening("Sedang mendengarkan…"), Processing("Memproses suara…"),
 }
 
 internal class EntryVoice(
@@ -102,7 +107,7 @@ internal fun rememberEntryVoice(
                         partial = null
                         applyFields(fields)
                         error = fields.warning
-                        if (error == null) message = "Periksa jumlah dan deskripsi sebelum menyimpan."
+                        message = if (error == null) "Selesai. Periksa nominal dan catatan." else "Selesai mendengarkan."
                     } else partial = fields
                 }
                 is Event.Error -> {
@@ -193,16 +198,28 @@ internal fun rememberEntryVoice(
 @Composable
 internal fun VoiceStatus(voice: EntryVoice) {
     Column(Modifier.fillMaxWidth()) {
-        voice.message?.let {
-            Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium)
-        }
-        if (voice.active) {
-            Text(
-                "Layanan pengenalan suara di perangkat ini mungkin memakai internet.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            TextButton(onClick = voice.cancel, modifier = Modifier.heightIn(min = 48.dp)) { Text("Batalkan suara") }
+        voice.message?.let { message ->
+            val colors = MaterialTheme.colorScheme
+            val background = when {
+                voice.listening -> Color(0xFFFFF3CE)
+                !voice.active && voice.error == null -> colors.tertiaryContainer
+                else -> colors.secondaryContainer
+            }
+            Row(
+                Modifier.fillMaxWidth().background(background, RoundedCornerShape(16.dp))
+                    .padding(start = 14.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (!voice.active && voice.error == null) {
+                    Icon(Icons.Outlined.Check, null, Modifier.size(20.dp), tint = colors.tertiary)
+                }
+                Text(message, Modifier.weight(1f).padding(vertical = 10.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleSmall)
+                if (voice.active) {
+                    TextButton(onClick = voice.cancel, modifier = Modifier.heightIn(min = 48.dp)) { Text("Batal") }
+                }
+            }
         }
         voice.error?.let { InlineError(it, onRetry = voice.start.takeIf { voice.canStart }) }
         voice.openSettings?.let { openSettings ->

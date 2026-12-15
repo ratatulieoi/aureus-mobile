@@ -95,7 +95,10 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
         }
         val voice = rememberEntryVoice(
             state, startOnOpen = request is EntryRequest.New && request.voice,
-            onStart = ::focusAmount,
+            onStart = {
+                focusAmount()
+                scope.launch { scroll.scrollTo(0) }
+            },
             onFields = { fields ->
                 form = form.copy(amount = fields.amount?.toString().orEmpty(), description = fields.description)
                 amountRejected = false
@@ -118,17 +121,17 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
             picker = null
             actions.open(page)
         }
-        fun back() {
+        fun close() {
+            manual()
+            actions.back()
+        }
+        BackHandler {
             when {
                 imeVisible -> focus.clearFocus()
                 picker != null -> picker = null
-                voice.active -> voice.cancel()
-                state.busy -> Unit
-                initial != form || datePicked && form.date != originalDay && original != null -> picker = Picker.Discard
-                else -> actions.back()
+                !state.busy -> close()
             }
         }
-        BackHandler(onBack = ::back)
         fun changeAmount(key: String) {
             if (!enabled) return
             voice.cancel()
@@ -186,7 +189,7 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
                     modifier = Modifier.fillMaxWidth().verticalScroll(scroll),
                     content = {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            FilledIconButton(onClick = { manual(); actions.back() }, enabled = !state.busy,
+                            FilledIconButton(onClick = ::close, enabled = !state.busy,
                                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface)) {
                                 Icon(painterResource(R.drawable.glyph_close), "Batal")
                             }
@@ -196,7 +199,10 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
                                 onClick = if (voice.listening) voice.stop else voice.start,
                                 modifier = Modifier.semantics { if (voice.listening) stateDescription = "Sedang mendengarkan" },
                                 enabled = enabled && (voice.canStart || voice.listening),
-                                colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0xFFFFCA49), contentColor = Color(0xFF182B35)),
+                                colors = IconButtonDefaults.filledIconButtonColors(
+                                    containerColor = if (voice.listening) MaterialTheme.colorScheme.error else Color(0xFFFFCA49),
+                                    contentColor = if (voice.listening) MaterialTheme.colorScheme.onError else Ink,
+                                ),
                             ) {
                                 if (voice.listening) Icon(Icons.Outlined.Stop, "Berhenti mendengarkan")
                                 else Icon(painterResource(R.drawable.glyph_mic), "Catat dengan suara")
@@ -334,32 +340,25 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
                 focusAmount()
                 scope.launch { scroll.scrollTo(0) }
             }, ::dismiss)
-            Picker.Delete, Picker.Discard -> {
-                val deleting = open == Picker.Delete && original != null
+            Picker.Delete -> if (original != null) {
                 AlertDialog(
                     onDismissRequest = ::dismiss,
-                    title = { Text(if (deleting) "Hapus transaksi?" else "Buang perubahan?") },
+                    title = { Text("Hapus transaksi?") },
                     text = {
                         Text(
-                            if (deleting) "${original.description}\n${rupiah(original.amount)} · ${dateLabel(initial.date)}"
-                            else "Perubahan yang belum disimpan akan hilang.",
+                            "${original.description}\n${rupiah(original.amount)} · ${dateLabel(initial.date)}",
                             Modifier.verticalScroll(rememberScrollState()),
                         )
                     },
                     dismissButton = { TextButton(onClick = ::dismiss) { Text("Batal") } },
                     confirmButton = {
-                        TextButton(
-                            enabled = !state.busy && (!deleting || !stale),
-                            onClick = {
-                                dismiss()
-                                manual()
-                                if (deleting) {
-                                    actions.write("Transaksi dihapus", onCommitted = actions::back) {
-                                        deleteTransaction(original.id, generation)
-                                    }
-                                } else actions.back()
-                            },
-                        ) { Text(if (deleting) "Hapus" else "Buang", color = MaterialTheme.colorScheme.error) }
+                        TextButton(enabled = enabled, onClick = {
+                            dismiss()
+                            manual()
+                            actions.write("Transaksi dihapus", onCommitted = actions::back) {
+                                deleteTransaction(original.id, generation)
+                            }
+                        }) { Text("Hapus", color = MaterialTheme.colorScheme.error) }
                     },
                 )
             }

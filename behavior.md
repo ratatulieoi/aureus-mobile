@@ -46,13 +46,13 @@ Jika tidak ada transaksi, Anda bisa menandai hari ini tanpa membuat transaksi Rp
 
 ## Transaksi, riwayat, dan favorit
 
-Gunakan **Tambah transaksi** untuk memilih pemasukan, pengeluaran, atau transfer. Tanggal awal selalu hari ini. Anda dapat memilih tanggal yang sudah lewat. Jika catatan transaksi baru kosong, Aureus memakai nama kategori atau keterangan transfer. Ketuk **X** untuk langsung membuang isian tanpa menyimpan.
+Gunakan **Tambah transaksi** untuk memilih pemasukan, pengeluaran, atau transfer. Tanggal awal selalu hari ini. Anda dapat memilih tanggal yang sudah lewat. Jika catatan transaksi baru kosong, Aureus memakai nama kategori atau keterangan transfer. Ketuk **X** atau tekan **Kembali** untuk menutup formulir tanpa menyimpan. Jika papan ketik atau panel pilihan terbuka, **Kembali** menutupnya terlebih dahulu.
 
 Nominal transaksi dan anggaran harus berupa rupiah bulat dari Rp1 sampai Rp999.999.999.999.999. Biaya transfer dan langganan boleh Rp0. Nama akun, kategori, dan langganan paling panjang 100 karakter. Catatan paling panjang 500 karakter.
 
 Kalkulator menerima hingga 128 karakter. Perkalian dan pembagian didahulukan. Contoh, `10.000 + 2 × 5.000` menghasilkan Rp20.000. Aureus tidak membulatkan hasil pecahan. Perbaiki hitungan yang belum selesai atau pembagian dengan nol sebelum menyimpan.
 
-Untuk mendikte, tahan kategori atau ketuk mikrofon. Layanan pengenal ucapan Android dapat mengirim audio ke penyedia layanan. Periksa nominal dan catatan sebelum menyimpan. Anda tetap bisa mengetik jika tidak memberi izin mikrofon.
+Untuk mendikte, tahan kategori atau ketuk mikrofon. Mulai bicara saat muncul **Sedang mendengarkan**. Ketuk tombol berhenti atau tunggu sampai Aureus selesai memproses suara. Layanan pengenal ucapan Android dapat mengirim audio ke penyedia layanan. Periksa nominal dan catatan sebelum menyimpan. Anda tetap bisa mengetik jika tidak memberi izin mikrofon.
 
 Di **Riwayat**, cari catatan, kategori, atau akun. Gabungkan pencarian dengan filter bulan, jenis, kategori, dan akun. Ketuk transaksi untuk mengubah, menghapus, mengulang, atau menyimpannya sebagai favorit. Favorit dan **Gunakan lagi** membuka isian baru. Keduanya tidak langsung membuat transaksi.
 

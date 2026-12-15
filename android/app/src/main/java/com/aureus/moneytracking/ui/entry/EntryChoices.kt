@@ -40,7 +40,7 @@ import com.aureus.moneytracking.ui.accounts.AccountForm
 import androidx.compose.foundation.rememberScrollState
 import java.time.LocalDate
 
-internal enum class Picker { Category, Source, Destination, Date, Patterns, Discard, Delete }
+internal enum class Picker { Category, Source, Destination, Date, Patterns, Delete }
 
 internal val TransactionType.label: String
     get() = when (this) {
