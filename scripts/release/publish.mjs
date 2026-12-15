@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { deriveVersion, MAX_VERSION_CODE, VERSION_OFFSET } from '../derive-version.mjs';
+import { deriveVersion, MAX_VERSION_CODE, FIRST_NATIVE_CODE } from '../derive-version.mjs';
 
 const repository = 'ratatulieoi/aureus-mobile';
+const firstPublishedAt = Date.parse('2026-12-15T13:45:06Z'); // Aureus 0.1.0
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 
 export function releaseFiles(apk, env) {
@@ -52,22 +53,21 @@ function checkRelease(release, candidate, complete) {
   return remaining;
 }
 
-// The old public APKs were audited through 2.5.6. Never infer a code from a display version.
 export async function checkHistory(api, candidate) {
-  let existing, previous, legacy;
+  let existing, previous;
   const codes = new Set();
   for (let page = 1; ; page++) {
     const releases = await api(`/releases?per_page=100&page=${page}`);
     assert.ok(Array.isArray(releases), 'Missing release history');
     for (const release of releases) {
       const tag = release.tag_name;
-      if (tag === 'v2.5.6' && !release.draft) legacy = release;
       if (tag === candidate.tag) {
         assert.ok(!existing, 'Duplicate release tag');
         existing = release;
-      } else if (!release.draft && !/^v2\.5\.[0-6]$/.test(tag)) {
-        const code = Number(/^v\d+\.\d+\.\d+-([1-9]\d*)$/.exec(tag)?.[1]);
-        assert.ok(Number.isInteger(code) && code > VERSION_OFFSET && code <= MAX_VERSION_CODE, 'Unrecognized public release code');
+      } else if (!release.draft) {
+        if (Date.parse(release.published_at) < firstPublishedAt && /^v\d+\.\d+\.\d+$/.test(tag)) continue;
+        const code = Number(/^v(?!0\.0\.)(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)-([1-9]\d*)$/.exec(tag)?.[1]);
+        assert.ok(Number.isInteger(code) && code >= FIRST_NATIVE_CODE && code <= MAX_VERSION_CODE, 'Unrecognized public release code');
         assert.ok(code < candidate.versionCode, 'A public release already uses this or a higher code');
         assert.ok(!codes.has(code), 'Duplicate public release code');
         codes.add(code);
@@ -77,11 +77,11 @@ export async function checkHistory(api, candidate) {
     if (releases.length < 100) break;
   }
   if (existing && !existing.draft) checkRelease(existing, candidate, true);
-  return { existing, previous, legacy };
+  assert.ok(previous, 'Missing public native release for the signed upgrade');
+  return { existing, previous };
 }
 
 export function baseline(previous) {
-  if (!previous) return 'v2.5.6';
   const { release } = previous;
   assert.equal(release.prerelease, false);
   const apks = release.assets.filter((asset) => asset.name === 'aureus.apk');
@@ -91,7 +91,7 @@ export function baseline(previous) {
   return `${release.tag_name}@${apks[0].digest}`;
 }
 
-export async function publish(api, candidate, testedBaseline = 'v2.5.6') {
+export async function publish(api, candidate, testedBaseline) {
   const tagPath = `/git/ref/tags/${candidate.tag}`;
   const currentMain = async () => {
     const head = await api('/git/ref/heads/main');

@@ -26,7 +26,7 @@ class ReminderStateTest {
     )
     private val advanced = ledger.copy(subscriptions = listOf(sub.copy(nextPaymentDate = due.plusDays(30))))
     private val first = candidates(ledger).first()
-    private val journal = ReminderState(nativeHandoff = true, pending = listOf(first), generation = "one")
+    private val journal = ReminderState(pending = listOf(first), generation = "one")
 
     private fun candidates(snapshot: LedgerSnapshot) = NotificationPlanner.plan(snapshot, morning, zone).map {
         PendingReminder(it, checkNotNull(ReminderCoordinator.signature(snapshot, it.notificationId, it.subscriptionId, zone)))
@@ -66,7 +66,7 @@ class ReminderStateTest {
         val at = first.reminder.at
         assertFalse(journal.authorizes(first, token, restored, at, zone))
         val replacement = journal.forGeneration("two")
-        assertTrue(replacement.nativeHandoff)
+        assertEquals("two", replacement.generation)
         assertTrue(replacement.pending.isEmpty())
         val rescheduled = replacement.copy(pending = listOf(first))
         assertFalse(rescheduled.authorizes(first, token, restored, at, zone))
@@ -77,9 +77,7 @@ class ReminderStateTest {
         assertFalse(journal.copy(pending = listOf(changed)).authorizes(changed, token, LedgerState.Ready(edited, "one"), at, zone))
     }
 
-    @Test fun compatibilityAndNativeDeliveryEvidenceBlockReplay() {
-        val beforeMigration = ReminderState(legacyDelivered = setOf(first.key))
-        assertTrue(beforeMigration.forGeneration("one").select(listOf(first)).isEmpty())
+    @Test fun nativeDeliveryEvidenceBlocksReplay() {
         val delivered = journal.copy(delivered = setOf(first.key))
         assertTrue(delivered.select(listOf(first)).isEmpty())
         assertFalse(delivered.authorizes(first, first.token("one"), LedgerState.Ready(advanced, "one"), first.reminder.at, zone))

@@ -2,6 +2,7 @@ package com.aureus.moneytracking.ui.home
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -48,7 +49,8 @@ private val firstMonth = YearMonth.of(1, 1)
 
 @Composable
 internal fun SummaryChart(state: ScreenState, actions: AppActions, data: HomeData, hidden: Boolean) {
-    val streak = state.snapshot.showStreak
+    val streak = state.showStreak
+    val rotation = animateFloatAsState(if (streak) 180f else 0f, tween(300), label = "Ganti grafik")
     val current = YearMonth.from(state.today)
     val last = (current.year - 1) * 12 + current.monthValue - 1
     val pager = key(current) { rememberPagerState(initialPage = last) { last + 1 } }
@@ -95,10 +97,10 @@ internal fun SummaryChart(state: ScreenState, actions: AppActions, data: HomeDat
             }
         }
         IconButton(onClick = {
-            actions.write(if (streak) "Pengeluaran minggu ini" else "Streak") { generation -> setShowStreak(!streak, generation) }
+            actions.setShowStreak(!streak)
         }, enabled = !state.busy, modifier = Modifier.align(Alignment.TopEnd).padding(end = PageGutter - 10.dp).size(44.dp)) {
             Icon(Icons.Outlined.Repeat, if (streak) "Tampilkan pengeluaran minggu ini" else "Tampilkan streak",
-                Modifier.size(16.dp).graphicsLayer { rotationZ = if (streak) 180f else 0f }, tint = Color(0xFF2E5879))
+                Modifier.size(16.dp).graphicsLayer { rotationZ = rotation.value }, tint = Color(0xFF2E5879))
         }
     }
 }

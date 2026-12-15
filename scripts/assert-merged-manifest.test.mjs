@@ -3,7 +3,6 @@ import test from 'node:test';
 import { assertManifestPolicy } from './assert-merged-manifest.mjs';
 
 const id = 'com.aureus.moneytracking';
-const legacy = 'com.capacitorjs.plugins.localnotifications';
 const action = (name) => `<action android:name="android.intent.action.${name}"/>`;
 const receiver = (name, actions = []) => `<receiver android:name="${name}" android:exported="false">
   ${actions.length ? `<intent-filter>${actions.map(action).join('')}</intent-filter>` : ''}</receiver>`;
@@ -13,7 +12,7 @@ const provider = (name, suffix, xml) => `<provider android:name="${name}" androi
 const permissions = ['INTERNET', 'ACCESS_NETWORK_STATE', 'REQUEST_INSTALL_PACKAGES', 'RECORD_AUDIO',
   'RECEIVE_BOOT_COMPLETED', 'POST_NOTIFICATIONS', 'WAKE_LOCK', 'FOREGROUND_SERVICE'];
 const manifest = `<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="${id}" android:versionCode="2005007" android:versionName="0.1.0">
+    package="${id}" android:versionCode="2005061" android:versionName="0.1.0">
   ${permissions.map((name) => `<uses-permission android:name="android.permission.${name}"/>`).join('')}
   <queries><intent><action android:name="android.speech.RecognitionService"/></intent></queries>
   <application android:allowBackup="false" android:fullBackupContent="@xml/backup_rules" android:dataExtractionRules="@xml/data_extraction_rules"
@@ -30,9 +29,6 @@ const manifest = `<manifest xmlns:android="http://schemas.android.com/apk/res/an
     </provider>
     ${receiver(`${id}.platform.ReminderReceiver`)}
     ${receiver(`${id}.platform.ReminderRescheduleReceiver`, ['BOOT_COMPLETED', 'MY_PACKAGE_REPLACED', 'TIME_SET', 'TIMEZONE_CHANGED', 'USER_UNLOCKED'])}
-    ${receiver(`${legacy}.TimedNotificationPublisher`)}
-    ${receiver(`${legacy}.NotificationDismissReceiver`)}
-    ${receiver(`${legacy}.LocalNotificationRestoreReceiver`, ['BOOT_COMPLETED', 'LOCKED_BOOT_COMPLETED', 'QUICKBOOT_POWERON'])}
     <receiver android:name="androidx.work.impl.diagnostics.DiagnosticsReceiver" android:exported="true" android:permission="android.permission.DUMP"/>
     <service android:name="androidx.work.impl.background.systemjob.SystemJobService" android:exported="true" android:permission="android.permission.BIND_JOB_SERVICE"/>
   </application>
@@ -49,7 +45,7 @@ test('synthetic manifests distinguish variant debuggability and protected Androi
 
 test('synthetic manifest rejects permission, storage, upgrade and component policy regressions', () => {
   for (const [before, after, error] of [
-    ['2005007', '2005006', /upgrade/],
+    ['2005061', '2005060', /upgrade/],
     ['android:allowBackup="false"', 'android:allowBackup="true"', /allowBackup/],
     ['android:usesCleartextTraffic="false"', 'android:usesCleartextTraffic="true"', /usesCleartextTraffic/],
     ['@xml/update_paths', '@xml/file_paths', /resource/],
@@ -58,11 +54,11 @@ test('synthetic manifest rejects permission, storage, upgrade and component poli
     ['<queries>', '<uses-permission-sdk-23 android:name="android.permission.USE_EXACT_ALARM"/><queries>', /alternate permission/],
     ['<queries>', '<queries><package android:name="other.app"/></queries><queries>', /one <queries>/],
     ['android.speech.RecognitionService', 'android.intent.action.VIEW', /RecognitionService/],
-    ['TimedNotificationPublisher', 'OtherReceiver', /Unreviewed/],
+    ['ReminderRescheduleReceiver', 'OtherReceiver', /Unreviewed/],
     ['<service ', '<service android:name="androidx.room.MultiInstanceInvalidationService" android:exported="false" android:directBootAware="true"/><service ', /MultiInstanceInvalidationService: android:directBootAware/],
     ['<service ', '<service android:name="androidx.room.MultiInstanceInvalidationService" android:exported="false"/><service ', /Unreviewed/],
     ['<receiver ', '<receiver android:directBootAware="true" ', /ReminderReceiver: android:directBootAware/],
-    ['DismissReceiver" android:exported="false"', 'DismissReceiver" android:exported="true"', /exported/],
+    ['ReminderReceiver" android:exported="false"', 'ReminderReceiver" android:exported="true"', /exported/],
     ['BIND_JOB_SERVICE', 'INTERNET', /android:permission/],
     ['android.permission.DUMP', 'android.permission.INTERNET', /android:permission/],
     ['</application>', '<activity-alias android:name=".Alias" android:exported="true"/></application>', /alternate entry point/],

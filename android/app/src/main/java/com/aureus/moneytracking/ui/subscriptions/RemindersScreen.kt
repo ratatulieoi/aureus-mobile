@@ -44,8 +44,8 @@ fun RemindersScreen(state: ScreenState, actions: AppActions) = key(state.ready.g
             PreferenceHeader("Pengingat langganan", actions::back)
             PreferencePanel { DeliveryControl(state, actions) }
             if (rules.isNotEmpty()) {
-                SectionLabel("Jadwal dari versi sebelumnya", Modifier.padding(top = 20.dp))
-                Note("Jadwal ini tetap berlaku untuk langganan yang dipilih, menggantikan pengingat dua hari sebelumnya.")
+                SectionLabel("Jadwal khusus", Modifier.padding(top = 20.dp))
+                Note("Untuk langganan yang dipilih, jadwal ini menggantikan pengingat dua hari sebelum jatuh tempo.")
             }
         }
         items(rules, key = { it.id }) { rule ->

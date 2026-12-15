@@ -4,16 +4,13 @@ import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { FIRST_NATIVE_CODE, MAX_VERSION_CODE } from './derive-version.mjs';
 
 const applicationId = 'com.aureus.moneytracking';
 const dynamicPermission = `${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`;
-const legacy = 'com.capacitorjs.plugins.localnotifications';
 const receivers = new Map([
   [`${applicationId}.platform.ReminderReceiver`, []],
   [`${applicationId}.platform.ReminderRescheduleReceiver`, ['BOOT_COMPLETED', 'MY_PACKAGE_REPLACED', 'TIME_SET', 'TIMEZONE_CHANGED', 'USER_UNLOCKED']],
-  [`${legacy}.TimedNotificationPublisher`, []],
-  [`${legacy}.NotificationDismissReceiver`, []],
-  [`${legacy}.LocalNotificationRestoreReceiver`, ['BOOT_COMPLETED', 'LOCKED_BOOT_COMPLETED', 'QUICKBOOT_POWERON']],
 ]);
 
 // AndroidX WorkManager 2.10.5 and ProfileInstaller. Only these three exported components
@@ -148,7 +145,7 @@ export function assertManifestPolicy(source, { merged = false, variant = 'releas
   if (merged) {
     assert.equal(manifest.attrs.package, applicationId);
     const code = Number(manifest.attrs['android:versionCode']);
-    assert.ok(Number.isInteger(code) && code > 2005006 && code <= 2100000000, 'Version code must permit an upgrade over v2.5.6');
+    assert.ok(Number.isInteger(code) && code > FIRST_NATIVE_CODE && code <= MAX_VERSION_CODE, 'Version code must permit a native upgrade');
     assert.equal(manifest.attrs['android:versionName'], '0.1.0');
   }
   checkPermissions(manifest, merged);

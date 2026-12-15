@@ -3,12 +3,17 @@ package com.aureus.moneytracking.platform
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import com.aureus.moneytracking.platform.legacy.LegacyNotificationCleanup
+import java.time.Instant
+import java.time.ZoneId
 
 class ReminderRescheduleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action !in ACTIONS) return
-        ReminderBroadcast.run(this, context) { LegacyNotificationCleanup.restoreLocked(it) }
+        ReminderBroadcast.run(this, context) {
+            if (ReminderCoordinator.readyLedger(it) != null) {
+                ReminderCoordinator.syncLocked(it, Instant.now(), ZoneId.systemDefault())
+            }
+        }
     }
 
     private companion object {

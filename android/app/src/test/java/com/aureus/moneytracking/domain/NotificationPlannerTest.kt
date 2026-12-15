@@ -77,7 +77,7 @@ class NotificationPlannerTest {
         assertEquals((1..64).map { "note-$it" }, planned.map { it.notificationId })
     }
 
-    @Test fun onlyStrictlyFutureTimesCountAndLookaheadMatchesTheLegacyLimit() {
+    @Test fun onlyStrictlyFutureTimesCountWithinTheLookaheadLimit() {
         val one = ledger.copy(notifications = listOf(rule.copy(subscriptionIds = listOf(netflix.id))))
         val at = Instant.parse("2026-09-05T02:00:00Z")
         assertEquals(at, NotificationPlanner.plan(one, at.minusMillis(1), jakarta).first().at)
@@ -108,7 +108,7 @@ class NotificationPlannerTest {
     }
 
     @Test fun distinctRuleAndSubscriptionIdsWithTheSameHashGetSeparateAlarmIds() {
-        // Both pairs produce the legacy hash input aa:b:c:0.
+        // Both pairs produce the hash input aa:b:c:0.
         val collision = ledger.copy(
             subscriptions = listOf(netflix.copy(id = "b:c"), spotify.copy(id = "c")),
             notifications = listOf(

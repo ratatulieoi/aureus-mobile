@@ -19,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -45,7 +46,9 @@ import kotlinx.coroutines.launch
 private class CsvRequest(val ready: LedgerState.Ready, val month: YearMonth, val zone: ZoneId)
 
 @Composable
-fun ReportsScreen(state: ScreenState, actions: AppActions, bottomPadding: Dp) {
+internal fun ReportsScreen(
+    state: ScreenState, actions: AppActions, bottomPadding: Dp, result: MutableState<Result<MonthReport>?>,
+) {
     val month = state.reportMonth
     val context = LocalContext.current
     val files = remember(context) { BackupFiles(context) }
@@ -127,6 +130,7 @@ fun ReportsScreen(state: ScreenState, actions: AppActions, bottomPadding: Dp) {
     }
     LedgerList(
         state, month, bottomPadding, background = Color(0xFFE4F4EC),
+        result = result,
         load = { monthReport(state.snapshot, month, state.now, state.zone) },
         header = { report ->
             Column {
@@ -167,16 +171,25 @@ fun ReportsScreen(state: ScreenState, actions: AppActions, bottomPadding: Dp) {
         }
         itemsIndexed(groups, key = { _, category -> "category:$type:${category.name}" }) { index, category ->
             val name = category.name
-            CategoryRank(index, category, total, selected == name, { select(name) }, { drill(name) })
-            if (selected == name) {
-                for (row in report.previews[type to name].orEmpty()) {
-                    LedgerEntry(
-                        row.description, subtitle = row.categoryKey.categoryLabel,
-                        art = categoryArt(state.snapshot, row.categoryKey, row.type), onClick = { detail = row.id },
-                    ) { TransactionAmount(row) }
-                }
-                TextButton(onClick = { drill(name) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Lihat ${category.count} transaksi di Riwayat")
+            val shape = RoundedCornerShape(
+                topStart = if (index == 0) 20.dp else 0.dp,
+                topEnd = if (index == 0) 20.dp else 0.dp,
+                bottomStart = if (index == groups.lastIndex) 20.dp else 0.dp,
+                bottomEnd = if (index == groups.lastIndex) 20.dp else 0.dp,
+            )
+            Column(Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surface)) {
+                if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 15.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                CategoryRank(index, category, total, selected == name, { select(name) }, { drill(name) })
+                if (selected == name) {
+                    for (row in report.previews[type to name].orEmpty()) {
+                        LedgerEntry(
+                            row.description, subtitle = row.categoryKey.categoryLabel,
+                            art = categoryArt(state.snapshot, row.categoryKey, row.type), onClick = { detail = row.id },
+                        ) { TransactionAmount(row) }
+                    }
+                    TextButton(onClick = { drill(name) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Lihat ${category.count} transaksi di Riwayat")
+                    }
                 }
             }
         }

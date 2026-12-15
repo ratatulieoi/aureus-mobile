@@ -4,8 +4,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
+import android.os.UserManager
 import android.util.Log
-import com.aureus.moneytracking.platform.legacy.LegacyNotificationCleanup
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -51,7 +51,7 @@ internal object ReminderBroadcast {
             try {
                 // Count IO queueing as well as time waiting for the shared alarm mutex.
                 withTimeout(7_000L - (SystemClock.elapsedRealtime() - start)) {
-                    if (LegacyNotificationCleanup.unlocked(application)) {
+                    if (application.getSystemService(UserManager::class.java)?.isUserUnlocked == true) {
                         ReminderCoordinator.mutex.withLock { operation(application) }
                     }
                 }

@@ -2,21 +2,12 @@ package com.aureus.moneytracking.storage
 
 import android.system.Os
 import android.system.OsConstants
-import com.aureus.moneytracking.domain.*
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
-import kotlinx.serialization.json.JsonPrimitive
 
-internal data class ArchiveRevision(val base: String?, val backup: String?, val pending: String?) {
-    val ambiguous: Boolean get() = pending != null || (base != null && backup != null)
-}
+internal data class DiskRevision(val ledger: String?, val established: Boolean)
 
-internal data class DiskRevision(val ledger: String?, val archive: ArchiveRevision?, val established: Boolean)
-
-internal class LegacyArchive(val raw: String, val digest: String, val values: Map<String, String>)
-
-/** All access is serialized by the process repository. Only the WebView reader creates the archive. */
 internal class LedgerFiles(
     private val directory: File,
     private val rename: (File, File) -> Unit = { from, to -> Os.rename(from.path, to.path) },
@@ -24,42 +15,11 @@ internal class LedgerFiles(
 ) {
     private val ledger = File(directory, "ledger.json")
     private val established = File(directory, "ledger-established")
-    val archive = File(directory, "legacy-archive.json")
 
-    fun revision(): DiskRevision {
-        // A recovery confirmation covers every archive file, even when no generation is safe to read.
-        val names = entries()
-        fun digest(name: String) = if (name in names) File(directory, name).readBytes().sha256() else null
-        val raw = ArchiveRevision(digest(archive.name), digest("${archive.name}.bak"), digest("${archive.name}.new"))
-        val captured = raw.takeIf { it.base != null || it.backup != null || it.pending != null }
-        return DiskRevision(read(ledger)?.sha256(), captured, established.exists())
-    }
+    fun revision() = DiskRevision(read(ledger)?.sha256(), established.exists())
 
     fun readLedger(): String? = read(ledger)?.let {
         Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(it)).toString()
-    }
-
-    fun readArchive(): LegacyArchive? {
-        val bytes = read(archive) ?: return null
-        if (bytes.any { it < 0 }) throw IOException()
-        val raw = bytes.toString(Charsets.US_ASCII)
-        val root = FinancialJson.parse(raw).obj("archive")
-        root.only(setOf("archiveVersion", "payloadSha256", "payload"), "archive")
-        if (root["archiveVersion"] != JsonPrimitive(1)) throw IOException()
-        val payload = root.required("payload", "archive").text("archive.payload")
-        if (payload.any { it.code > 127 }) throw IOException()
-        val digest = payload.toByteArray(Charsets.US_ASCII).sha256()
-        if (root["payloadSha256"] != JsonPrimitive(digest)) throw IOException()
-        val capture = FinancialJson.parse(payload).obj("capture")
-        capture.only(setOf("version", "origin", "capturedAtEpochMillis", "values"), "capture")
-        if (capture["version"] != JsonPrimitive(1) || capture["origin"] != JsonPrimitive("https://localhost")) throw IOException()
-        integer(capture.required("capturedAtEpochMillis", "capture"), "capture.capturedAtEpochMillis", 1, Long.MAX_VALUE)
-        val values = linkedMapOf<String, String>()
-        capture.required("values", "capture").array("capture.values").forEach { entry ->
-            val pair = entry.array("capture.pair")
-            if (pair.size != 2 || values.put(pair[0].text("key"), pair[1].text("value")) != null) throw IOException()
-        }
-        return LegacyArchive(raw, digest, values)
     }
 
     private fun entries(): Array<String> = directory.list() ?: if (directory.exists()) throw IOException() else emptyArray()
@@ -70,7 +30,6 @@ internal class LedgerFiles(
         // AtomicFile.openRead can discard one side when older ledger generations compete.
         if ("${file.name}.new" in names || (file.name in names && backup.name in names)) throw IOException()
         if (backup.name in names) {
-            if (file == archive) return backup.readBytes()
             rename(backup, file)
             syncDirectory(directory)
         } else if (file.name !in names) return null
@@ -91,10 +50,10 @@ internal class LedgerFiles(
         if (!directory.isDirectory && !directory.mkdirs()) throw IOException()
         val bytes = text.toByteArray()
         write(ledger, bytes) { if (revision() != expected) throw IOException() }
-        // Unlike the archive, this marker exists only after the first successful ledger rename.
+        // Only mark the ledger established after its first successful rename.
         if (!expected.established) write(established, byteArrayOf(1)) {}
         val actual = revision()
-        if (actual != DiskRevision(bytes.sha256(), expected.archive, true)) throw IOException()
+        if (actual != DiskRevision(bytes.sha256(), true)) throw IOException()
         return actual
     }
 

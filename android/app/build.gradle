@@ -5,16 +5,6 @@ plugins {
     id 'org.jetbrains.kotlin.plugin.serialization'
 }
 
-// A former web build may leave ignored files in both assets/ and res/xml/.
-def nativeMain = layout.buildDirectory.dir('generated/nativeMain').get()
-def stageNativeMain = tasks.register('stageNativeMain', Sync) {
-    from('src/main') {
-        include 'res/**', 'assets/migration/legacy-webstorage.html'
-        exclude 'res/xml/config.xml'
-    }
-    into nativeMain
-}
-
 android {
     namespace = "com.aureus.moneytracking"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -24,7 +14,7 @@ android {
         applicationId = "com.aureus.moneytracking"
         minSdkVersion = rootProject.ext.minSdkVersion
         targetSdkVersion = rootProject.ext.targetSdkVersion
-        versionCode = providers.gradleProperty("AUREUS_VERSION_CODE").map { it.toInteger() }.getOrElse(2005007)
+        versionCode = providers.gradleProperty("AUREUS_VERSION_CODE").map { it.toInteger() }.getOrElse(2005061)
         versionName = providers.gradleProperty("AUREUS_VERSION_NAME").get()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -39,16 +29,7 @@ android {
         coreLibraryDesugaringEnabled = true
     }
 
-    sourceSets {
-        main {
-            res.setSrcDirs([nativeMain.dir('res')])
-            assets.setSrcDirs([nativeMain.dir('assets')])
-        }
-    }
-
-    androidResources {
-        ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:public:capacitor.config.json:capacitor.plugins.json'
-    }
+    sourceSets.main.assets.setSrcDirs([])
 
     buildTypes {
         release {
@@ -59,9 +40,16 @@ android {
     }
 }
 
-androidComponents {
-    onVariants(selector().all()) { variant ->
-        variant.lifecycleTasks.registerPreBuild(stageNativeMain)
+// A local, untracked config.xml must not enter the APK.
+if (file('src/main/res/xml/config.xml').exists()) {
+    def resources = layout.buildDirectory.dir('generated/nativeRes')
+    def prepare = tasks.register('prepareNativeRes', Sync) {
+        from('src/main/res') { exclude 'xml/config.xml' }
+        into resources
+    }
+    android.sourceSets.main.res.setSrcDirs([resources.get()])
+    androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+        variant.lifecycleTasks.registerPreBuild(prepare)
     }
 }
 

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
-    <!-- Android 12+: finance/WebView state must not leave the app via cloud backup. -->
+    <!-- Android 12+: financial data must not leave the app via cloud backup. -->
     <cloud-backup>
         <exclude domain="root" path="." />
         <exclude domain="file" path="." />

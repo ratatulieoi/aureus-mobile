@@ -48,7 +48,7 @@ internal class LedgerFolder(private val resolver: ContentResolver, val tree: Uri
     }
 
     private fun missing(): Nothing = throw FolderProblem("Data.aureus tidak ditemukan. Pilih folder yang berisi data Aureus.")
-    private fun conflict(): Nothing = throw FolderProblem("Data di folder berubah. Buka data lama untuk memeriksa versi folder atau simpan data perangkat ke folder lain.")
+    private fun conflict(): Nothing = throw FolderProblem("Data di folder berubah. Pilih Buka data dari folder untuk memeriksanya atau simpan data perangkat ke folder lain.")
 
     private fun create(parent: Uri, mime: String, label: String): Uri {
         val uri = Documents.createDocument(resolver, parent, mime, label) ?: throw IOException()
@@ -101,7 +101,7 @@ internal class LedgerFolder(private val resolver: ContentResolver, val tree: Uri
     fun ensureNew(dir: Uri) {
         val names = children(dir).keys
         if (names.any { it.equals(DATA, true) || it.equals(REPORT, true) || pending.matches(it) || previous.matches(it) }) {
-            throw FolderProblem("Folder ini sudah berisi data atau laporan. Pilih folder kosong atau buka data lama.")
+            throw FolderProblem("Folder ini sudah berisi data atau laporan. Pilih folder kosong atau gunakan Buka data dari folder.")
         }
     }
 

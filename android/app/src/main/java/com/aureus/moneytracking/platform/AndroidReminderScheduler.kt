@@ -11,20 +11,19 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.UserManager
 import androidx.core.app.NotificationCompat
 import com.aureus.moneytracking.R
 import com.aureus.moneytracking.contract.LedgerSnapshot
 import com.aureus.moneytracking.contract.LedgerState
 import com.aureus.moneytracking.contract.ReminderScheduler
 import com.aureus.moneytracking.domain.NotificationPlanner
-import com.aureus.moneytracking.platform.legacy.LegacyNotificationCleanup
 import com.aureus.moneytracking.storage.LedgerRepositoryFactory
 import java.io.IOException
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -69,7 +68,6 @@ class AndroidReminderScheduler(context: Context) : ReminderScheduler {
 internal object ReminderCoordinator {
     val mutex = Mutex()
     val backgroundFailure = AtomicBoolean()
-    val legacyBroadcastIds: MutableSet<Int> = ConcurrentHashMap.newKeySet()
     const val CHANNEL = "aureus-reminders"
     const val ACTION = "com.aureus.moneytracking.REMINDER"
     const val KEY = "aureus.reminder.key"
@@ -90,10 +88,8 @@ internal object ReminderCoordinator {
             val enabled = snapshot.notificationPreferences.enabled
             val allowed = enabled && AndroidReminderScheduler.canNotify(context)
             val planned = if (enabled) {
-                val imported = if (state.nativeHandoff) emptyList() else
-                    LegacyNotificationCleanup.pendingLocked(context, snapshot, now, zone, state)
                 // Reconciliation advances nextPaymentDate before today's alarm fires.
-                val carried = (state.pending + imported).filter {
+                val carried = state.pending.filter {
                     (allowed || it.reminder.at > now) && isCurrent(it, snapshot, zone)
                 }
                 val future = (NotificationPlanner.plan(snapshot, now, zone) + renewalReminders(snapshot, now, zone)).map { reminder ->
@@ -114,14 +110,11 @@ internal object ReminderCoordinator {
             }
             currentCoroutineContext().ensureActive()
             if (repository.state.value !== ready) continue
-            // Verify the new queue on disk before touching even one still-live Capacitor alarm.
-            val prepared = state.copy(nativeHandoff = true, pending = planned)
+            // Verify the queue on disk before registering alarms.
+            val prepared = state.copy(pending = planned)
             if (prepared != previous) store.write(prepared)
             currentCoroutineContext().ensureActive()
             if (repository.state.value !== ready) continue
-            LegacyNotificationCleanup.cancelLocked(context, ready)
-            if (repository.state.value !== ready) continue
-            legacyBroadcastIds.clear()
             if (!allowed || planned.isEmpty()) return
             channel(context)
             for (entry in planned) {
@@ -195,11 +188,10 @@ internal object ReminderCoordinator {
     }
 
     suspend fun readyLedger(context: Context): LedgerState.Ready? {
+        if (context.getSystemService(UserManager::class.java)?.isUserUnlocked != true) return null
         val repository = LedgerRepositoryFactory.create(context)
         (repository.state.value as? LedgerState.Ready)?.let { return it }
-        // Never queue behind foreground WebView capture when no native ledger exists.
-        if (!LegacyNotificationCleanup.hasNativeFile(context)) return null
-        repository.initialize(allowLegacyMigration = false)
+        repository.initialize(foreground = false)
         return repository.state.value as? LedgerState.Ready
     }
 

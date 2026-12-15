@@ -1,61 +1,33 @@
 package com.aureus.moneytracking.domain
 
 import com.aureus.moneytracking.contract.*
-import java.time.LocalDate
-import java.time.ZoneId
 import kotlinx.serialization.json.*
 
-private val entryFields = setOf("id", "type", "amount", "category", "description")
-private val templateFields = entryFields + setOf("accountId", "toAccountId", "fee")
-private val oldTransactionFields = entryFields + "date"
+private val templateFields = setOf("id", "type", "amount", "category", "description", "accountId", "toAccountId", "fee")
 private val transactionFields = templateFields + setOf("date", "recordedOn", "subscriptionId")
-private val oldSubscriptionFields = setOf("id", "name", "amount", "startDate", "cycleDays", "nextPaymentDate", "color")
-private val subscriptionFields = oldSubscriptionFields + setOf("accountId", "manual", "paused", "icon")
+private val subscriptionFields = setOf(
+    "id", "name", "amount", "startDate", "cycleDays", "nextPaymentDate", "color", "accountId", "manual", "paused", "icon",
+)
 private val notificationFields = setOf("id", "title", "message", "daysBefore", "time", "subscriptionIds")
-private const val defaultTitle = "Pengingat {name}"
-private const val defaultMessage = "Siapkan Rp {amount} untuk {name}."
 
-/** Only old backups and WebView records may need conversions. Native data must already be canonical. */
-internal class LedgerJson(private val migration: Boolean, private val zone: ZoneId) {
-    val notices = mutableListOf<MigrationNotice>()
-
-    private fun changed(path: String, message: String) {
-        notices += MigrationNotice(path, message)
-    }
-
-    fun ledger(root: JsonObject, version: Int, counts: Boolean = false): LedgerSnapshot {
-        notices.clear()
-        val current = version == LEDGER_VERSION
-        val expected = if (counts) JsonPrimitive("$version.0") else JsonPrimitive(version)
-        val supported = when {
-            migration -> !counts && version in 3..6
-            counts -> version in 2..LEDGER_VERSION
-            else -> version == 6 || current
-        }
-        if (!supported || root["version"] != expected) {
-            invalid("ledger.version", "versi tidak didukung atau tidak sesuai sumber")
-        }
-        val fields = mutableSetOf("version", "transactions")
-        if (version >= 3) fields += "subscriptions"
-        if (version >= 4) fields += "categories"
-        if (version >= 5) fields += setOf("notifications", "notificationPreferences")
-        if (current) fields += setOf(
+internal object LedgerJson {
+    fun ledger(root: JsonObject, backup: Boolean = false): LedgerSnapshot {
+        val expected = if (backup) JsonPrimitive(BACKUP_VERSION) else JsonPrimitive(LEDGER_VERSION)
+        if (root["version"] != expected) invalid("ledger.version", "versi tidak didukung atau tidak sesuai sumber")
+        val fields = mutableSetOf(
+            "version", "transactions", "subscriptions", "categories", "notifications", "notificationPreferences",
             "accounts", "templates", "budgets", "monthStartDay", "theme", "checkIns", "soundEnabled",
             "cloudMotion", "dailyReminder", "showStreak", "categoryIcons", "manualOrder",
         )
-        if (counts) {
-            fields += setOf("exportDate", "transactionCount")
-            if (version >= 3) fields += "subscriptionCount"
-            if (version >= 5) fields += "notificationCount"
-            if (current) fields += setOf("accountCount", "templateCount", "budgetCount")
-        }
+        if (backup) fields += setOf(
+            "exportDate", "transactionCount", "subscriptionCount", "notificationCount", "accountCount", "templateCount", "budgetCount",
+        )
         root.only(fields, "ledger")
 
         fun array(key: String): JsonArray {
             val rows = root.required(key, "ledger").array("ledger.$key")
             val count = key.removeSuffix("s") + "Count"
-            // The v5 converter accepted files without notificationCount. Check it when present.
-            if (counts && !(version == 5 && key == "notifications" && count !in root)) {
+            if (backup) {
                 val size = integer(root.required(count, "ledger"), "ledger.$count", 0, Int.MAX_VALUE.toLong())
                 if (size != rows.size.toLong()) invalid("ledger.$count", "jumlah tidak sesuai isi")
             }
@@ -66,33 +38,23 @@ internal class LedgerJson(private val migration: Boolean, private val zone: Zone
             read(row.obj(path), path)
         }
 
-        val transactions = records("transactions") { row, path -> transaction(row, path, current) }
-        val subscriptions = if (version >= 3) records("subscriptions") { row, path -> subscription(row, path, current) } else emptyList()
-        val catalog = if (version >= 4) categories(root.required("categories", "ledger")) else Categories.defaults()
-        val notifications = when {
-            version == 5 -> legacyNotifications(array("notifications"), subscriptions.mapTo(mutableSetOf()) { it.id })
-            version >= 6 -> {
-                // Only a v6 backup may prune a stale assignment, with a warning before restore.
-                val allowed = if (version == 6 && counts) subscriptions.mapTo(mutableSetOf()) { it.id } else null
-                records("notifications") { row, path -> notification(row, path, allowed) }
-            }
-            else -> emptyList()
-        }
-        val preferences = if (version >= 5) {
-            val path = "ledger.notificationPreferences"
-            val row = root.required("notificationPreferences", "ledger").obj(path)
-            row.only(setOf("enabled"), path)
-            NotificationPreferences(row.required("enabled", path).boolean("$path.enabled"))
-        } else NotificationPreferences(false)
-        val base = LedgerSnapshot(transactions, subscriptions, catalog, notifications, preferences)
-        val snapshot = if (!current) base else base.copy(
+        val preferencesPath = "ledger.notificationPreferences"
+        val preferences = root.required("notificationPreferences", "ledger").obj(preferencesPath)
+        preferences.only(setOf("enabled"), preferencesPath)
+        val enabled = preferences.required("enabled", preferencesPath).boolean("$preferencesPath.enabled")
+        val snapshot = LedgerSnapshot(
+            transactions = records("transactions", ::transaction),
+            subscriptions = records("subscriptions", ::subscription),
+            categories = categories(root.required("categories", "ledger")),
+            notifications = records("notifications", ::notification),
+            notificationPreferences = NotificationPreferences(enabled),
             accounts = records("accounts") { row, path ->
                 row.only(setOf("id", "name", "openingBalance"), path)
                 MoneyAccount(row.string("id", path), row.string("name", path), row.number("openingBalance", path, -MAX_AMOUNT, MAX_AMOUNT))
             },
             templates = records("templates") { row, path ->
                 row.only(templateFields, path)
-                entry(row, path, current = true)
+                entry(row, path)
             },
             budgets = records("budgets") { row, path ->
                 row.only(setOf("category", "amount"), path)
@@ -120,65 +82,39 @@ internal class LedgerJson(private val migration: Boolean, private val zone: Zone
                 else -> invalid("ledger.theme", "tema tidak didukung")
             },
         )
-        if ((current || !migration && !counts) && notices.isNotEmpty()) {
-            invalid(notices.first().path, "data harus sudah valid tanpa perubahan")
-        }
         validateLedger(snapshot)
         return snapshot.frozen()
     }
 
     private fun JsonObject.string(key: String, path: String): String = required(key, path).text("$path.$key")
 
-    private fun JsonObject.trimmed(key: String, path: String): String {
-        val raw = string(key, path)
-        val text = raw.jsTrim()
-        if (raw != text) {
-            if (migration && key == "id") invalid("$path.id", "ID migrasi harus dipertahankan persis")
-            changed("$path.$key", "Spasi di awal dan akhir teks dihapus.")
-        }
-        return text
-    }
+    private fun JsonObject.number(key: String, path: String, min: Long, max: Long): Long =
+        integer(required(key, path), "$path.$key", min, max)
 
-    private fun JsonObject.number(key: String, path: String, min: Long, max: Long, strings: Boolean = false): Long {
-        val value = required(key, path)
-        val result = integer(value, "$path.$key", min, max, strings)
-        if (value is JsonPrimitive && value.isString) changed("$path.$key", "Teks angka diubah menjadi bilangan bulat tanpa mengubah nilainya.")
-        return result
-    }
-
-    private fun entry(row: JsonObject, path: String, current: Boolean, uncategorized: Boolean = false): TransactionTemplate {
+    private fun entry(row: JsonObject, path: String, uncategorized: Boolean = false): TransactionTemplate {
         val type = when (row.string("type", path)) {
             "income" -> TransactionType.INCOME
             "expense" -> TransactionType.EXPENSE
-            "transfer" -> if (current) TransactionType.TRANSFER else invalid("$path.type", "versi lama tidak mendukung transfer")
+            "transfer" -> TransactionType.TRANSFER
             else -> invalid("$path.type", "tipe tidak valid")
         }
-        var category = if (uncategorized) "" else row.trimmed("category", path)
-        if (migration && category == "Hashihan") {
-            category = "Tagihan"
-            changed("$path.category", "Kategori Hashihan diubah menjadi Tagihan.")
-        }
-        val to = if (current) row.required("toAccountId", path) else JsonNull
+        val to = row.required("toAccountId", path)
         return TransactionTemplate(
-            id = row.trimmed("id", path), type = type,
-            amount = row.number("amount", path, 1, MAX_AMOUNT, strings = !current),
-            category = category, description = row.trimmed("description", path),
-            accountId = if (current) row.string("accountId", path) else DEFAULT_ACCOUNT_ID,
+            id = row.string("id", path), type = type,
+            amount = row.number("amount", path, 1, MAX_AMOUNT),
+            category = if (uncategorized) "" else row.string("category", path),
+            description = row.string("description", path),
+            accountId = row.string("accountId", path),
             toAccountId = if (to == JsonNull) null else to.text("$path.toAccountId"),
-            fee = if (current) row.number("fee", path, 0, MAX_AMOUNT) else 0,
+            fee = row.number("fee", path, 0, MAX_AMOUNT),
         )
     }
 
-    private fun transaction(row: JsonObject, path: String, current: Boolean): Transaction {
-        row.only(if (current) transactionFields else oldTransactionFields, path)
-        val uncategorized = current && row["category"] == JsonNull
-        val entry = entry(row, path, current, uncategorized)
-        val raw = row.string("date", path)
-        val date = CalendarDates.instant(raw, "$path.date", migration, zone)
-        if (raw != wireInstant(date)) {
-            changed("$path.date", if (raw.jsTrim().length == 10) "Tanggal tanpa jam memakai pukul 12.00 di zona $zone."
-                else "Waktu ditulis dalam UTC dengan tiga digit milidetik.")
-        }
+    private fun transaction(row: JsonObject, path: String): Transaction {
+        row.only(transactionFields, path)
+        val uncategorized = row["category"] == JsonNull
+        val entry = entry(row, path, uncategorized)
+        val date = CalendarDates.instant(row.string("date", path), "$path.date")
         return Transaction(
             entry.id, entry.type, entry.amount, entry.category.takeUnless { uncategorized }, entry.description, date,
             entry.accountId, entry.toAccountId, entry.fee,
@@ -187,25 +123,13 @@ internal class LedgerJson(private val migration: Boolean, private val zone: Zone
         )
     }
 
-    private fun subscription(row: JsonObject, path: String, current: Boolean): Subscription {
-        row.only(if (current) subscriptionFields else oldSubscriptionFields, path)
-        fun date(key: String): LocalDate {
-            val raw = row.string(key, path)
-            if (!migration || raw.length <= 10) return CalendarDates.day(raw, "$path.$key")
-            // Old forms stored ISO instants. The selected calendar day is the lexical date, not its UTC conversion.
-            CalendarDates.instant(raw, "$path.$key", false, zone)
-            changed("$path.$key", "Tanggal lama memakai sepuluh karakter tanggal pertama, tanpa pergeseran zona waktu.")
-            return CalendarDates.day(raw.take(10), "$path.$key")
-        }
-        val rawColor = row["color"]
-        val color = if (rawColor is JsonPrimitive && rawColor.isString) rawColor.content else {
-            changed("$path.color", "Warna lama yang tidak berupa teks memakai warna bawaan.")
-            "bg-red-200 text-red-800"
-        }
+    private fun subscription(row: JsonObject, path: String): Subscription {
+        row.only(subscriptionFields, path)
+        fun date(key: String) = CalendarDates.day(row.string(key, path), "$path.$key")
         return Subscription(
-            row.trimmed("id", path), row.trimmed("name", path), row.number("amount", path, 0, MAX_AMOUNT, strings = !current),
-            date("startDate"), row.number("cycleDays", path, 1, 36_600, strings = !current).toInt(), date("nextPaymentDate"), color,
-            if (current) row.string("accountId", path) else DEFAULT_ACCOUNT_ID,
+            row.string("id", path), row.string("name", path), row.number("amount", path, 0, MAX_AMOUNT),
+            date("startDate"), row.number("cycleDays", path, 1, 36_600).toInt(), date("nextPaymentDate"),
+            row.string("color", path), row.string("accountId", path),
             manual = row["manual"]?.boolean("$path.manual") ?: false,
             paused = row["paused"]?.boolean("$path.paused") ?: false,
             icon = row["icon"]?.text("$path.icon"),
@@ -216,104 +140,26 @@ internal class LedgerJson(private val migration: Boolean, private val zone: Zone
         val row = value.obj("ledger.categories")
         row.only(setOf("income", "expense"), "ledger.categories")
         fun names(type: String): List<String> {
-            val seen = mutableSetOf<String>()
-            return row.required(type, "ledger.categories").array("ledger.categories.$type").mapIndexedNotNull { index, item ->
-                val path = "ledger.categories.$type[$index]"
-                val raw = item.text(path)
-                val name = Categories.normalize(raw)
-                if (!seen.add(name.folded())) invalid(path, "nama kategori duplikat")
-                if (name != raw) changed(path, "Bentuk huruf dan spasi nama kategori diseragamkan.")
-                if (type == "expense" && name.folded() == "langganan") {
-                    changed(path, "Langganan adalah kategori sistem dan tidak dimasukkan ke daftar kategori manual.")
-                    null
-                } else name
-            }
+            val path = "ledger.categories.$type"
+            return row.required(type, "ledger.categories").array(path).mapIndexed { index, item -> item.text("$path[$index]") }
         }
         return CategoryCatalog(names("income"), names("expense"))
     }
 
-    private fun notification(row: JsonObject, path: String, allowed: Set<String>?): AppNotification {
+    private fun notification(row: JsonObject, path: String): AppNotification {
         row.only(notificationFields, path)
-        fun text(key: String, fallback: String): String {
-            if (key in row) return row.trimmed(key, path)
-            changed("$path.$key", "Teks yang belum tersimpan memakai templat bawaan.")
-            return fallback
-        }
-        val assigned = mutableSetOf<String>()
-        val links = row.required("subscriptionIds", path).array("$path.subscriptionIds").mapIndexedNotNull { index, value ->
-            val linkPath = "$path.subscriptionIds[$index]"
-            val raw = (value as? JsonPrimitive)?.takeIf { it.isString }?.content
-            val link = raw?.jsTrim()
-            if (allowed != null && (link == null || link !in allowed || !assigned.add(link))) {
-                changed(linkPath, "Tautan langganan yang tidak valid, hilang, atau duplikat dihapus.")
-                null
-            } else {
-                if (link == null) invalid(linkPath, "ID langganan harus berupa teks")
-                if (link != raw) changed(linkPath, "Spasi di awal dan akhir ID langganan dihapus.")
-                link
-            }
+        val links = row.required("subscriptionIds", path).array("$path.subscriptionIds").mapIndexed { index, value ->
+            value.text("$path.subscriptionIds[$index]")
         }
         return AppNotification(
-            row.trimmed("id", path), text("title", defaultTitle), text("message", defaultMessage),
+            row.string("id", path), row.string("title", path), row.string("message", path),
             row.number("daysBefore", path, 0, 36_600).toInt(), row.string("time", path), links,
         )
-    }
-
-    private fun legacyNotifications(rows: JsonArray, subscriptions: Set<String>): List<AppNotification> {
-        val seen = mutableSetOf<String>()
-        val byTiming = linkedMapOf<String, Pair<AppNotification, MutableSet<String>>>()
-        rows.forEachIndexed { index, element ->
-            val path = "ledger.notifications[$index]"
-            val row = element.obj(path)
-            val id = identifier(row.trimmed("id", path), "$path.id")
-            if (!seen.add(id)) invalid(path, "ID duplikat")
-            row.only(setOf("id", "title", "body", "enabled", "schedule"), path)
-            val schedulePath = "$path.schedule"
-            val schedule = row.required("schedule", path).obj(schedulePath)
-            if (schedule.string("kind", schedulePath) != "subscription") {
-                if (migration) invalid(schedulePath, "pengingat mandiri tidak dapat dipindahkan")
-                changed(path, "Aturan lama $id bukan pengingat langganan dan dilewati.")
-                return@forEachIndexed
-            }
-            schedule.only(setOf("kind", "subscriptionId", "daysBefore", "time"), schedulePath)
-            val link = schedule.trimmed("subscriptionId", schedulePath)
-            if (link !in subscriptions) invalid("$schedulePath.subscriptionId", "langganan pengingat tidak ditemukan")
-            if ("enabled" in row && !row.required("enabled", path).boolean("$path.enabled")) {
-                if (migration) invalid("$path.enabled", "status nonaktif per aturan tidak dapat dipindahkan")
-                changed(path, "Status nonaktif per aturan lama tidak tersedia dalam format pengingat baru.")
-            }
-            val days = schedule.number("daysBefore", schedulePath, 0, 36_600).toInt()
-            val time = schedule.string("time", schedulePath)
-            fun legacyText(key: String, fallback: String, max: Int): String {
-                val raw = row[key] ?: return fallback
-                if (key == "body" && raw == JsonPrimitive("")) return fallback
-                return try {
-                    requiredText(row.trimmed(key, path), "$path.$key", max)
-                } catch (error: BackupValidationException) {
-                    if (migration) throw error
-                    changed("$path.$key", "Teks lama yang tidak valid diganti templat bawaan.")
-                    fallback
-                }
-            }
-            val title = legacyText("title", defaultTitle, 100)
-            val message = legacyText("body", defaultMessage, 500)
-            val key = "$days:$time"
-            val (rule, links) = byTiming.getOrPut(key) {
-                AppNotification(id, title, message, days, time, emptyList()) to linkedSetOf<String>()
-            }
-            links += link
-            if (rule.id == id) {
-                changed(path, "Aturan lama $id menjadi pengingat langganan dengan ID yang sama.")
-            } else {
-                changed(path, "Aturan $id digabung ke pengingat ${rule.id} karena waktunya sama. Judul dan pesan ${rule.id} dipakai. Tautan langganan dipertahankan.")
-            }
-        }
-        return byTiming.values.map { (rule, links) -> rule.copy(subscriptionIds = links.toList()) }
     }
 }
 
 internal object FinancialJson {
-    // UTF-8 cannot encode lone UTF-16 surrogates, which valid legacy JSON strings can contain.
+    // UTF-8 cannot encode lone UTF-16 surrogates in JSON strings.
     fun stringify(value: JsonElement): String = buildString {
         value.toString().forEach { character ->
             if (character.isSurrogate()) append("\\u").append(character.code.toString(16).padStart(4, '0')) else append(character)

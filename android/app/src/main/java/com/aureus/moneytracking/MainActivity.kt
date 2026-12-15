@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
+import android.media.AudioManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -13,8 +14,6 @@ import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
-import com.aureus.moneytracking.contract.LedgerState
-import com.aureus.moneytracking.contract.ThemeMode
 import com.aureus.moneytracking.ui.AureusApp
 import com.aureus.moneytracking.ui.AureusViewModel
 import com.aureus.moneytracking.update.AndroidUpdater
@@ -38,6 +37,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
+        volumeControlStream = AudioManager.STREAM_MUSIC
         enableEdgeToEdge()
         updateSystemBarAppearance()
         splash.setOnExitAnimationListener { provider ->

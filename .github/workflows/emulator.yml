@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   runtime:
-    name: ${{ inputs.preview == 'off' && 'API 36 fresh install and v2.5.6 upgrade' || 'API 36 UI preview' }}
+    name: ${{ inputs.preview == 'off' && 'API 36 fresh install' || 'API 36 UI preview' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
@@ -35,14 +35,13 @@ jobs:
           echo "EVIDENCE=$RUNNER_TEMP/emulator-evidence" >> "$GITHUB_ENV"
           echo "$GITHUB_SHA" > "$RUNNER_TEMP/emulator-evidence/commit.txt"
 
-      - name: Checkout the caller commit and the tagged upgrade baseline
+      - name: Checkout the caller commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.sha }}
-          fetch-depth: ${{ inputs.preview == 'off' && '0' || '1' }}
           persist-credentials: false
 
-      - name: Setup Node.js for versioning and the old debug build
+      - name: Setup Node.js for versioning
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22.22.3'
@@ -80,18 +79,8 @@ jobs:
       - name: Run Android tests or capture a manual preview on KVM
         timeout-minutes: 55
         run: |
-          status=0
-          if [[ $PREVIEW == off ]]; then
-            timeout -k 30 10m bash scripts/upgrade/build.sh 2>&1 | tee "$EVIDENCE/legacy-build.log" || status=1
-          fi
           timeout -k 15 7m bash scripts/emulator/boot.sh
-          timeout -k 15 25m python3 -u scripts/emulator/runtime.py 2>&1 | tee "$EVIDENCE/runtime.log" || status=1
-          if [[ $PREVIEW == off ]]; then
-            timeout -k 15 6m bash scripts/upgrade/run.sh "$RUNNER_TEMP/legacy.apk" \
-              "$PWD/android/app/build/outputs/apk/debug/app-debug.apk" "$EVIDENCE/upgrade" \
-              2>&1 | tee "$EVIDENCE/upgrade.log" || status=1
-          fi
-          exit "$status"
+          timeout -k 15 25m python3 -u scripts/emulator/runtime.py 2>&1 | tee "$EVIDENCE/runtime.log"
 
       - name: Collect logs and fail on crashes or ANRs
         if: always()
@@ -107,7 +96,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      - name: Upload required test results, logs and upgrade proof
+      - name: Upload required test results and logs
         if: always() && inputs.preview == 'off'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

@@ -15,10 +15,9 @@ class CategoriesTest {
     private val original = Transaction("tx", EXPENSE, 15_000, "Belanja", "Nasi", Instant.parse("2026-03-15T05:00:00Z"))
 
     @Test fun defaultOrderAndNormalizedPerTypeNamesMatchTheShippedCatalog() {
-        assertEquals(listOf("Gaji", "Bonus", "Penjualan", "Investasi", "Freelance", "Pemasukan Lain"), catalog.income)
+        assertEquals(listOf("Gaji", "Bonus"), catalog.income)
         assertEquals(
-            listOf("Makanan & Minuman", "Transportasi", "Belanja", "Tagihan", "Kesehatan", "Hiburan",
-                "Pendidikan", "Rumah Tangga", "Komunikasi", "Lainnya"),
+            listOf("Makanan & Minuman", "Transportasi", "Belanja", "Tagihan", "Rumah Tangga"),
             catalog.expense,
         )
         val added = Categories.add(catalog, EXPENSE, "\uFEFF Ｄana\u00A0 \t sosial \n")

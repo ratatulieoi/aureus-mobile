@@ -2,7 +2,6 @@ package com.aureus.moneytracking.domain
 
 import com.aureus.moneytracking.contract.*
 import java.time.Instant
-import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 import kotlinx.serialization.json.*
 
@@ -11,29 +10,11 @@ object BackupCodec {
     fun decode(text: String): BackupPreview {
         val root = FinancialJson.parse(text).obj("backup")
         val version = root.required("version", "backup").text("backup.version")
-        if (version !in setOf("2.0", "3.0", "4.0", "5.0", "6.0", BACKUP_VERSION)) {
-            invalid("backup.version", "versi cadangan tidak didukung")
-        }
-        val exportDate = root.required("exportDate", "backup").text("backup.exportDate")
-        if (wireInstant(CalendarDates.instant(exportDate, "backup.exportDate", false, ZoneOffset.UTC)) != exportDate) {
-            invalid("backup.exportDate", "tanggal ekspor harus dalam UTC dengan tiga digit milidetik")
-        }
-        val decoder = LedgerJson(false, ZoneOffset.UTC)
-        val snapshot = decoder.ledger(root, version.substringBefore('.').toInt(), counts = true)
-        val warnings = buildList {
-            when (version) {
-                "2.0" -> add("Cadangan 2.0 hanya berisi transaksi. Pemulihan akan menghapus langganan, kategori khusus, dan notifikasi saat ini.")
-                "3.0" -> add("Cadangan 3.0 belum menyimpan kategori atau notifikasi. Kategori kembali ke daftar bawaan.")
-                "4.0" -> add("Cadangan 4.0 belum menyimpan notifikasi.")
-                "5.0" -> add("Notifikasi lama diubah menjadi pengingat langganan.")
-            }
-            if (version != BACKUP_VERSION) {
-                add("Semua transaksi dan langganan masuk ke akun Utama dengan saldo awal nol. Cadangan lama tidak menyimpan akun lain, favorit, anggaran, tanggal awal bulan, atau tema.")
-            }
-            decoder.notices.forEach { add("${it.path}: ${it.message}") }
-            add("Pemulihan mengganti seluruh data saat ini dan mematikan pengiriman notifikasi.")
-        }
-        return BackupPreview(version, snapshot, immutable(warnings))
+        if (version != BACKUP_VERSION) invalid("backup.version", "versi cadangan tidak didukung")
+        CalendarDates.instant(root.required("exportDate", "backup").text("backup.exportDate"), "backup.exportDate")
+        val snapshot = LedgerJson.ledger(root, backup = true)
+        val warnings = listOf("Pemulihan mengganti seluruh data saat ini dan menonaktifkan pengingat langganan.")
+        return BackupPreview(version, snapshot, warnings)
     }
 
     @Throws(BackupValidationException::class)

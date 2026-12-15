@@ -65,7 +65,7 @@ class LedgerQueriesTest {
         assertTrue(noFee.categories.all { it.count == 0L })
     }
 
-    @Test fun aLegacyExpenseWithTheFeeNameAndAnActualFeeShareOneBreakdownAndDrillDown() {
+    @Test fun anExpenseWithTheFeeNameAndAnActualFeeShareOneBreakdownAndDrillDown() {
         val oldFee = groceries.copy(category = "Biaya transfer", amount = 500)
         val data = empty.copy(
             categories = CategoryCatalog(emptyList(), listOf("Biaya transfer")),

@@ -40,7 +40,7 @@ for (const source of [adaptive, round]) {
 assert.match(foreground, /android:fillColor="#D7DF70"/);
 assert.equal([...foreground.matchAll(/<path\b/g)].length, 3, 'The existing Aureus mark has three pieces');
 assert.doesNotMatch(foreground, /M66\.94,46\.02/, 'Do not restore the default Android artwork');
-// Pinned to the 26 raster assets and three-part vector shipped in v2.5.6.
+// Pinned to the 26 raster assets and three-part vector.
 const artwork = ['drawable/splash.png', 'drawable-v24/ic_launcher_foreground.xml'];
 for (const density of ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']) {
   artwork.push(`drawable-land-${density}/splash.png`, `drawable-port-${density}/splash.png`);

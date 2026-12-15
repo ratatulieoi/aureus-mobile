@@ -89,7 +89,7 @@ def preview_frames(run, preview):
         'entry': 'entry-new.png', 'voiceDenial': 'voice-denied.png',
         'history': 'history-detail.png', 'favoritesAndReport': 'favorite-draft.png',
         'accountsAndBudgets': 'account-add.png', 'subscriptions': 'subscription-add.png',
-        'settingsDetails': 'theme-picker.png', 'backupPreview': 'restore-confirm.png',
+        'settingsDetails': 'settings-details.png', 'backupPreview': 'restore-confirm.png',
     }
     if preview == 'quick':
         run('gallery-day-primary', 'AureusGalleryTest#primary', required=(groups['primary'],))
@@ -144,16 +144,11 @@ def main():
 
     if preview == 'off':
         run('launch', 'AppLaunchInstrumentedTest', clear=False)
-        run('migration', 'migration.LegacyWebStorageReaderTest')
         run('backup', 'platform.BackupFilesInstrumentedTest')
         run('updater', 'update.UpdaterAndroidTest')
         run('core', 'AureusRuntimeTest#coreFlows')
         run('restart', 'AureusRuntimeTest#persistedInteractions', clear=False)
         run('reminders', 'platform.ReminderPlatformTest')
-
-        # End the fresh suite before installing the old APK. Never reset an upgrade.
-        adb('uninstall', f'{PACKAGE}.test')
-        adb('uninstall', PACKAGE)
     else:
         preview_frames(run, preview)
     if failures:

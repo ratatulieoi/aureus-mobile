@@ -6,15 +6,11 @@ import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 internal object CalendarDates {
     private val datePattern = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
-    private val instantPattern = Regex(
-        """([0-9]{4}-[0-9]{2}-[0-9]{2})T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,3})?(?:Z|[+-](?:0[0-9]|1[0-3]):[0-5][0-9]|[+-]14:00)""",
-    )
 
     fun day(value: String, path: String): LocalDate {
         if (!datePattern.matches(value)) invalid(path, "tanggal harus YYYY-MM-DD")
@@ -27,16 +23,14 @@ internal object CalendarDates {
         return date
     }
 
-    fun instant(value: String, path: String, legacy: Boolean, zone: ZoneId): Instant {
-        val text = value.jsTrim()
-        if (legacy && datePattern.matches(text)) return local(day(text, path), LocalTime.NOON, zone, path)
-        val match = instantPattern.matchEntire(text) ?: invalid(path, "instant ISO tidak valid")
-        day(match.groupValues[1], path)
-        return try {
-            validateInstant(OffsetDateTime.parse(text).toInstant(), path)
+    fun instant(text: String, path: String): Instant {
+        val value = try {
+            Instant.parse(text)
         } catch (_: DateTimeException) {
             invalid(path, "instant ISO tidak valid")
         }
+        if (wireInstantFormatter.format(validateInstant(value, path)) != text) invalid(path, "waktu harus dalam UTC dengan tiga digit milidetik")
+        return value
     }
 
     fun manual(draft: TransactionDraft, original: Transaction?, now: Instant, zone: ZoneId): Instant {

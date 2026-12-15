@@ -7,7 +7,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.*
@@ -67,6 +68,8 @@ internal fun AmountLine(
 ) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
     val result = AmountExpression.evaluate(raw, allowZero = fee)
     val expression = raw.any { !it.isDigit() }
     val label = if (fee) TRANSFER_FEE_CATEGORY else "Jumlah"
@@ -85,20 +88,33 @@ internal fun AmountLine(
                     .heightIn(min = 48.dp).padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(
-                    // Compose 1.9.4 recomputes plain String semantics at the parent's max width.
-                    text = AnnotatedString(if (fee) "Biaya $formatted" else formatted),
-                    modifier = Modifier.testTag(if (fee) "entry.fee" else "entry.amount"),
-                    style = if (fee) type.labelMedium else type.displayLarge.copy(
-                        fontSize = (500f / formatted.length).coerceIn(20f, if (LocalConfiguration.current.screenHeightDp <= 730) 38f else 51f).sp,
-                        lineHeight = (650f / formatted.length).coerceIn(26f, if (LocalConfiguration.current.screenHeightDp <= 730) 49f else 66f).sp,
-                        letterSpacing = (-1.8).sp,
+                BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    val text = AnnotatedString(if (fee) "Biaya $formatted" else formatted)
+                    val preferred = if (fee) type.labelMedium else type.displayLarge.copy(
+                        fontSize = 51.sp, lineHeight = 66.sp, letterSpacing = (-1.8).sp,
                         fontWeight = FontWeight.ExtraBold,
-                    ),
-                    textAlign = TextAlign.Center,
-                    color = if (fee && active) colors.primary else colors.onSurface,
-                )
-                if (expression) Text(AmountExpression.format(raw), Modifier.horizontalScroll(rememberScrollState()), style = type.bodySmall, color = colors.onSurfaceVariant)
+                    )
+                    val measured = textMeasurer.measure(text, preferred, softWrap = false, maxLines = 1)
+                    val width = with(density) { (maxWidth - 4.dp).toPx().coerceAtLeast(1f) }
+                    val minimumSize = if (fee) 12f else 16f
+                    val scale = (width / measured.size.width.coerceAtLeast(1))
+                        .coerceIn(minimumSize / preferred.fontSize.value, 1f)
+                    // Keep large type readable. Amounts that still do not fit can scroll horizontally.
+                    Text(
+                        text = text,
+                        modifier = Modifier.horizontalScroll(rememberScrollState())
+                            .testTag(if (fee) "entry.fee" else "entry.amount"),
+                        style = preferred.copy(
+                            fontSize = preferred.fontSize * scale,
+                            lineHeight = preferred.lineHeight * scale,
+                            letterSpacing = preferred.letterSpacing * scale,
+                        ),
+                        maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
+                        color = if (fee && active) colors.primary else colors.onSurface,
+                    )
+                }
+                if (expression) Text(AmountExpression.format(raw), Modifier.horizontalScroll(rememberScrollState()),
+                    maxLines = 1, softWrap = false, style = type.bodySmall, color = colors.onSurfaceVariant)
             }
             if (raw.isNotEmpty()) IconButton(onClick = onClear, enabled = enabled && raw.isNotEmpty(), modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Outlined.Clear, "Kosongkan ${label.lowercase()}")
@@ -120,7 +136,7 @@ internal fun AmountPad(enabled: Boolean, onKey: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         rows.forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth().weight(1f).heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { key ->
                     val operator = key == row.last()
                     Surface(
@@ -130,7 +146,7 @@ internal fun AmountPad(enabled: Boolean, onKey: (String) -> Unit) {
                         color = if (operator) colors.surfaceBright else colors.surfaceVariant,
                         contentColor = if (operator) colors.primary else colors.onSurface,
                     ) {
-                        Box(Modifier.heightIn(min = (LocalConfiguration.current.screenHeightDp * .073f).coerceIn(48f, 69f).dp).padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.fillMaxHeight().heightIn(min = 48.dp).padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
                             if (key == ERASE) Icon(Icons.AutoMirrored.Outlined.Backspace, "Hapus digit terakhir")
                             else Text(key, textAlign = TextAlign.Center, style = if (key == "000") MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
                         }

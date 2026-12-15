@@ -159,7 +159,8 @@ private fun DockTabs(
     val stretch = animateFloatAsState(if (held) speed * .34f else 0f, spring(.31f, 1150f), label = "Regang")
     val lift = animateFloatAsState(if (held) 1f else 0f, tween(if (held) 125 else 235), label = "Kaca")
     val rim = with(LocalDensity.current) { Rim.toPx() }
-    Column(modifier.glass(backdrop, slots.rows) {
+    // Keep lens frames out of both the page capture and the static icon and label layer.
+    Column(modifier.graphicsLayer().glass(backdrop, slots.rows) {
         val box = lens.value
         val scale = if (motion) 1f + stretch.value else 1f
         val halfWidth = box.width * track.width * scale / 2f
@@ -167,7 +168,7 @@ private fun DockTabs(
         val x = rim + box.center.x * track.width
         val y = rim + box.center.y * track.height
         GlassSelection(Rect(x - halfWidth, y - halfHeight, x + halfWidth, y + halfHeight), if (motion) lift.value else 0f)
-    }.padding(Rim).onSizeChanged { track = it }.selectableGroup()
+    }.graphicsLayer().padding(Rim).onSizeChanged { track = it }.selectableGroup()
         .pointerInput(slots, selected, haptics) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -205,20 +206,30 @@ private fun DockTabs(
                 } finally { finger = null; speed = 0f }
             }
         }) {
-        repeat(slots.rows) { row ->
-            Row(Modifier.weight(1f)) {
-                for (tab in slots.tabsIn(row)) {
-                    val current = tab == selected
-                    Column(Modifier.weight(slots.bounds(tab).width).fillMaxHeight()
-                        .selectable(selected = current, interactionSource = null, indication = null, role = Role.Tab) {
-                            if (!current) { haptics.performHapticFeedback(tick); select(tab) }
-                        }, horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically)) {
-                        AwanArt(tab.art, Modifier.size(icon))
-                        Text(AnnotatedString(tab.label), color = if (current) Color(0xFF102F48) else Ink,
-                            maxLines = 1, softWrap = false, style = style,
-                            fontWeight = if (current) FontWeight.ExtraBold else FontWeight.SemiBold)
-                    }
+        TabRows(selected, slots, style, icon) { tab ->
+            haptics.performHapticFeedback(tick)
+            select(tab)
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.TabRows(
+    selected: DockTab, slots: DockSlots, style: TextStyle, icon: Dp, onSelect: (DockTab) -> Unit,
+) {
+    repeat(slots.rows) { row ->
+        Row(Modifier.weight(1f)) {
+            for (tab in slots.tabsIn(row)) {
+                val current = tab == selected
+                Column(Modifier.weight(slots.bounds(tab).width).fillMaxHeight()
+                    .selectable(selected = current, interactionSource = null, indication = null, role = Role.Tab) {
+                        if (!current) onSelect(tab)
+                    }, horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically)) {
+                    AwanArt(tab.art, Modifier.size(icon))
+                    Text(AnnotatedString(tab.label), color = if (current) Color(0xFF102F48) else Ink,
+                        maxLines = 1, softWrap = false, style = style,
+                        fontWeight = if (current) FontWeight.ExtraBold else FontWeight.SemiBold)
                 }
             }
         }

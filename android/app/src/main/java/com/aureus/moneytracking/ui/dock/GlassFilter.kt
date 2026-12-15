@@ -50,7 +50,19 @@ private fun RuntimeShader.refract(size: Size, radius: Float, padding: Float, hei
 internal class SelectionFilter(private val density: Float) {
     private val shader = lensShader()
 
-    fun effect(size: Size, lift: Float): ComposeEffect? = shader?.refract(
-        size, size.minDimension / 2f, 0f, 12f * density * lift, 14f * density * lift, depth = false,
-    )?.asComposeRenderEffect()
+    private var lastSize = Size.Unspecified
+    private var lastLift = 0f
+    private var lastEffect: ComposeEffect? = null
+
+    fun effect(size: Size, lift: Float): ComposeEffect? {
+        // Translation is applied to the layer, not to the shader uniforms.
+        if (size == lastSize && lift == lastLift) return lastEffect
+        val effect = shader?.refract(
+            size, size.minDimension / 2f, 0f, 12f * density * lift, 14f * density * lift, depth = false,
+        )?.asComposeRenderEffect() ?: return null
+        lastSize = size
+        lastLift = lift
+        lastEffect = effect
+        return effect
+    }
 }

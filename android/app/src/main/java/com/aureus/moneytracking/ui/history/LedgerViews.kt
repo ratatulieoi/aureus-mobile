@@ -42,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -72,14 +73,13 @@ internal fun <T : Any> LedgerList(
     bottomPadding: Dp,
     background: Color,
     load: () -> T,
+    result: MutableState<Result<T>?> = remember(state.snapshot, state.zone, state.today, selection) { mutableStateOf<Result<T>?>(null) },
     header: @Composable (T?) -> Unit,
     content: LazyListScope.(T) -> Unit,
 ) {
     var attempt by remember { mutableIntStateOf(0) }
-    val result = remember(state.snapshot, state.zone, state.today, selection, attempt) {
-        mutableStateOf<Result<T>?>(null)
-    }
-    LaunchedEffect(result) {
+    LaunchedEffect(result, attempt) {
+        if (result.value?.isSuccess == true) return@LaunchedEffect
         result.value = try {
             Result.success(withContext(Dispatchers.Default) { load() })
         } catch (cancelled: CancellationException) {
@@ -168,17 +168,6 @@ internal fun MonthControl(
                 }
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    if (compact) item {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { picking = false; onMonth(base.minusMonths(1)) }, enabled = base > YearMonth.of(1, 1)) {
-                                Icon(Icons.Outlined.ChevronLeft, "Bulan sebelumnya")
-                            }
-                            Spacer(Modifier.weight(1f))
-                            IconButton(onClick = { picking = false; onMonth(base.plusMonths(1)) }, enabled = base < latest) {
-                                Icon(painterResource(R.drawable.glyph_right), "Bulan berikutnya")
-                            }
-                        }
-                    }
                     item {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { year-- }, enabled = year > 1) {
@@ -207,6 +196,18 @@ internal fun MonthControl(
                                     value.month.getDisplayName(TextStyle.SHORT, Indonesian), month == value, Modifier.weight(1f),
                                 ) { pick(value) }
                                 else Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                    if (compact) item {
+                        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(7.dp)) {
+                            TextButton(onClick = { pick(base.minusMonths(1)) },
+                                enabled = base > YearMonth.of(1, 1), modifier = Modifier.weight(1f)) {
+                                Text("Bulan sebelumnya")
+                            }
+                            TextButton(onClick = { pick(base.plusMonths(1)) },
+                                enabled = base < latest, modifier = Modifier.weight(1f)) {
+                                Text("Bulan berikutnya")
                             }
                         }
                     }

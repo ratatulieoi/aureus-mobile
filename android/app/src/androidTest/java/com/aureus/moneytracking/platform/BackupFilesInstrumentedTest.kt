@@ -36,7 +36,6 @@ class BackupFilesInstrumentedTest {
     )
     private val month = YearMonth.of(2026, 3)
     private val zone = ZoneId.of("Asia/Jakarta")
-    private val raw = "{\"archiveVersion\":1,\"payload\":\"é\"}\n"
 
     @After fun cleanUp() {
         created.forEach { context.contentResolver.delete(it, null, null) }
@@ -50,26 +49,23 @@ class BackupFilesInstrumentedTest {
         assertEquals(Intent.FLAG_GRANT_READ_URI_PERMISSION, picker.flags)
         val uri = Uri.fromFile(File(context.cacheDir, "outside.json"))
         assertThrows(BackupValidationException::class.java) { runBlocking { files.read(uri) } }
-        assertThrows(BackupValidationException::class.java) { runBlocking { files.saveArchive(uri, raw) } }
+        assertThrows(BackupValidationException::class.java) { runBlocking { files.saveBackup(uri, snapshot) } }
         assertThrows(IllegalArgumentException::class.java) {
             FileProvider.getUriForFile(context, authority, File(context.cacheDir, "outside.json"))
         }
     }
 
     @Test fun sharesUniqueFilesWithOnlyTemporaryReadAccessAndNoInlineFinancialText() = runBlocking {
-        val archive = sharedUri(files.shareArchive(raw), "application/json")
         val backup = sharedUri(files.shareBackup(snapshot), "application/json")
         val csv = sharedUri(files.shareCsv(snapshot, month, zone), "text/csv")
-        assertNotEquals(archive, sharedUri(files.shareArchive(raw), "application/json"))
-        assertEquals(raw, files.read(archive))
+        assertNotEquals(backup, sharedUri(files.shareBackup(snapshot), "application/json"))
         assertEquals(snapshot, BackupCodec.decode(files.read(backup)).snapshot)
         assertArrayEquals(LedgerQueries.monthlyCsv(snapshot, month, zone).encodeToByteArray(), readBytes(csv))
     }
 
     @Test fun saveTruncatesTheSelectedDocumentAndPreservesExactUtf8() = runBlocking {
         val uri = sharedUri(files.shareBackup(snapshot), "application/json")
-        files.saveArchive(uri, raw)
-        assertArrayEquals(raw.encodeToByteArray(), readBytes(uri))
+        assertEquals(snapshot, BackupCodec.decode(files.read(uri)).snapshot)
         files.saveCsv(uri, snapshot, month, zone)
         assertArrayEquals(LedgerQueries.monthlyCsv(snapshot, month, zone).encodeToByteArray(), readBytes(uri))
         files.saveBackup(uri, snapshot)

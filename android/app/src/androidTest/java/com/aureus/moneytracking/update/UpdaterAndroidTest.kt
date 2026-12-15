@@ -25,19 +25,19 @@ class UpdaterAndroidTest {
     private val app = instrumentation.targetContext
     private val metadata = """{
         "schemaVersion":1,"packageName":"com.aureus.moneytracking","versionName":"0.1.0",
-        "versionCode":2005008,"tag":"v0.1.0-2005008","sizeBytes":3,"notes":"Perbaikan",
+        "versionCode":2005062,"tag":"v0.1.0-2005062","sizeBytes":3,"notes":"Perbaikan",
         "sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
     }"""
 
     @Test fun parseTheCiFormatWithoutCoercionOrArbitraryLinks() {
         val release = parseRelease("$metadata\n")
-        assertEquals(2_005_008, release.versionCode)
+        assertEquals(2_005_062, release.versionCode)
         assertEquals(3L, release.sizeBytes)
         assertEquals("Perbaikan", release.notes)
         for ((original, replacement) in listOf(
             "\"schemaVersion\":1" to "\"schemaVersion\":2", "moneytracking" to "unrelated",
-            "\"versionCode\":2005008" to "\"versionCode\":\"2005008\"", "2005008" to "0",
-            "2005008" to "2147483648", "v0.1.0-2005008" to "v0.1.0-2005009",
+            "\"versionCode\":2005062" to "\"versionCode\":\"2005062\"", "2005062" to "0",
+            "2005062" to "2147483648", "v0.1.0-2005062" to "v0.1.0-2005063",
             "0.1.0" to "../aureus", "\"sizeBytes\":3" to "\"sizeBytes\":0",
             "\"sizeBytes\":3" to "\"sizeBytes\":268435457", "\"sizeBytes\":3" to "\"sizeBytes\":3.0",
             "ba7816" to "BA7816", "ba7816" to "a", "\"Perbaikan\"" to "false",
@@ -101,7 +101,7 @@ class UpdaterAndroidTest {
     @Test fun optOutAndNotificationDenialNeverPreventInAppReviewOrTriggerAnInstaller() {
         val code = PackageInfoCompat.getLongVersionCode(app.installedPackage()) + 1
         val prefs = app.getSharedPreferences("aureus-updates", Context.MODE_PRIVATE)
-        assertTrue(prefs.edit().clear().putString("release", metadata.replace("2005008", code.toString()))
+        assertTrue(prefs.edit().clear().putString("release", metadata.replace("2005062", code.toString()))
             .putBoolean("automatic", false).commit())
         instrumentation.runOnMainSync {
             val updater = AndroidUpdater.get(app)

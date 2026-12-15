@@ -27,6 +27,7 @@ internal data class ShellState(
     val navigation: Navigation? = null,
     val busy: Boolean = false,
     val failure: String? = null,
+    val pendingStreak: Boolean? = null,
 )
 
 internal class AureusViewModel(application: Application, private val saved: SavedStateHandle) : AndroidViewModel(application) {
@@ -54,7 +55,8 @@ internal class AureusViewModel(application: Application, private val saved: Save
             val previous = current.navigation ?: saved.get<Navigation>("navigation")
             previous?.takeIf { it.generation == ready.generation } ?: Navigation(ready.generation)
         }
-        current = current.copy(frame = frame, navigation = navigation)
+        current = current.copy(frame = frame, navigation = navigation,
+            pendingStreak = current.pendingStreak.takeIf { navigation?.generation == current.navigation?.generation })
     }
 
     fun dismissFailure() { current = current.copy(failure = null) }
@@ -91,6 +93,28 @@ internal class AureusViewModel(application: Application, private val saved: Save
         override fun setReportMonth(month: YearMonth) = navigate { report(month) }
         override fun setPeriod(period: LedgerPeriod) = navigate { this.period(period) }
         override fun setActiveType(type: TransactionType) = navigate { copy(activeType = type) }
+        override fun setShowStreak(value: Boolean) {
+            val generation = origin?.generation ?: return
+            if (!active() || current.busy) return
+            val saving = current.pendingStreak != null
+            current = current.copy(pendingStreak = value)
+            messages.trySend(Feedback("", Cue.Switch))
+            if (saving) return
+            // Show the chosen chart immediately. If taps overlap a write, persist the latest choice next.
+            viewModelScope.launch {
+                while (current.navigation?.generation == generation) {
+                    val target = current.pendingStreak ?: break
+                    val (frame, result) = session.change(generation) { setShowStreak(target, generation) }
+                    publish(frame)
+                    if (result is WriteResult.Rejected) {
+                        current = current.copy(pendingStreak = null, failure = result.message)
+                        break
+                    }
+                    if (current.pendingStreak == target) current = current.copy(pendingStreak = null)
+                }
+            }
+        }
+
         override fun retry() {
             if (!active() || current.busy) return
             current = current.copy(busy = true)
@@ -99,7 +123,6 @@ internal class AureusViewModel(application: Application, private val saved: Save
                 current = current.copy(busy = false)
             }
         }
-        override suspend fun readLegacyArchive() = session.readArchive()
 
         override fun write(
             success: String,
@@ -109,9 +132,6 @@ internal class AureusViewModel(application: Application, private val saved: Save
             val generation = origin?.generation ?: return
             submit(success, generation, onCommitted) { change(generation) }
         }
-
-        override fun acceptMigration(expected: LedgerState.MigrationReview) =
-            submit("Data lama berhasil dipindahkan") { this.acceptMigration(expected) }
 
         override fun restore(preview: BackupPreview, expected: LedgerState) =
             submit("Cadangan dipulihkan") { this.restore(preview, expected) }

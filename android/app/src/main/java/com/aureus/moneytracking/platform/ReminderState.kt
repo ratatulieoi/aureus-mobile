@@ -28,30 +28,24 @@ internal data class PendingReminder(val reminder: PlannedReminder, val signature
 }
 
 internal data class ReminderState(
-    val nativeHandoff: Boolean = false,
     val pending: List<PendingReminder> = emptyList(),
     // shortcut: keep 128 recent delivery keys, retain more if backward clock replay must cover older history.
     val delivered: Set<String> = emptySet(),
-    val legacyDelivered: Set<String> = emptySet(),
     val backgroundFailure: Boolean = false,
     val generation: String? = null,
 ) {
-    fun forGeneration(current: String): ReminderState = when (generation) {
-        current -> this
-        // The first native handoff inherits delivery evidence from the compatibility receivers.
-        null -> copy(generation = current)
-        else -> ReminderState(nativeHandoff = true, generation = current, backgroundFailure = backgroundFailure)
-    }
+    fun forGeneration(current: String): ReminderState =
+        if (generation == current) this else ReminderState(generation = current, backgroundFailure = backgroundFailure)
 
     fun authorizes(entry: PendingReminder, token: String?, ready: LedgerState.Ready, now: Instant, zone: ZoneId): Boolean =
-        nativeHandoff && generation == ready.generation && token == entry.token(ready.generation) &&
-            entry in pending && entry.key !in delivered && entry.key !in legacyDelivered && entry.reminder.at <= now &&
+        generation == ready.generation && token == entry.token(ready.generation) &&
+            entry in pending && entry.key !in delivered && entry.reminder.at <= now &&
             ReminderCoordinator.isCurrent(entry, ready.snapshot, zone)
 
     fun select(candidates: List<PendingReminder>): List<PendingReminder> {
         val used = mutableSetOf<Int>()
         return candidates.distinctBy { it.key }
-            .filter { it.key !in delivered && it.key !in legacyDelivered }
+            .filter { it.key !in delivered }
             .sortedWith(compareBy<PendingReminder> { it.reminder.at }.thenBy { it.key })
             .take(64).map { entry ->
                 // A carried occurrence may already own index zero of the freshly planned series.
@@ -83,20 +77,16 @@ internal class ReminderStateFile(context: Context) {
                     notificationId = entry.getString("notificationId"),
                     subscriptionId = entry.getString("subscriptionId"),
                 ),
-                // Schema 1 used Android JSON, which can escape slashes in zone IDs.
-                if (json.has("generation")) entry.getString("signature")
-                else kotlinx.serialization.json.Json.parseToJsonElement(entry.getString("signature")).toString(),
+                entry.getString("signature"),
             )
         }
         require(entries.size <= 64 && entries.map { it.key }.distinct().size == entries.size && entries.all {
             it.reminder.id in 100_000_000..1_999_999_999 && it.signature.isNotBlank()
         }) { "Antrean pengingat rusak." }
         return ReminderState(
-            nativeHandoff = json.getBoolean("nativeHandoff"),
             generation = if (json.has("generation")) json.getString("generation").also { require(it.isNotBlank()) } else null,
             pending = entries,
             delivered = strings(json.getJSONArray("delivered")),
-            legacyDelivered = strings(json.getJSONArray("legacyDelivered")),
             backgroundFailure = json.optBoolean("backgroundFailure", false),
         )
     }
@@ -119,11 +109,9 @@ internal class ReminderStateFile(context: Context) {
         }
         val text = JSONObject().apply {
             put("version", 1)
-            put("nativeHandoff", state.nativeHandoff)
             put("generation", state.generation)
             put("pending", entries)
             put("delivered", JSONArray(state.delivered.toList()))
-            put("legacyDelivered", JSONArray(state.legacyDelivered.toList()))
             put("backgroundFailure", state.backgroundFailure)
         }.toString()
         val stream = file.startWrite()

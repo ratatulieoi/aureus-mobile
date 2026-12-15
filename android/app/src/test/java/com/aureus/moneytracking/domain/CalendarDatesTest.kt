@@ -32,14 +32,12 @@ class CalendarDatesTest {
         assertNull(CalendarDates.plus(draft.date, Long.MAX_VALUE))
     }
 
-    @Test fun legacyLocalNoonAndExplicitOffsetsAreDistinctAndCanonical() {
-        fun utc(text: String, legacy: Boolean = false) = wireInstant(CalendarDates.instant(text, "date", legacy, jakarta))
-        assertEquals("2026-03-15T05:00:00.000Z", utc("2026-03-15", true))
-        assertEquals("2026-03-14T20:30:00.000Z", utc("2026-03-15T03:30:00+07:00"))
-        assertEquals("2026-03-14T20:30:00.010Z", utc("2026-03-15T10:30:00.01+14:00"))
-        assertEquals("0001-01-01T00:00:00.000Z", utc("0001-01-01T14:00:00+14:00"))
-        assertEquals("9999-12-31T23:59:59.999Z", utc("9999-12-31T09:59:59.999-14:00"))
+    @Test fun wireInstantsRequireUtcAndMillisecondPrecision() {
+        fun utc(text: String) = wireInstant(CalendarDates.instant(text, "date"))
+        assertEquals("0001-01-01T00:00:00.000Z", utc("0001-01-01T00:00:00.000Z"))
+        assertEquals("9999-12-31T23:59:59.999Z", utc("9999-12-31T23:59:59.999Z"))
         for (bad in listOf(
+            "2026-03-15T03:30:00+07:00", "2026-03-15T10:30:00.01+14:00",
             "2026-03-15", "2026-03-15T10:30:00", "2026-03-15T10:30:00+14:01", "2026-03-15T10:30:00-15:00",
             "2026-03-15T10:30:00.1234Z", "2026-03-15T24:00:00Z", "2026-03-15T23:59:60Z", "2026-02-29T00:00:00Z",
             "0001-01-01T00:00:00+14:00", "9999-12-31T23:59:59-14:00",
@@ -78,7 +76,6 @@ class CalendarDatesTest {
 
     @Test fun missingCalendarDaysAndUtcUnderflowAreNotSilentlyShifted() {
         val apia = ZoneId.of("Pacific/Apia")
-        assertThrows(BackupValidationException::class.java) { CalendarDates.instant("2011-12-30", "date", true, apia) }
         assertThrows(BackupValidationException::class.java) {
             CalendarDates.manual(draft.copy(date = LocalDate.of(2011, 12, 30)), null, now, apia)
         }

@@ -74,11 +74,10 @@ const { scripts, dependencies, devDependencies } = JSON.parse(await read('packag
 assert.deepEqual(dependencies ?? {}, {}, 'No shipped npm dependencies');
 const lock = JSON.parse(await read('package-lock.json'));
 assert.deepEqual(devDependencies, lock.packages[''].devDependencies);
-assert.deepEqual(Object.keys(devDependencies).sort(), ['@types/node', 'typescript', 'vitest', 'yaml']);
-assert.ok(Object.entries(lock.packages).every(([key, entry]) => !key || entry.dev), 'Only the reference/tooling graph may remain');
+assert.deepEqual(Object.keys(devDependencies).sort(), ['yaml']);
+assert.ok(Object.entries(lock.packages).every(([key, entry]) => !key || entry.dev), 'Only development tooling may remain');
 for (const [key, value] of Object.entries({
-  check: 'npm run check:legacy-reference && npm run test:policy && npm run brand:assert && npm run android:assert && npm run ci:validate',
-  'check:legacy-reference': 'vitest run',
+  check: 'npm run test:policy && npm run brand:assert && npm run android:assert && npm run ci:validate',
   'test:policy': 'node --test scripts/derive-version.test.mjs scripts/release/*.test.mjs scripts/assert-*.test.mjs',
   'brand:assert': 'node scripts/assert-brand.mjs', 'android:assert': 'node scripts/assert-android.mjs', 'ci:validate': 'node scripts/validate-ci.mjs',
   'audit:prod': 'npm audit --omit=dev --audit-level=low', 'audit:all': 'npm audit --audit-level=low',
@@ -104,7 +103,7 @@ assert.deepEqual(preview.on, { workflow_dispatch: { inputs: { preview: {
 const mode = device.on.workflow_call?.inputs?.preview;
 assert.deepEqual(device.on, { workflow_call: { inputs: { preview: {
   description: mode?.description, type: 'string', required: false, default: 'off',
-} } } }, 'Pushes must default to the functional and upgrade gates');
+} } } }, 'Pushes must run the functional tests');
 for (const config of [preview, device]) {
   assert.doesNotMatch(JSON.stringify(config), /\bsecrets\b|github\.token|AUREUS_ANDROID_|scripts\/release\/|\bapksigner\s+sign\b|\b(?:assemble|bundle)Release\b|\bgh\s+release\b/i, 'Preview cannot sign or publish');
   for (const job of Object.values(config.jobs)) assert.equal(job.environment, undefined, 'No deployment environment for previews');
@@ -176,7 +175,7 @@ assert.equal(debug.if, undefined);
 assert.equal(debug.with['retention-days'], 7);
 for (const item of ['app-debug.apk.sha256', 'aureus-tooling-sbom.cdx.json']) assert.ok(debug.with.path.includes(item), `Missing diagnostic artifact: ${item}`);
 const verify = await read('scripts/release/verify-apk.sh');
-for (const check of ['apksigner', 'verify --verbose --print-certs', 'production_signer', 'unzip -Z1', 'assets/migration/legacy-webstorage.html', 'cmp -', 'capacitor', 'public/']) {
+for (const check of ['apksigner', 'verify --verbose --print-certs', 'production_signer', 'unzip -Z1', 'public/', 'html?|xhtml|[cm]?js|css|wasm|webmanifest', 'classes*.dex', 'capacitorjs|getcapacitor', 'zipalign']) {
   assert.ok(verify.includes(check), `APK verification missing: ${check}`);
 }
 
@@ -193,22 +192,14 @@ assert.ok(gates && gates.if === undefined, 'Functional runtime cannot be optiona
 const gateLines = gates.run.replace(/\\\n\s*/g, '').trim().split('\n')
   .map((line) => line.trim().replace(/^timeout -k \d+ \d+m /, ''));
 assert.deepEqual(gateLines, [
-  'status=0',
-  'if [[ $PREVIEW == off ]]; then',
-  'bash scripts/upgrade/build.sh 2>&1 | tee "$EVIDENCE/legacy-build.log" || status=1',
-  'fi',
   'bash scripts/emulator/boot.sh',
-  'python3 -u scripts/emulator/runtime.py 2>&1 | tee "$EVIDENCE/runtime.log" || status=1',
-  'if [[ $PREVIEW == off ]]; then',
-  'bash scripts/upgrade/run.sh "$RUNNER_TEMP/legacy.apk" "$PWD/android/app/build/outputs/apk/debug/app-debug.apk" "$EVIDENCE/upgrade" 2>&1 | tee "$EVIDENCE/upgrade.log" || status=1',
-  'fi',
-  'exit "$status"',
-], 'Pushes require functional tests, both migration steps and propagation of failures');
+  'python3 -u scripts/emulator/runtime.py 2>&1 | tee "$EVIDENCE/runtime.log"',
+], 'Pushes must boot the emulator and propagate functional test failures');
 const runner = await read('scripts/emulator/runtime.py');
 const functional = runner.match(/^    if preview == 'off':\n([\s\S]*?)^    else:\n        preview_frames\(run, preview\)\n    if failures:\n        sys\.exit\(/m)?.[1];
 assert.ok(functional, 'Only manual captures may replace functional tests with the gallery');
 for (const selector of [
-  'AppLaunchInstrumentedTest', 'migration.LegacyWebStorageReaderTest', 'platform.BackupFilesInstrumentedTest',
+  'AppLaunchInstrumentedTest', 'platform.BackupFilesInstrumentedTest',
   'update.UpdaterAndroidTest', 'AureusRuntimeTest#coreFlows', 'AureusRuntimeTest#persistedInteractions', 'platform.ReminderPlatformTest',
 ]) assert.ok(functional.split('\n').some((line) => line.startsWith('        run(') && line.includes(`'${selector}'`)), `Missing push runtime case: ${selector}`);
 const uploads = stepsUsing(runtime, 'actions/upload-artifact');
@@ -243,6 +234,15 @@ for (const [job, producer] of [[sign, 'quality'], [upgrade, 'sign'], [publish, '
   assert.ok(JSON.stringify(job).includes(`needs.${producer}.outputs.sha256`), `Check ${producer} APK digest`);
 }
 assert.ok(runs(sign).includes('scripts/release/verify-apk.sh signed'));
-assert.ok(runs(upgrade).includes('scripts/release/upgrade.sh'));
-assert.ok(runs(publish).includes('scripts/release/publish.mjs'));
+const upgradeStep = upgrade.steps.find((step) => step.id === 'upgrade');
+assert.equal(upgradeStep.if, undefined);
+assert.equal(upgradeStep.run, 'bash scripts/release/upgrade.sh');
+assert.equal(upgrade.outputs.baseline, '${{ steps.upgrade.outputs.baseline }}');
+const upgradeScript = await read('scripts/release/upgrade.sh');
+assert.match(upgradeScript, /^set -euo pipefail$/m);
+assert.match(upgradeScript, /^baseline=\$\(node scripts\/release\/previous\.mjs "\$signed" "\$previous"\)$/m);
+assert.match(upgradeScript, /^python3 scripts\/release\/upgrade\.py "\$previous" "\$signed" "\$EVIDENCE\/upgrade"\nprintf 'baseline=/m);
+const publisher = publish.steps.find((step) => step.run === 'node scripts/release/publish.mjs');
+assert.equal(publisher.if, undefined);
+assert.equal(publisher.env.TESTED_BASELINE, '${{ needs.upgrade.outputs.baseline }}');
 console.log('Branch quality, emulator and trusted main release gates validated.');

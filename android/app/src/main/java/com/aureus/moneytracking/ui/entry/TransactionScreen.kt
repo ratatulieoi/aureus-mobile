@@ -25,6 +25,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -164,8 +166,9 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
         val canSave = currentDraft != null
         val pinned = currentDraft?.let { ready -> snapshot.templates.find { it.draft(ready.date) == ready } }
         val compact = LocalDensity.current.fontScale > 1.3f || LocalConfiguration.current.screenWidthDp < 340
-        val height = LocalConfiguration.current.screenHeightDp
-        val entryGap = if (height >= 760) (height * .018f).coerceIn(12f, 19f).dp else (height * .013f).coerceIn(6f, 14f).dp
+        val keypadRowMinimum = with(LocalDensity.current) {
+            MaterialTheme.typography.titleLarge.lineHeight.toDp() + 8.dp
+        }.coerceAtLeast(48.dp)
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = PageGutter)
                 .onPreviewKeyEvent { event ->
@@ -176,87 +179,118 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
                     } else false
                 },
         ) {
-            Column(Modifier.weight(1f).verticalScroll(scroll).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(entryGap)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    FilledIconButton(onClick = { manual(); actions.back() }, enabled = !state.busy,
-                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface)) {
-                        Icon(painterResource(R.drawable.glyph_close), "Batal")
-                    }
-                    Text(if (original == null) "Catat transaksi" else "Edit transaksi",
-                        Modifier.weight(1f).semantics { heading() }, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge)
-                    FilledIconButton(
-                        onClick = if (voice.listening) voice.stop else voice.start,
-                        modifier = Modifier.semantics { if (voice.listening) stateDescription = "Sedang mendengarkan" },
-                        enabled = enabled && (voice.canStart || voice.listening),
-                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0xFFFFCA49), contentColor = Color(0xFF182B35)),
-                    ) {
-                        if (voice.listening) Icon(Icons.Outlined.Stop, "Berhenti mendengarkan")
-                        else Icon(painterResource(R.drawable.glyph_mic), "Catat dengan suara")
-                    }
-                }
-                if (stale) InlineError("Transaksi ini sudah berubah. Buka lagi sebelum mengedit.")
-                VoiceStatus(voice)
-                TypeSelector(form.type, enabled) { type ->
-                    if (form.type != type) {
-                        manual()
-                        editingFee = false
-                        form = form.changeType(type, snapshot.categories)
-                    }
-                }
-                AmountLine(
-                    form.amount, fee = false, active = !editingFee, enabled = enabled,
-                    onSelect = { voice.cancel(); focusAmount() },
-                    onClear = { manual(); form = form.copy(amount = ""); amountRejected = false },
-                    modifier = Modifier.focusRequester(amountFocus),
-                )
-                EntryDetails(state, displayed, original, { name ->
-                    manual(); form = form.copy(category = name); focusAmount()
-                }, {
-                    form.toAccountId?.let { target -> form = form.copy(accountId = target, toAccountId = form.accountId) }
-                }, editingFee, { manual(); editingFee = true },
-                    { manual(); form = form.copy(fee = ""); feeRejected = false }, ::pick)
-                if (amountRejected || form.transfer && feeRejected) {
-                    InlineError(if (amountRejected) "Jumlah atau perhitungan terlalu panjang. Koreksi jumlah."
-                        else "Biaya atau perhitungan terlalu panjang. Koreksi biaya.")
-                }
-                val required = original != null && form.description.jsTrim().isEmpty()
-                TextField(
-                    value = form.description,
-                    onValueChange = { voice.cancel(); form = form.copy(description = it) },
-                    modifier = Modifier.fillMaxWidth().testTag("entry.description").onFocusChanged {
-                        descriptionFocused = it.isFocused
-                        if (it.isFocused) voice.cancel()
-                    },
-                    placeholder = { Text(if (original == null) "Tambah catatan" else "Catatan") },
-                    leadingIcon = { Icon(painterResource(R.drawable.glyph_edit), null, Modifier.size(18.dp)) },
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
-                        disabledContainerColor = Color.Transparent, errorContainerColor = Color.Transparent,
-                        unfocusedIndicatorColor = MaterialTheme.colorScheme.outlineVariant,
-                    ),
-                    trailingIcon = {
-                        Row {
-                            IconButton(onClick = { pick(Picker.Patterns) }, enabled = enabled) {
-                                Icon(painterResource(R.drawable.glyph_repeat), "Gunakan lagi")
+            // This viewport is the space left after safe drawing, IME and the measured footer.
+            BoxWithConstraints(Modifier.weight(1f).padding(top = 8.dp)) {
+                val viewportHeight = maxHeight
+                Layout(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(scroll),
+                    content = {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            FilledIconButton(onClick = { manual(); actions.back() }, enabled = !state.busy,
+                                colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface)) {
+                                Icon(painterResource(R.drawable.glyph_close), "Batal")
                             }
-                            IconButton(onClick = {
-                                if (pinned != null) actions.write("Favorit dilepas") { deleteTemplate(pinned.id, it) }
-                                else if (currentDraft != null) actions.write("Ditambahkan ke favorit") {
-                                    if (original != null && initial == form) pinTransaction(original.id, it) else pinDraft(currentDraft, it)
-                                }
-                            }, enabled = canSave) {
-                                Icon(painterResource(if (pinned == null) R.drawable.glyph_star else R.drawable.glyph_starred),
-                                    if (pinned == null) "Tambahkan ke favorit" else "Lepas dari favorit", tint = Color.Unspecified)
+                            Text(if (original == null) "Catat transaksi" else "Edit transaksi",
+                                Modifier.weight(1f).semantics { heading() }, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge)
+                            FilledIconButton(
+                                onClick = if (voice.listening) voice.stop else voice.start,
+                                modifier = Modifier.semantics { if (voice.listening) stateDescription = "Sedang mendengarkan" },
+                                enabled = enabled && (voice.canStart || voice.listening),
+                                colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0xFFFFCA49), contentColor = Color(0xFF182B35)),
+                            ) {
+                                if (voice.listening) Icon(Icons.Outlined.Stop, "Berhenti mendengarkan")
+                                else Icon(painterResource(R.drawable.glyph_mic), "Catat dengan suara")
                             }
                         }
+                        if (stale) InlineError("Transaksi ini sudah berubah. Buka lagi sebelum mengedit.")
+                        VoiceStatus(voice)
+                        TypeSelector(form.type, enabled) { type ->
+                            if (form.type != type) {
+                                manual()
+                                editingFee = false
+                                form = form.changeType(type, snapshot.categories)
+                            }
+                        }
+                        AmountLine(
+                            form.amount, fee = false, active = !editingFee, enabled = enabled,
+                            onSelect = { voice.cancel(); focusAmount() },
+                            onClear = { manual(); form = form.copy(amount = ""); amountRejected = false },
+                            modifier = Modifier.focusRequester(amountFocus),
+                        )
+                        EntryDetails(state, displayed, original, { name ->
+                            manual(); form = form.copy(category = name); focusAmount()
+                        }, {
+                            form.toAccountId?.let { target -> form = form.copy(accountId = target, toAccountId = form.accountId) }
+                        }, editingFee, { manual(); editingFee = true },
+                            { manual(); form = form.copy(fee = ""); feeRejected = false }, ::pick)
+                        if (amountRejected || form.transfer && feeRejected) {
+                            InlineError(if (amountRejected) "Jumlah atau perhitungan terlalu panjang. Koreksi jumlah."
+                                else "Biaya atau perhitungan terlalu panjang. Koreksi biaya.")
+                        }
+                        val required = original != null && form.description.jsTrim().isEmpty()
+                        TextField(
+                            value = form.description,
+                            onValueChange = { voice.cancel(); form = form.copy(description = it) },
+                            modifier = Modifier.fillMaxWidth().testTag("entry.description").onFocusChanged {
+                                descriptionFocused = it.isFocused
+                                if (it.isFocused) voice.cancel()
+                            },
+                            placeholder = { Text(if (original == null) "Tambah catatan" else "Catatan") },
+                            leadingIcon = { Icon(painterResource(R.drawable.glyph_edit), null, Modifier.size(18.dp)) },
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+                                disabledContainerColor = Color.Transparent, errorContainerColor = Color.Transparent,
+                                unfocusedIndicatorColor = MaterialTheme.colorScheme.outlineVariant,
+                            ),
+                            trailingIcon = {
+                                Row {
+                                    IconButton(onClick = { pick(Picker.Patterns) }, enabled = enabled) {
+                                        Icon(painterResource(R.drawable.glyph_repeat), "Gunakan lagi")
+                                    }
+                                    IconButton(onClick = {
+                                        if (pinned != null) actions.write("Favorit dilepas") { deleteTemplate(pinned.id, it) }
+                                        else if (currentDraft != null) actions.write("Ditambahkan ke favorit") {
+                                            if (original != null && initial == form) pinTransaction(original.id, it) else pinDraft(currentDraft, it)
+                                        }
+                                    }, enabled = canSave) {
+                                        Icon(painterResource(if (pinned == null) R.drawable.glyph_star else R.drawable.glyph_starred),
+                                            if (pinned == null) "Tambahkan ke favorit" else "Lepas dari favorit", tint = Color.Unspecified)
+                                    }
+                                }
+                            },
+                            enabled = enabled, isError = required, maxLines = 4,
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+                        )
+                        if (required) InlineError("Isi catatan")
+                        AmountPad(enabled, ::changeAmount)
                     },
-                    enabled = enabled, isError = required, maxLines = 4,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
-                )
-                if (required) InlineError("Isi catatan")
-                AmountPad(enabled, ::changeAmount)
-
+                ) { measurables, constraints ->
+                    val fields = measurables.dropLast(1).map {
+                        it.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+                    }
+                    val visibleFields = fields.filter { it.height > 0 }
+                    val fieldsHeight = visibleFields.sumOf { it.height }
+                    val gapCount = visibleFields.size
+                    val keypadMinimum = (keypadRowMinimum * 4 + 18.dp).roundToPx()
+                    val available = viewportHeight.roundToPx()
+                    val gap = ((available - fieldsHeight - keypadMinimum) / gapCount.coerceAtLeast(1))
+                        .coerceIn(4.dp.roundToPx(), 12.dp.roundToPx())
+                    val keypadHeight = (available - fieldsHeight - gap * gapCount)
+                        .coerceIn(keypadMinimum, maxOf(keypadMinimum, (69.dp * 4 + 18.dp).roundToPx()))
+                    val keypad = measurables.last().measure(
+                        constraints.copy(minHeight = keypadHeight, maxHeight = keypadHeight),
+                    )
+                    // Let the scroll container handle overflow instead of shrinking controls or hiding rows.
+                    layout(constraints.maxWidth, fieldsHeight + gap * gapCount + keypad.height) {
+                        var y = 0
+                        visibleFields.forEach { field ->
+                            field.placeRelative(0, y)
+                            y += field.height + gap
+                        }
+                        keypad.placeRelative(0, y)
+                    }
+                }
             }
             val saveButton: @Composable (Modifier) -> Unit = { modifier ->
                 Button(onClick = { save(false) }, modifier = modifier.heightIn(min = 50.dp), enabled = canSave,

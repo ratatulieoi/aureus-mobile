@@ -44,7 +44,7 @@ import kotlinx.coroutines.launch
 
 internal data class PaymentDate(val day: LocalDate, val recordedOn: LocalDate?)
 
-private val legacyPayment = Regex("renewal_(.+)_[0-9]{4}-[0-9]{2}-[0-9]{2}")
+private val renewalId = Regex("renewal_(.+)_[0-9]{4}-[0-9]{2}-[0-9]{2}")
 internal val byDueDate = compareBy<Subscription>({ it.paused }, { it.nextPaymentDate })
 
 internal fun Subscription.expired(today: LocalDate) = manual && !paused && nextPaymentDate < today
@@ -61,7 +61,7 @@ fun SubscriptionsScreen(state: ScreenState, actions: AppActions, bottomPadding: 
         val last = mutableMapOf<String, PaymentDate>()
         for (row in snapshot.transactions) {
             if (row.type != TransactionType.EXPENSE || row.category != "Langganan") continue
-            val id = row.subscriptionId ?: legacyPayment.matchEntire(row.id)?.groupValues?.get(1) ?: continue
+            val id = row.subscriptionId ?: renewalId.matchEntire(row.id)?.groupValues?.get(1) ?: continue
             // A backdated payment belongs on its transaction date, not the day it was entered.
             val date = row.date.atZone(state.zone).toLocalDate()
             if (date <= state.today && date > (last[id]?.day ?: LocalDate.MIN)) last[id] = PaymentDate(date, row.recordedOn)

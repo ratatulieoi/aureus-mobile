@@ -56,7 +56,7 @@ object NotificationPlanner {
             if (subscription.id !in assigned || subscription.paused) continue
             var due = subscription.nextPaymentDate
             var count = 0
-            // v2.5.6 probes two extra cycles for reminder times that have already passed.
+            // Allow two extra cycles for reminder times that have already passed.
             for (iteration in 0 until limit + 2) {
                 val day = CalendarDates.plus(due, -rule.daysBefore.toLong())
                 val at = day?.atTime(time)?.atZone(zone)?.toInstant()
@@ -71,7 +71,7 @@ object NotificationPlanner {
         return occurrences.sortedBy { it.at }.take(limit)
     }
 
-    // Keep the WebView's unsigned 32-bit FNV-1a mapping for pending Android identities.
+    // Keep pending Android alarm IDs stable with unsigned 32-bit FNV-1a.
     private fun nativeId(source: String): Int {
         var hash = 0x811c9dc5.toInt()
         for (character in source) hash = (hash xor character.code) * 16_777_619

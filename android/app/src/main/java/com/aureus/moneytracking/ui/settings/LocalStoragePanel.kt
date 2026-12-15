@@ -185,7 +185,7 @@ private fun StorageOptions(state: ScreenState, actions: AppActions, storage: Loc
             }
             Button(onClick = { pick(true) }, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 shape = MaterialTheme.shapes.medium, colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = Ink)) { Text("Buka data lama") }
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = Ink)) { Text("Buka data dari folder") }
             if (status.folder == null) {
                 if (welcome) TextButton(onClick = { work { storage.device(state.ready) } },
                     modifier = Modifier.fillMaxWidth(), enabled = enabled) { Text("Hanya di perangkat ini") }
@@ -195,14 +195,14 @@ private fun StorageOptions(state: ScreenState, actions: AppActions, storage: Loc
             } else {
                 PreferencePanel {
                     SectionLabel("Data.aureus")
-                    SupportingText("Seluruh data dan pengaturan. Setelah memasang ulang Aureus, pilih Buka data lama lalu pilih folder ini.")
+                    SupportingText("Data keuangan dan pengaturan pencatatan. Setelah memasang ulang Aureus, pilih Buka data dari folder lalu pilih folder ini.")
                     SectionLabel("Transaksi.csv")
                     SupportingText("Laporan semua bulan. Perubahan di CSV tidak masuk ke Aureus. Aplikasi memperbarui berkas ini secara otomatis.")
                 }
                 SupportingText("Kedua berkas tidak terenkripsi. Simpan di folder pribadi.")
                 FileButton("Tutup folder", enabled) { disconnect = true }
             }
-            TextButton({ advanced = true }, Modifier.fillMaxWidth(), enabled = enabled) { Text("Pemulihan dan arsip") }
+            TextButton({ advanced = true }, Modifier.fillMaxWidth(), enabled = enabled) { Text("Pemulihan data") }
         }
     }
 }

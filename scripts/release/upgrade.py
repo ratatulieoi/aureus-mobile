@@ -7,10 +7,10 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 
-source, signed, directory, mode = sys.argv[1:]
+source, signed, directory = sys.argv[1:]
 evidence = Path(directory)
 package = 'com.aureus.moneytracking'
-marker = {'legacy': 'aureusuji256', 'native': 'aureusujinative'}[mode]
+marker = 'aureusujinative'
 
 if os.environ.get('GITHUB_ACTIONS') != 'true' or os.environ.get('ANDROID_SERIAL') != 'emulator-5554':
     raise RuntimeError('This test requires a dedicated CI emulator')
@@ -59,8 +59,8 @@ def wait_for(label, *, tap=False):
     raise RuntimeError(f'Expected visible Aureus control or text: {label}')
 
 
-def prove_history(tab, name):
-    wait_for(tab, tap=True)
+def prove_history(name):
+    wait_for(r'^Riwayat$', tap=True)
     wait_for(marker)
     wait_for(r'12\.345\b')
     xml = (evidence / 'current.xml').read_bytes()
@@ -71,35 +71,21 @@ def prove_history(tab, name):
 
 
 try:
-    if mode == 'native':
-        # End the completed legacy scenario before starting a separate native install.
-        adb('uninstall', package)
     adb('install', source)
     start()
-    if mode == 'native':
-        wait_for(r'^Hanya di perangkat ini$', tap=True)
-        wait_for(r'^Pengeluaran$', tap=True)
+    wait_for(r'^Hanya di perangkat ini$', tap=True)
+    wait_for(r'^Pengeluaran$', tap=True)
     wait_for(r'^Transportasi\b', tap=True)
-    if mode == 'legacy':
-        wait_for(r'Tutup formulir transaksi')
-        # v2.5.6 focuses quick-amount. Enter advances to its description field.
-        adb('shell', 'input', 'text', '12345')
-        adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER')
-        adb('shell', 'input', 'text', marker)
-        wait_for(r'^Simpan transaksi dari nominal\b', tap=True)
-        tab = r'^Transaction$'
-    else:
-        for digit in '12345':
-            wait_for(f'^{digit}$', tap=True)
-        wait_for(r'^(Deskripsi opsional|Tambah catatan)$', tap=True)
-        adb('shell', 'input', 'text', marker)
-        wait_for(marker)
-        wait_for(r'^Simpan$', tap=True)
-        tab = r'^Riwayat$'
-    prove_history(tab, f'{mode}-saved')
+    for digit in '12345':
+        wait_for(f'^{digit}$', tap=True)
+    wait_for(r'Deskripsi opsional|Tambah catatan', tap=True)
+    adb('shell', 'input', 'text', marker)
+    wait_for(marker)
+    wait_for(r'^Simpan$', tap=True)
+    prove_history('native-saved')
     stop()
     start()
-    prove_history(tab, 'legacy-restarted' if mode == 'legacy' else 'native-restarted-before-upgrade')
+    prove_history('native-restarted-before-upgrade')
     stop()
 
     # Keep the installed package and its data. A mismatched signature must fail.
@@ -107,9 +93,9 @@ try:
     installed = adb('shell', 'dumpsys', 'package', package).decode()
     if not re.search(r'\bversionCode=' + re.escape(os.environ['VERSION_CODE']) + r'\b', installed):
         raise RuntimeError('Unexpected installed Android versionCode')
-    for stage in ('native-migrated', 'native-restarted'):
+    for stage in ('native-upgraded', 'native-restarted'):
         start()
-        prove_history(r'^Riwayat$', stage)
+        prove_history(stage)
         stop()
 except Exception:
     capture('failure')

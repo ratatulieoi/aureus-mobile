@@ -1,75 +1,52 @@
-# Aureus codebase reference
+# Aureus Android project
 
-[Aureus v2.5.6](https://github.com/ratatulieoi/aureus-mobile/releases/tag/v2.5.6) is the current release. Its Android APK runs React in a Capacitor WebView. This branch starts at `f38ec16` and replaces that runtime with a native Android candidate, **0.1.0**. The candidate has not shipped.
+Aureus uses Kotlin, Jetpack Compose, and Material 3. The application ID and namespace are `com.aureus.moneytracking`. The first release is [Aureus 0.1.0](https://github.com/ratatulieoi/aureus-mobile/releases/tag/v0.1.0-2005060). See the [user guide](behavior.md) for setup and financial rules.
 
-[behavior.md](behavior.md) covers the Indonesian UI, financial and date rules, and recovery steps. Native storage, Compose screens, and the updater are still being integrated. The checks below are release requirements, not passing results.
+## Source layout
 
-## Runtime and source boundaries
-
-The Android application ID and namespace remain `com.aureus.moneytracking`. The native UI uses Kotlin, Jetpack Compose, and Material 3. The app keeps financial records on the device. It has no financial backend or account sync. Android cloud backup and device transfer are disabled in the manifest and `res/xml` extraction rules.
-
-The following paths are relative to `android/app/src/main/java/com/aureus/moneytracking/`.
+The paths below start at `android/app/src/main/java/com/aureus/moneytracking/`.
 
 | Path | Responsibility |
 | --- | --- |
-| `contract/NativeContracts.kt` | Ledger records, state, repository operations, queries, and file format versions. |
-| `ui/ScreenContract.kt` and `ui/` | Compose screen state, entry requests, navigation, and actions on the displayed ledger. |
-| `domain/` | Validation, calendar conversion, ledger queries, subscription reconciliation, reminder planning, calculator, voice parsing, and file formats. |
-| `storage/` | Process-wide repository and native ledger encoding. All financial writes go through `LedgerRepository`. |
-| `migration/` | Read the old WebView profile, preserve the source, and select a ledger for conversion. |
-| `platform/` | Android speech recognition, document access, file sharing, alarms, and legacy notification cleanup. |
+| `contract/NativeContracts.kt` | Ledger records, file versions, repository operations, and query types. |
+| `domain/` | Validation, financial calculations, subscriptions, reminders, voice input parsing, backup and CSV formats. |
+| `storage/` | Internal ledger, verified writes, folder access, and automatic file updates. |
+| `ui/` | Compose screens, navigation, feedback, and coordination of ledger writes and reminder scheduling. |
+| `platform/` | Android speech recognition, document access, sharing, alarms, and notifications. |
+| `update/` | GitHub release metadata, APK verification, and the Android installation prompt. |
 
-The `com.capacitorjs.plugins.localnotifications` receiver names let Android route pending events from the old APK. They do not load Capacitor. `android/app/build.gradle` stages only native resources and `assets/migration/legacy-webstorage.html`. There is no web build or Capacitor sync step.
+The mockups and artwork in `mockups/` and `public/brand/` are design references. Node.js runs repository tooling only.
 
-`src/domain/` and `src/platform/` retain 33 TypeScript files, including 16 reference suites. They run only in development and CI. They neither ship in the APK nor test Kotlin. To check those counts, run these commands at the repository root:
+## Financial data
 
-```sh
-git ls-files 'src/domain/*' 'src/platform/*' | wc -l
-git ls-files 'src/domain/*.test.ts' 'src/platform/*.test.ts' | wc -l
-```
+Use the process-wide repository from `LedgerRepositoryFactory.create`. Forms submit the generation they opened against. A restore requires the exact ledger state that the user reviewed. Restoring a file creates a new generation, even if every record matches. Report a save only after `WriteResult.Committed`. A failed reminder or folder update does not undo that commit.
 
-## Ledger and migration
+The internal file is `noBackupFilesDir/aureus/ledger.json`. Its schema 2 envelope contains a generation, a version 7 ledger, and a SHA-256 checksum. `LedgerFiles` verifies staged bytes and the previous revision before an atomic rename. The repository reads the result back before publishing it. Only a foreground launch can create a new ledger. A missing established ledger or failed verification opens recovery instead. Android cloud backup and device transfer are disabled.
 
-`LedgerRepositoryFactory.create` supplies one repository per process. `LedgerState` distinguishes loading, migration review, recovery, and a ready snapshot. Forms must use the generation they opened against. A restore requires the exact state shown before import. A replacement invalidates earlier drafts and permission callbacks, even if record IDs match. Report a save only after `WriteResult.Committed`. A scheduling failure does not undo a committed write.
+Amounts use whole rupiah in `Long` values. Totals use `BigInteger`. Transaction dates are instants. Subscription due dates and recording activity use local dates. `SubscriptionEngine` uses the subscription ID and due date to avoid duplicate renewal expenses.
 
-`NativeLedgerCodec` separates the storage envelope `nativeSchemaVersion: 2` from the numeric ledger `version: 7`. The envelope includes a generation, migration metadata, and a SHA-256 integrity check. The checksum does not encrypt the data. `LedgerFiles` verifies the staged bytes and checks the previous revision before it replaces `ledger.json` by atomic rename.
+## Files and recovery
 
-`Validation.kt` checks the entire ledger, including IDs, account references, transfer fields, budgets, and reminder assignments. Amounts use `Long` in whole Rupiah. `LedgerQueries` uses `BigInteger` for totals. `CalendarDates` separates transaction instants from local subscription dates. `SubscriptionEngine` uses `renewal_<subscriptionId>_<YYYY-MM-DD>` to prevent duplicate expenses when reconciliation runs again.
+With a connected folder, `LocalStorage` writes `Data.aureus` and regenerates `Transaksi.csv` for all months. Android document providers must support persistent read and write access and file renames. Folder replacement is not atomic across providers. `LedgerFolder` stages and verifies files and checks for conflicting revisions before replacement.
 
-The in-place upgrade must preserve the existing installation and its WebView profile:
+`BackupCodec` accepts backup format `7.0`. File operations limit UTF-8 backups to 16 MiB. A confirmed restore replaces the ledger and disables subscription notifications. The daily recording reminder has its own setting. Neither the full CSV nor a monthly report can restore a ledger. Treat all files as private. Checksums do not encrypt data.
 
-1. `LegacyWebStorageReader` reads the default `https://localhost` profile in the foreground. The temporary WebView blocks network access. A fresh install with no prior profile needs no WebView.
-2. The reader verifies the raw capture in `noBackupFilesDir/aureus/legacy-archive.json`. On retry it compares the archive with the live source. Background receivers must not start migration.
-3. `LegacyMigration` selects the newest present key from `aureusLedgerV6` through `aureusLedgerV3`. It uses the `transactions` and `subscriptions` arrays only if no combined ledger exists. A corrupt or unsupported ledger must not fall back to a mirror.
-4. If sources conflict, preserve both. If an upgrade finds missing, unreadable, or invalid data, enter recovery instead of writing an empty ledger. Show conversion notices for review before accepting changes. After a verified commit, subsequent launches must use `noBackupFilesDir/aureus/ledger.json`.
+The two non-exported file providers grant temporary read access to separate cache paths. Shared exports use `aureus-exports/`. The Android installer can read verified APKs under `aureus-update/verified/`.
 
-## Backup and file boundaries
+## GitHub Actions
 
-`BackupCodec` writes JSON `7.0` and accepts `2.0`, `3.0`, `4.0`, `5.0`, `6.0`, and `7.0`. These are file versions, not Android versions. Version `7.0` adds accounts, transfer details, favorites, budgets, the budget start day, and theme. The codec checks the export timestamp and declared counts and decodes its own output before returning it. Reject an invalid file as a whole. Confirmed restore replaces the ledger and disables reminder delivery. In-place migration preserves the stored preference.
+[Android quality gates](.github/workflows/android-build.yml) runs on branch pushes except changes limited to the listed documentation paths. CI uses Java 21, JVM target 17, minimum API 24, target and compile API 36, and Build Tools 36.0.0.
 
-`platform/BackupFiles.kt` limits UTF-8 backup imports and exports to 16 MiB. The raw migration archive and monthly CSV are not restorable backups. `CsvExport` quotes cells, uses CRLF and a UTF-8 BOM, and protects text against spreadsheet formulas. Treat all exports as sensitive. The Android document picker needs no broad storage permission. Two non-exported providers grant temporary read access to separate cache paths:
+1. The quality job uses Node.js 22.22.3 and npm 10.9.8. It runs `npm ci` and `npm run check` for release policy tests, branding, Android sources, and workflows. The npm audits, lockfile check, and SBOM cover tooling only.
+2. Gradle runs unit tests, lint, assembly, and manifest processing for debug and unsigned release builds. CI checks both merged manifests and APKs. The debug APK uses a different signer from the public APK.
+3. The [emulator job](.github/workflows/emulator.yml) checks startup, file handling, the updater, financial flows, persistence after restart, and reminders on API 36. The [manual preview](.github/workflows/android-preview.yml) is separate. It cannot publish a release.
 
-- `res/xml/file_paths.xml` exposes `aureus-exports/` for shared files.
-- `res/xml/update_paths.xml` exposes `aureus-update/verified/` for the Android installer.
+## Release procedure
 
-## Build and release checks
+Obtain release approval before pushing application changes to `main`. Only a push to that branch in `ratatulieoi/aureus-mobile` can sign and publish. A tag or preview does not start a release.
 
-`android/variables.gradle` sets minimum API 24, compile and target API 36, and Build Tools 36.0.0. CI runs the Gradle wrapper with Java 21. Java and Kotlin target JVM 17. `package.json` and `package-lock.json` describe Node tooling only. Their `2.5.6` version does not select the APK version.
+The display version comes from `AUREUS_VERSION_NAME` in `android/gradle.properties`. Android compares version codes, not display versions. Gradle defaults to `2005061`. CI calculates `2005060 + GITHUB_RUN_NUMBER` and uses the tag `v<versionName>-<versionCode>`.
 
-The [Android quality gates workflow](.github/workflows/android-build.yml) runs on branch pushes and pull requests. Tags and manual dispatch do not start a release. The workflow requires these checks in order:
-
-1. `quality` uses Node 22.22.3 and npm 10.9.8. `npm run check` covers the reference suites, policy tests, branding, Android source, and workflow validation. The npm audits, lockfile drift check, and tooling SBOM do not cover Android dependencies.
-2. The same job runs Gradle unit tests, lint, assembly, and manifest processing for debug and unsigned release builds. `scripts/assert-merged-manifest.mjs` checks both manifests. `scripts/release/verify-apk.sh` checks identity, version, alignment, and packaged assets. The debug APK is diagnostic only.
-3. The planned `emulator` gate covers app flows, restarts, screenshots, and a debug upgrade. Review the screenshots before merging. A debug upgrade cannot prove compatibility with the public APK.
-4. Only a push to `main` in `ratatulieoi/aureus-mobile` can proceed to `sign`, `upgrade`, and `publish`. The isolated signer checks the current commit and the tested artifact hash. It signs that APK without rebuilding it. Verification requires the same production signer as v2.5.6.
-5. `upgrade` must install the signed candidate over the public v2.5.6 APK and verify retained data after relaunch. Only `publish` has repository write access. It checks the current `main` commit, version order, tag, and asset hashes before making a draft public.
-
-The emulator and signed upgrade gates are pending. Do not treat a branch artifact or a successful build as a release.
-
-## Versioning and distribution
-
-`AUREUS_VERSION_NAME` in `android/gradle.properties` sets the visible `versionName` to `0.1.0`. Android orders updates by `versionCode`, not by this label. v2.5.6 used `2005006`. Gradle reserves `2005007` for local builds. `scripts/derive-version.mjs` adds `GITHUB_RUN_NUMBER` to `2005007` for CI. A new public build must exceed every previous public code.
-
-The native release target is [GitHub Releases](https://github.com/ratatulieoi/aureus-mobile/releases), under `v<versionName>-<versionCode>`. `scripts/release/publish.mjs` prepares `aureus.apk` and `update.json`. The metadata identifies the package, version, tag, APK size, SHA-256 digest, and release notes. The APK digest identifies one file. `scripts/release/verify-apk.sh` pins the public signer fingerprint across releases.
-
-v2.5.6 has no in-app updater. Its first native upgrade requires a manual, same-signer APK update. The native updater must compare version codes, then verify the downloaded APK against the metadata and installed signer. Automatic checks must not download or install an APK without user action. Android retains the final installation prompt. End-to-end verification is pending.
+1. The signing job checks the current main commit and the tested unsigned APK digest. It signs that APK without rebuilding it and verifies the package, version, signer, alignment, and contents.
+2. The upgrade job verifies the latest public APK and its metadata. It saves a transaction, restarts the app, installs the signed candidate in place, and checks the transaction after the update and another restart.
+3. Only the publication job has repository write access. It rechecks the main commit, the tested release tag and APK digest, version order, and release assets. It publishes `aureus.apk` and `update.json` on [GitHub Releases](https://github.com/ratatulieoi/aureus-mobile/releases).

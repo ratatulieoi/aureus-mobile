@@ -3,18 +3,18 @@ package com.aureus.moneytracking.domain
 import com.aureus.moneytracking.contract.*
 import java.text.Normalizer
 
+fun emptyLedger(): LedgerSnapshot = LedgerSnapshot(
+    transactions = emptyList(),
+    subscriptions = emptyList(),
+    categories = Categories.defaults(),
+    notifications = emptyList(),
+    notificationPreferences = NotificationPreferences(false),
+)
+
 internal object Categories {
-    fun starter() = CategoryCatalog(
+    fun defaults() = CategoryCatalog(
         income = immutable(listOf("Gaji", "Bonus")),
         expense = immutable(listOf("Makanan & Minuman", "Transportasi", "Belanja", "Tagihan", "Rumah Tangga")),
-    )
-
-    fun defaults() = CategoryCatalog(
-        income = immutable(listOf("Gaji", "Bonus", "Penjualan", "Investasi", "Freelance", "Pemasukan Lain")),
-        expense = immutable(listOf(
-            "Makanan & Minuman", "Transportasi", "Belanja", "Tagihan", "Kesehatan", "Hiburan",
-            "Pendidikan", "Rumah Tangga", "Komunikasi", "Lainnya",
-        )),
     )
 
     fun normalize(value: String): String = Normalizer.normalize(value, Normalizer.Form.NFKC)
@@ -43,7 +43,6 @@ internal object Categories {
 
     private fun checkReserved(type: TransactionType, name: String) {
         if (name.folded() == UNCATEGORIZED.folded()) invalid("category", "Nama $UNCATEGORIZED dikelola otomatis")
-        // A web catalog may already contain this name. Keep it on import but reserve it for new catalogs.
         if (type == TransactionType.EXPENSE && name.folded() == TRANSFER_FEE_CATEGORY.folded()) {
             invalid("category", "Kategori $TRANSFER_FEE_CATEGORY dikelola otomatis")
         }

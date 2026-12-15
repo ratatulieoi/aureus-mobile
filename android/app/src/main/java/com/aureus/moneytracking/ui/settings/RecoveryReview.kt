@@ -16,45 +16,17 @@ import com.aureus.moneytracking.ui.AppActions
 import com.aureus.moneytracking.ui.design.*
 import java.time.ZoneId
 
-internal fun LazyListScope.gate(state: LedgerState, actions: AppActions, enabled: Boolean) {
-    when (state) {
-        is LedgerState.MigrationReview -> {
-            item {
-                ScreenHeader("Tinjau data lama", showLogo = true)
-                val source = when (state.source) {
-                    "legacy-arrays" -> "Daftar transaksi dan langganan lama"
-                    "empty" -> "Penyimpanan lama tanpa catatan"
-                    else -> state.source
-                }
-                SectionLabel("Sumber: $source", Modifier.padding(vertical = 8.dp))
-                SupportingText("Aureus perlu menyesuaikan data ini sebelum bisa membukanya. Periksa setiap perubahan. Arsip asli tetap tersimpan.")
-            }
-            notices(state.notices)
-            item {
-                PrimaryButton("Setujui dan pindahkan data", { actions.acceptMigration(state) }, enabled = enabled)
-            }
-        }
-        is LedgerState.Recovery -> {
-            item {
-                ScreenHeader("Pemulihan data", showLogo = true)
-                InlineError(state.message, Modifier.padding(vertical = 8.dp))
-                SupportingText("Jangan hapus aplikasi atau datanya. Coba buka kembali data di perangkat ini sebelum memilih cadangan lain.")
-            }
-            notices(state.issues)
-            item { PrimaryButton("Coba lagi", actions::retry, enabled = enabled) }
-        }
-        else -> Unit
+internal fun LazyListScope.gate(state: LedgerState.Recovery, actions: AppActions, enabled: Boolean) {
+    item {
+        ScreenHeader("Pemulihan data", showLogo = true)
+        InlineError(state.message, Modifier.padding(vertical = 8.dp))
+        SupportingText("Jangan hapus aplikasi atau datanya. Coba buka kembali data di perangkat ini sebelum memilih cadangan lain.")
     }
-}
-
-private fun LazyListScope.notices(notices: List<MigrationNotice>) {
-    items(notices) { notice ->
-        LedgerRow(notice.message, subtitle = notice.path)
-    }
+    item { PrimaryButton("Coba lagi", actions::retry, enabled = enabled) }
 }
 
 @Composable
-internal fun SnapshotSummary(data: LedgerSnapshot, settings: Boolean = true) {
+internal fun SnapshotSummary(data: LedgerSnapshot) {
     SupportingText(
         "${data.transactions.size} transaksi, ${data.accounts.size} akun, ${data.templates.size} favorit\n" +
             "${data.categories.expense.size + data.categories.income.size} kategori, ${data.budgets.size} anggaran\n" +
@@ -62,9 +34,7 @@ internal fun SnapshotSummary(data: LedgerSnapshot, settings: Boolean = true) {
     )
     val latest = remember(data) { data.transactions.maxOfOrNull { it.date } }
     if (latest != null) SupportingText("Transaksi terakhir: ${latest.atZone(ZoneId.systemDefault()).toLocalDate()}.")
-    if (settings) {
-        SupportingText("Awal bulan tanggal ${data.monthStartDay}.")
-    }
+    SupportingText("Awal bulan tanggal ${data.monthStartDay}.")
 }
 
 @Composable
@@ -88,13 +58,12 @@ internal fun PreviewPage(
         item {
             ScreenHeader(if (openFolder == null) "Periksa cadangan" else "Data Aureus ditemukan", onBack = cancel)
             SectionLabel("Isi cadangan ${preview.version}", Modifier.padding(top = 20.dp, bottom = 8.dp))
-            SnapshotSummary(preview.snapshot, settings = preview.version == BACKUP_VERSION)
+            SnapshotSummary(preview.snapshot)
         }
         item {
             SectionLabel("Data yang akan diganti", Modifier.padding(top = 12.dp, bottom = 8.dp))
             when (expected) {
                 is LedgerState.Ready -> SnapshotSummary(expected.snapshot)
-                is LedgerState.MigrationReview -> SupportingText("Aureus akan memakai cadangan ini, bukan data lama dari ${expected.source}.")
                 else -> SupportingText("Aureus belum bisa memeriksa jumlah data di perangkat ini. Pemulihan mengganti data tersebut, bukan menggabungkannya.")
             }
         }
@@ -120,7 +89,7 @@ internal fun PreviewPage(
             title = { Text("Ganti semua data?") },
             text = {
                 Text(
-                    "Semua data Aureus saat ini akan diganti dengan isi cadangan. Notifikasi pengingat akan dinonaktifkan. Tindakan ini tidak bisa dibatalkan.",
+                    "Semua data Aureus saat ini akan diganti dengan isi cadangan. Pengingat langganan akan dinonaktifkan. Tindakan ini tidak bisa dibatalkan.",
                     Modifier.verticalScroll(rememberScrollState()),
                 )
             },

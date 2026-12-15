@@ -28,7 +28,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.aureus.moneytracking.contract.LedgerState
-import com.aureus.moneytracking.contract.ThemeMode
 import com.aureus.moneytracking.ui.accounts.AccountsScreen
 import com.aureus.moneytracking.ui.accounts.BudgetsScreen
 import com.aureus.moneytracking.ui.design.AureusTheme
@@ -41,8 +40,10 @@ import com.aureus.moneytracking.ui.entry.TransactionScreen
 import com.aureus.moneytracking.ui.history.HistoryScreen
 import com.aureus.moneytracking.ui.history.ReportsScreen
 import com.aureus.moneytracking.ui.home.HomeScreen
+import com.aureus.moneytracking.ui.home.HomeData
+import com.aureus.moneytracking.ui.history.HistoryView
+import com.aureus.moneytracking.ui.history.MonthReport
 import com.aureus.moneytracking.ui.settings.CategoriesScreen
-import com.aureus.moneytracking.ui.settings.RecoveryScreen
 import com.aureus.moneytracking.ui.settings.SettingsScreen
 import com.aureus.moneytracking.ui.subscriptions.RemindersScreen
 import com.aureus.moneytracking.ui.subscriptions.SubscriptionsScreen
@@ -50,7 +51,6 @@ import com.aureus.moneytracking.ui.updates.UpdatePrompt
 import com.aureus.moneytracking.update.UpdateState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.collectLatest
 
 @Composable
 internal fun AureusApp(model: AureusViewModel, updates: StateFlow<UpdateState>, window: Window) {
@@ -88,13 +88,13 @@ internal fun AureusApp(model: AureusViewModel, updates: StateFlow<UpdateState>, 
                     LedgerState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator()
                     }
-                    is LedgerState.MigrationReview, is LedgerState.Recovery -> RecoveryScreen(ledger, actions, shell.busy)
+                    is LedgerState.Recovery -> BackupPage(ledger, actions, shell.busy)
                     is LedgerState.Ready -> key(ledger.generation) {
                         val nav = checkNotNull(route)
                         val clock = shell.frame.clock
                         val state = ScreenState(
                             ledger, clock.now, clock.zone, nav.activeType, nav.period, nav.history(clock.month),
-                            nav.reportMonth(clock.month), update, shell.busy, shell.frame.blocked,
+                            nav.reportMonth(clock.month), update, shell.busy, shell.frame.blocked, shell.pendingStreak ?: ledger.snapshot.showStreak,
                         )
                         LocalStorageGate(state, actions) {
                             Box(Modifier.fillMaxSize()) {
@@ -106,7 +106,7 @@ internal fun AureusApp(model: AureusViewModel, updates: StateFlow<UpdateState>, 
                     }
                 }
             }
-            FeedbackHost(model.commits, shell)
+            FeedbackHost(model.commits, model.state, shell)
             shell.failure?.let { error ->
                 AlertDialog(
                     onDismissRequest = model::dismissFailure,
@@ -133,6 +133,17 @@ private fun Screens(state: ScreenState, nav: Navigation, actions: AppActions, se
     val context = LocalContext.current
     val privacy = remember(context) { context.getSharedPreferences("display", android.content.Context.MODE_PRIVATE) }
     var hidden by remember(privacy) { mutableStateOf(privacy.getBoolean("hideAmounts", false)) }
+    // Keep one result per tab in memory. Never put transactions in the saved-state Bundle.
+    val book = state.snapshot
+    val home = remember(book.transactions, book.categories, book.budgets, book.monthStartDay, state.today, state.zone, state.period) {
+        mutableStateOf<Result<HomeData>?>(null)
+    }
+    val history = remember(book.transactions, book.accounts, book.categories, state.today, state.zone, state.history) {
+        mutableStateOf<Result<HistoryView>?>(null)
+    }
+    val report = remember(book.transactions, book.categories, book.budgets, book.monthStartDay, state.today, state.zone, state.reportMonth) {
+        mutableStateOf<Result<MonthReport>?>(null)
+    }
     val holder = rememberSaveableStateHolder()
     var previous by remember { mutableStateOf(nav.stack) }
     SideEffect {
@@ -144,8 +155,11 @@ private fun Screens(state: ScreenState, nav: Navigation, actions: AppActions, se
         if (previousRoute.stack.size > nav.stack.size || previousRoute.visibleTab.ordinal > nav.visibleTab.ordinal) -1 else 1
     }
     SideEffect { previousRoute = nav }
-    val progress = remember(nav.screenKey) { Animatable(if (previousRoute.screenKey == nav.screenKey) 1f else 0f) }
-    LaunchedEffect(progress) { progress.animateTo(1f, tween(255)) }
+    val motion = motionEnabled()
+    val progress = remember(nav.screenKey, motion) {
+        Animatable(if (!motion || previousRoute.screenKey == nav.screenKey) 1f else 0f)
+    }
+    LaunchedEffect(progress) { if (progress.value < 1f) progress.animateTo(1f, tween(255)) }
     val transition = Modifier.graphicsLayer {
         translationX = direction * 18.dp.toPx() * (1f - progress.value)
         alpha = .55f + .45f * progress.value
@@ -176,7 +190,7 @@ private fun Screens(state: ScreenState, nav: Navigation, actions: AppActions, se
             selected = nav.visibleTab,
             onSelect = { focus.clearFocus(force = true); select(it) },
             onAdd = { focus.clearFocus(force = true); actions.entry(EntryRequest.New(state.activeType)) },
-            dynamicEffects = motionEnabled(),
+            dynamicEffects = motion,
         ) { clearance ->
             val tab = nav.visibleTab
             Box(Modifier.fillMaxSize().then(transition).pointerInput(tab, imeVisible) {
@@ -196,13 +210,13 @@ private fun Screens(state: ScreenState, nav: Navigation, actions: AppActions, se
             }) {
                 holder.SaveableStateProvider(nav.screenKey) {
                     when (tab) {
-                        DockTab.HOME -> HomeScreen(state, actions, clearance, hidden) {
+                        DockTab.HOME -> HomeScreen(state, actions, clearance, hidden, home) {
                             hidden = !hidden
                             privacy.edit().putBoolean("hideAmounts", hidden).apply()
                         }
-                        DockTab.HISTORY -> HistoryScreen(state, actions, clearance)
+                        DockTab.HISTORY -> HistoryScreen(state, actions, clearance, history)
                         DockTab.SUBSCRIPTIONS -> SubscriptionsScreen(state, actions, clearance)
-                        DockTab.REPORTS -> ReportsScreen(state, actions, clearance)
+                        DockTab.REPORTS -> ReportsScreen(state, actions, clearance, report)
                     }
                 }
             }

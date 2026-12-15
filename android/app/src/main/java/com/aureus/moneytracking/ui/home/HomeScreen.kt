@@ -96,17 +96,18 @@ internal val HomePaper: Color
     @Composable get() = MaterialTheme.colorScheme.surface
 
 @Composable
-fun HomeScreen(state: ScreenState, actions: AppActions, bottomPadding: Dp, hidden: Boolean, onHide: () -> Unit) {
+internal fun HomeScreen(
+    state: ScreenState, actions: AppActions, bottomPadding: Dp, hidden: Boolean,
+    result: MutableState<Result<HomeData>?>, onHide: () -> Unit,
+) {
     val snapshot = state.snapshot
     val seed = rememberSaveable { Random.nextInt() }
     var picker by rememberSaveable(state.ready.generation) { mutableStateOf(false) }
     var voice by rememberSaveable { mutableStateOf(false) }
     var detailId by rememberSaveable(state.ready.generation) { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
-    // Chart preferences and check-ins don't change the ledger calculations or interrupt the sky animation.
-    val result = remember(snapshot.transactions, snapshot.categories, snapshot.budgets, snapshot.monthStartDay,
-        state.period, state.today, state.zone, attempt) { mutableStateOf<Result<HomeData>?>(null) }
-    LaunchedEffect(result) {
+    LaunchedEffect(result, attempt) {
+        if (result.value?.isSuccess == true) return@LaunchedEffect
         result.value = try {
             Result.success(withContext(Dispatchers.Default) {
                 homeData(snapshot, EXPENSE, state.period, state.now, state.zone)

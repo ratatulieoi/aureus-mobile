@@ -8,7 +8,7 @@ import android.util.AtomicFile
 import com.aureus.moneytracking.contract.*
 import com.aureus.moneytracking.domain.BackupCodec
 import com.aureus.moneytracking.domain.CsvExport
-import com.aureus.moneytracking.migration.LegacyMigration
+import com.aureus.moneytracking.domain.emptyLedger
 import com.aureus.moneytracking.platform.checkBackupSize
 import java.io.File
 import java.io.IOException
@@ -204,10 +204,9 @@ internal class LocalStorage private constructor(private val context: Context) {
     private fun sync(ready: LedgerState.Ready, zone: ZoneId) {
         var link = read()
         if (link == null) {
-            // A fresh install also has a verified ledger and archive, but no migrated source.
             val native = NativeLedgerCodec.decode(File(context.noBackupFilesDir, "aureus/ledger.json").readText())
             if (native.generation != ready.generation) throw IOException()
-            if (native.migration.sourceKey == "empty" && ready.snapshot == LegacyMigration.prepare(emptyMap(), zone).snapshot) {
+            if (ready.snapshot == emptyLedger()) {
                 mutable.value = StorageStatus(welcome = true)
                 return
             }
@@ -215,7 +214,7 @@ internal class LocalStorage private constructor(private val context: Context) {
         }
         if (link.generation != ready.generation) {
             select(Link(ready.generation))
-            if (link.tree != null) failed("Data diganti di perangkat. Folder lama tidak diubah. Pilih folder penyimpanan lagi.")
+            if (link.tree != null) failed("Data di perangkat sudah diganti. Isi folder tidak berubah. Pilih kembali folder penyimpanan.")
             return
         }
         val tree = link.tree
@@ -235,7 +234,7 @@ internal class LocalStorage private constructor(private val context: Context) {
             link = save(link.copy(data = recovered, pendingData = null))
         }
         val disk = folder.current(dir)
-        if (disk?.revision != link.data) throw FolderProblem("Data di folder berubah. Periksa versi folder lewat Buka data lama atau simpan ke folder lain.")
+        if (disk?.revision != link.data) throw FolderProblem("Data di folder berubah. Pilih Buka data dari folder untuk memeriksanya atau simpan data perangkat ke folder lain.")
         if (disk?.preview?.snapshot != snapshot) {
             val data = BackupCodec.encode(snapshot, Instant.now()).encodeToByteArray(throwOnInvalidSequence = true)
             checkBackupSize(data.size)

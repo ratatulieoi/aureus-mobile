@@ -38,8 +38,6 @@ internal class LedgerSession(
     private val ordering = Mutex()
     private var frame = LedgerFrame()
 
-    suspend fun readArchive() = repository.readLegacyArchive()
-
     suspend fun refresh(retry: Boolean = false): LedgerFrame = ordering.withLock {
         // Returning from the document picker must not replace the exact Recovery object under review.
         if (frame.ledger === LedgerState.Loading || retry) repository.initialize()
@@ -56,6 +54,11 @@ internal class LedgerSession(
         } else repository.operation()
         val current = repository.state.value
         if (result is WriteResult.Rejected) {
+            frame = frame.copy(ledger = current)
+        } else if (current is LedgerState.Ready && before != null && current.generation == before.generation &&
+            current.snapshot.showStreak != before.snapshot.showStreak) {
+            // A chart switch only changes the display preference, never a reminder or payment date.
+            storage?.schedule(current, frame.clock.zone)
             frame = frame.copy(ledger = current)
         } else {
             val ready = current as? LedgerState.Ready

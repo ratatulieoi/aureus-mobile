@@ -172,9 +172,10 @@ internal fun EntryDetails(
                             .then(if (active) Modifier.border(2.dp, Color(0xFF256CA6), shape) else Modifier)
                             .selectable(active, enabled = !state.busy, role = Role.RadioButton, onClick = { onCategory(name) })
                             .semantics { contentDescription = name }
-                            .padding(horizontal = 4.dp, vertical = if (LocalConfiguration.current.screenHeightDp >= 760) 11.dp else 7.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            AwanArt(categoryArt(state.snapshot, name, form.type), Modifier.size(if (LocalConfiguration.current.screenHeightDp <= 730) 30.dp else 43.dp))
+                            .heightIn(min = 72.dp)
+                            .padding(horizontal = 4.dp, vertical = 7.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
+                            AwanArt(categoryArt(state.snapshot, name, form.type), Modifier.size(30.dp))
                             Text(if (name == "Makanan & Minuman") "Makanan" else name, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
                         }
@@ -252,9 +253,9 @@ internal fun ChoiceSheet(
     ) {
         if (category) {
             val names = Categories.list(state.snapshot.categories, form.type)
-            val legacy = original?.takeIf { it.type == form.type }?.category?.takeUnless { it in names }
-            (listOfNotNull(legacy) + names).forEach { name ->
-                LedgerRow(if (name == legacy) "$name (lama)" else name, art = categoryArt(state.snapshot, name, form.type),
+            val retained = original?.takeIf { it.type == form.type }?.category?.takeUnless { it in names }
+            (listOfNotNull(retained) + names).forEach { name ->
+                LedgerRow(if (name == retained) "$name (sebelumnya)" else name, art = categoryArt(state.snapshot, name, form.type),
                     onClick = if (state.busy) null else ({ onChange(form.copy(category = name)) })) {
                     if (name == form.category) Icon(Icons.Outlined.Check, "Dipilih")
                 }

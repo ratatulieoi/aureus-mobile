@@ -38,15 +38,11 @@ internal fun identifier(value: String, path: String, max: Int = 128): String = r
     if (!validId.matches(it)) invalid(path, "ID tidak valid")
 }
 
-internal fun integer(value: JsonElement, path: String, min: Long, max: Long, strings: Boolean = false): Long {
+internal fun integer(value: JsonElement, path: String, min: Long, max: Long): Long {
     val primitive = value as? JsonPrimitive ?: invalid(path, "harus berupa bilangan bulat")
-    val token = if (primitive.isString) {
-        val text = primitive.content.jsTrim()
-        if (!strings || text.isEmpty() || text.any { it !in '0'..'9' }) invalid(path, "harus berupa digit lengkap")
-        text
-    } else primitive.content
+    if (primitive.isString) invalid(path, "harus berupa bilangan bulat")
     val decimal = try {
-        BigDecimal(token)
+        BigDecimal(primitive.content)
     } catch (_: NumberFormatException) {
         invalid(path, "bilangan tidak valid")
     }

@@ -113,7 +113,7 @@ internal fun CategoryRank(
 ) {
     val colors = MaterialTheme.colorScheme
     val label = category.name.categoryLabel
-    Row(Modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(20.dp))
+    Row(Modifier.fillMaxWidth()
         .selectable(expanded, role = Role.Button, onClick = toggle)
         .heightIn(min = 57.dp).padding(horizontal = 15.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {

@@ -5,11 +5,9 @@ variant=$1
 apk=$2
 tools="${ANDROID_HOME:?}/build-tools/36.0.0"
 production_signer=e0c802402cdebe3f01d47781052ff5289be9bcbac79b9a786431c5e313fad133
-migration=assets/migration/legacy-webstorage.html
 
 case "$variant" in
   debug|unsigned|signed|previous) ;;
-  legacy) VERSION_NAME=2.5.6; VERSION_CODE=2005006 ;;
   *) echo 'Unknown APK variant' >&2; exit 1 ;;
 esac
 
@@ -22,15 +20,17 @@ if [[ "$variant" != debug && "$badging" == *application-debuggable* ]]; then
   exit 1
 fi
 
-# Historical releases may ship a different revision of the migration reader.
-if [[ "$variant" != legacy && "$variant" != previous ]]; then
+# Enforce the current packaging policy on every artifact built by this workflow.
+if [[ "$variant" != previous ]]; then
   entries=$(unzip -Z1 "$apk")
-  grep -Fxq 'assets/migration/legacy-webstorage.html' <<< "$entries"
-  unzip -p "$apk" "$migration" | cmp - "android/app/src/main/$migration"
-  if grep -Fvx "$migration" <<< "$entries" | grep -Ei '^assets/(public/|capacitor\.(config|plugins)\.json$)|\.(html?|m?js|cjs|css|wasm)$' > /dev/null; then
-    echo 'Native APK contains an obsolete web runtime or an extra web document' >&2
+  if grep -Ei '^res/xml/config\.xml$|^assets/(public/|capacitor\.)|\.(html?|xhtml|[cm]?js|css|wasm|webmanifest)$' <<< "$entries" > /dev/null; then
+    echo 'Native APK contains web assets' >&2
     exit 1
   fi
+  unzip -p "$apk" 'classes*.dex' | LC_ALL=C awk '
+    /com[.\/](capacitorjs|getcapacitor)[.\/]/ { print "Native APK contains Capacitor code" > "/dev/stderr"; exit 1 }
+    END { if (!NR) exit 1 }
+  '
   "$tools/zipalign" -c -P 16 4 "$apk"
 fi
 

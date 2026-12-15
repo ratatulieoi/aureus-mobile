@@ -67,7 +67,7 @@ jobs:
       - name: Install exact tooling graph
         run: npm ci
 
-      - name: Check native policies, reference cases, and release helpers
+      - name: Check native policies and release helpers
         run: npm run check
 
       - name: Audit retained npm tooling, not APK dependencies
@@ -220,7 +220,6 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /scripts/release/verify-apk.sh
-            /android/app/src/main/assets/migration/legacy-webstorage.html
 
       - name: Verify production signer, package, version, and assets
         id: verify
@@ -241,7 +240,7 @@ jobs:
           retention-days: 14
 
   upgrade:
-    name: Prove signed upgrades from v2.5.6 and the previous native release
+    name: Prove signed upgrade from the latest public native release
     needs: sign
     outputs:
       baseline: ${{ steps.upgrade.outputs.baseline }}
@@ -256,6 +255,11 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+
+      - name: Setup Node.js for native release verification
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22.22.3'
 
       - name: Setup Java 21
         uses: actions/setup-java@d7793b545071e98d581d3bf084a51c3213318a07 # v4.9.0
@@ -282,7 +286,7 @@ jobs:
           echo "EVIDENCE=$EVIDENCE" >> "$GITHUB_ENV"
           bash scripts/emulator/boot.sh
 
-      - name: Verify signed APKs and retained data for each upgrade path
+      - name: Verify signed APKs and retained data after the upgrade
         id: upgrade
         env:
           SIGNED_SHA256: ${{ needs.sign.outputs.sha256 }}

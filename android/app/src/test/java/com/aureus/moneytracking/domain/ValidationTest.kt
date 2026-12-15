@@ -29,8 +29,8 @@ class ValidationTest {
         assertThrows(BackupValidationException::class.java) { validateLedger(snapshot) }
     }
 
-    @Test fun digitStringsAreOptInAndDecimalsNeverRoundToWholeRupiah() {
-        assertEquals(999_999_999_999_999L, integer(JsonPrimitive(" 999999999999999 "), "amount", 1, MAX_AMOUNT, true))
+    @Test fun rejectsDigitStringsAndNeverRoundsDecimalsToWholeRupiah() {
+        assertEquals(999_999_999_999_999L, integer(JsonPrimitive(MAX_AMOUNT), "amount", 1, MAX_AMOUNT))
         assertEquals(-1L, integer(JsonPrimitive(-1), "openingBalance", -MAX_AMOUNT, MAX_AMOUNT))
         assertEquals(3L, integer(JsonPrimitive(3.0), "amount", 1, MAX_AMOUNT))
         assertThrows(BackupValidationException::class.java) { integer(JsonPrimitive("100"), "amount", 1, MAX_AMOUNT) }
@@ -38,7 +38,7 @@ class ValidationTest {
             JsonNull, JsonPrimitive(false), JsonPrimitive(12.5), JsonPrimitive(0), JsonPrimitive(1_000_000_000_000_000L),
             JsonPrimitive(""), JsonPrimitive("100abc"), JsonPrimitive("1,000"), JsonPrimitive("1.000"),
             JsonPrimitive("+1"), JsonPrimitive("-1"), JsonPrimitive("1e3"), JsonPrimitive("NaN"),
-        )) assertThrows(BackupValidationException::class.java) { integer(bad, "amount", 1, MAX_AMOUNT, true) }
+        )) assertThrows(BackupValidationException::class.java) { integer(bad, "amount", 1, MAX_AMOUNT) }
     }
 
     @Test fun theMainAccountIsRequiredAndEveryReferenceProtectsItsAccountFromDeletion() {

@@ -25,7 +25,7 @@ private const val JSON = "application/json"
 private const val MAX_BACKUP_BYTES = 16 * 1024 * 1024
 
 internal fun checkBackupSize(bytes: Int) {
-    if (bytes > MAX_BACKUP_BYTES) throw BackupValidationException("Ukuran backup melebihi batas 16 MiB.")
+    if (bytes > MAX_BACKUP_BYTES) throw BackupValidationException("Ukuran cadangan melebihi batas 16 MiB.")
 }
 
 internal fun readBackupBytes(input: InputStream): ByteArray {
@@ -47,10 +47,10 @@ internal fun readBackupText(input: InputStream): String {
     val text = try {
         bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
     } catch (_: CharacterCodingException) {
-        throw BackupValidationException("Berkas backup harus menggunakan UTF-8.")
+        throw BackupValidationException("Berkas cadangan harus menggunakan UTF-8.")
     }
     if (text.firstOrNull { it !in " \r\n\t" } != '{') {
-        throw BackupValidationException("Pilih berkas backup JSON Aureus.")
+        throw BackupValidationException("Pilih berkas Data.aureus.")
     }
     return text
 }
@@ -72,11 +72,7 @@ class BackupFiles(context: Context) {
     }
 
     suspend fun shareBackup(snapshot: LedgerSnapshot): Intent = fileIO {
-        share(backup(snapshot), "aureus-backup-", ".json", JSON, "Bagikan backup Aureus")
-    }
-
-    suspend fun shareArchive(raw: String): Intent = fileIO {
-        share(raw.encodeToByteArray(throwOnInvalidSequence = true), "aureus-arsip-", ".json", JSON, "Bagikan arsip pemulihan Aureus")
+        share(backup(snapshot), "Data-", ".aureus", JSON, "Bagikan cadangan Aureus")
     }
 
     suspend fun shareCsv(snapshot: LedgerSnapshot, month: YearMonth, zone: ZoneId = ZoneId.systemDefault()): Intent = fileIO {
@@ -84,8 +80,6 @@ class BackupFiles(context: Context) {
     }
 
     suspend fun saveBackup(uri: Uri, snapshot: LedgerSnapshot) = fileIO { save(uri, backup(snapshot)) }
-
-    suspend fun saveArchive(uri: Uri, raw: String) = fileIO { save(uri, raw.encodeToByteArray(throwOnInvalidSequence = true)) }
 
     suspend fun saveCsv(uri: Uri, snapshot: LedgerSnapshot, month: YearMonth, zone: ZoneId = ZoneId.systemDefault()) = fileIO {
         save(uri, csv(snapshot, month, zone))
@@ -136,7 +130,7 @@ class BackupFiles(context: Context) {
         try {
             block()
         } catch (failure: OutOfMemoryError) {
-            throw IOException("Memori tidak cukup untuk memproses berkas. Data lama tidak berubah.", failure)
+            throw IOException("Memori tidak cukup untuk memproses berkas. Data di perangkat tidak berubah.", failure)
         }
     }
 }

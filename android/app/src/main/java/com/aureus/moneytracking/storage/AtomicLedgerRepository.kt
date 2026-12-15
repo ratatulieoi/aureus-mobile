@@ -3,10 +3,6 @@ package com.aureus.moneytracking.storage
 import android.content.Context
 import com.aureus.moneytracking.contract.*
 import com.aureus.moneytracking.domain.*
-import com.aureus.moneytracking.migration.LegacyMigration
-import com.aureus.moneytracking.migration.LegacyWebSnapshot
-import com.aureus.moneytracking.migration.readCurrentLegacyValues
-import com.aureus.moneytracking.migration.readLegacyWebStorage
 import java.io.File
 import java.io.IOException
 import java.time.Instant
@@ -20,39 +16,39 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-internal class AtomicLedgerRepository(
-    private val files: LedgerFiles,
-    private val capture: suspend () -> LegacyWebSnapshot,
-    private val probe: suspend () -> Map<String, String>,
-) : LedgerRepository {
-    constructor(context: Context) : this(
-        LedgerFiles(File(context.noBackupFilesDir, "aureus")),
-        { readLegacyWebStorage(context) },
-        { readCurrentLegacyValues(context) },
-    )
+internal class AtomicLedgerRepository(private val files: LedgerFiles) : LedgerRepository {
+    constructor(context: Context) : this(LedgerFiles(File(context.noBackupFilesDir, "aureus")))
 
     private val mutex = Mutex()
     private val mutableState = MutableStateFlow<LedgerState>(LedgerState.Loading)
     override val state: StateFlow<LedgerState> = mutableState.asStateFlow()
     private var current: NativeLedger? = null
-    private var pending: NativeLedger? = null
     private var revision: DiskRevision? = null
 
-    override suspend fun initialize(allowLegacyMigration: Boolean): Unit = withContext(Dispatchers.IO) {
-        // A receiver cannot wait for a foreground WebView probe to finish.
-        if (allowLegacyMigration) mutex.lock() else if (!mutex.tryLock()) return@withContext
+    override suspend fun initialize(foreground: Boolean): Unit = withContext(Dispatchers.IO) {
+        if (foreground) mutex.lock() else if (!mutex.tryLock()) return@withContext
         try {
             val previous = state.value
-            if (previous is LedgerState.Ready || previous is LedgerState.MigrationReview) return@withContext
-            if (!allowLegacyMigration && previous is LedgerState.Recovery) return@withContext
+            if (previous is LedgerState.Ready || !foreground && previous is LedgerState.Recovery) return@withContext
             mutableState.value = LedgerState.Loading
             revision = null
-            open(allowLegacyMigration)
+            val initial = files.revision()
+            revision = initial
+            val saved = files.readLedger()?.let(NativeLedgerCodec::decode)
+            when {
+                saved != null -> {
+                    verifyDisk()
+                    publish(saved)
+                }
+                initial.established || initial.ledger != null -> throw IOException()
+                foreground -> commit(NativeLedger(emptyLedger()))
+                else -> recovery("Buka Aureus untuk menyiapkan data perangkat.")
+            }
         } catch (error: CancellationException) {
             recovery("Pembukaan data dibatalkan. Coba lagi.")
             throw error
         } catch (_: Exception) {
-            recovery("Data tidak dapat diverifikasi. Coba lagi atau pulihkan cadangan. Data lama tidak dihapus.")
+            recovery("Aureus tidak bisa memeriksa data di perangkat. Data tidak dihapus. Coba lagi atau pulihkan cadangan.")
         } catch (_: OutOfMemoryError) {
             recovery("Memori tidak cukup untuk membuka data. Tutup aplikasi lain lalu coba lagi.")
         } finally {
@@ -60,119 +56,13 @@ internal class AtomicLedgerRepository(
         }
     }
 
-    private suspend fun open(allowLegacyMigration: Boolean) {
-        val initial = files.revision()
-        revision = initial
-        val saved = files.readLedger()?.let(NativeLedgerCodec::decode)
-        if (saved == null && (initial.established || initial.ledger != null)) throw IOException()
-        if (saved?.generation == null && initial.archive?.ambiguous == true) throw IOException()
-        if (saved != null) {
-            val archive = saved.migration.archiveSha256?.let { digest ->
-                files.readArchive()?.takeIf { it.digest == digest } ?: throw IOException()
-            }
-            if (saved.generation != null) {
-                verifyDisk()
-                publish(saved)
-                return
-            }
-            if (allowLegacyMigration) {
-                upgradeFirstSchema(saved, archive)
-                return
-            }
-        } else if (allowLegacyMigration) {
-            val archive = captureArchive()
-            val candidate = LegacyMigration.prepare(archive.values, ZoneId.systemDefault())
-            val native = NativeLedger(candidate.snapshot, MigrationMetadata(candidate.source, archive.digest))
-            if (candidate.notices.isNotEmpty()) {
-                pending = native
-                mutableState.value = LedgerState.MigrationReview(candidate.source, candidate.notices)
-            } else commit(native)
-            return
-        }
-        recovery("Buka Aureus untuk menyelesaikan migrasi sebelum menjalankan pengingat.")
-    }
-
-    private suspend fun captureArchive(): LegacyArchive {
-        val before = checkNotNull(revision)
-        if (before.ledger != null) throw IOException()
-        val captured = capture()
-        if (captured.archiveFile.canonicalFile != files.archive.canonicalFile) throw IOException()
-        val after = files.revision()
-        // The reader may promote a lone AtomicFile backup to the base without changing its bytes.
-        val previous = before.archive
-        val promoted = previous?.backup != null && previous.base == null && previous.pending == null &&
-            after.archive == ArchiveRevision(previous.backup, null, null)
-        if (after.ledger != null || after.established || previous != null && previous != after.archive && !promoted) throw IOException()
-        revision = after
-        val archive = files.readArchive() ?: throw IOException()
-        if (archive.values != captured.values) throw IOException()
-        verifyDisk()
-        return archive
-    }
-
-    private suspend fun upgradeFirstSchema(saved: NativeLedger, archive: LegacyArchive?) {
-        val live = probe()
-        fun ledgerData(values: Map<String, String>) = values.filterKeys {
-            it.startsWith("aureusLedgerV") || it == "transactions" || it == "subscriptions"
-        }
-        // Schema 1 accepted native edits after archiving the web data.
-        // A changed web ledger can therefore be a second, independent history.
-        val webLedger = ledgerData(live)
-        if (webLedger.isNotEmpty() && webLedger != ledgerData(archive?.values.orEmpty())) {
-            recovery("Data aplikasi lama berbeda dari data perangkat. Kedua sumber disimpan. Periksa cadangan sebelum mengganti data.")
-            return
-        }
-        val theme = when (live["theme"] ?: archive?.values?.get("theme")) {
-            "light" -> ThemeMode.LIGHT
-            "dark" -> ThemeMode.DARK
-            else -> ThemeMode.SYSTEM
-        }
-        commit(NativeLedger(saved.snapshot.copy(theme = theme), saved.migration), replacement = true)
-    }
-
-    override suspend fun acceptMigration(expected: LedgerState.MigrationReview): WriteResult = lockedWrite {
-        val candidate = pending
-        if (state.value !== expected || candidate == null) return@lockedWrite stale()
-        try {
-            verifyDisk()
-            if (captureArchive().digest != candidate.migration.archiveSha256) throw IOException()
-        } catch (error: CancellationException) {
-            throw error
-        } catch (_: Exception) {
-            recovery("Sumber migrasi tidak dapat diverifikasi lagi. Coba buka ulang sebelum melanjutkan.")
-            return@lockedWrite stale()
-        }
-        commit(candidate)
-    }
-
-    override suspend fun readLegacyArchive(): String? = withContext(Dispatchers.IO) {
-        mutex.withLock {
-            try {
-                val archive = files.readArchive()
-                val digest = (current ?: pending)?.migration?.archiveSha256
-                if (digest != null && archive?.digest != digest) throw IOException()
-                archive?.raw
-            } catch (_: Exception) {
-                throw IOException("Arsip migrasi tidak dapat diverifikasi.")
-            } catch (_: OutOfMemoryError) {
-                throw IOException("Memori tidak cukup untuk membaca arsip migrasi.")
-            }
-        }
-    }
-
     override suspend fun restore(preview: BackupPreview, expected: LedgerState): WriteResult = lockedWrite {
         if (expected === LedgerState.Loading || state.value !== expected || revision == null) return@lockedWrite stale()
-        if (!NativeLedgerCodec.supportsBackup(preview.version)) invalid("backup.version", "versi cadangan tidak didukung")
+        if (preview.version != BACKUP_VERSION) invalid("backup.version", "versi cadangan tidak didukung")
         val decoded = FinancialJson.validateSnapshot(preview.snapshot)
-        val theme = if (preview.version == BACKUP_VERSION) decoded.theme else (current ?: pending)?.snapshot?.theme ?: decoded.theme
-        val snapshot = decoded.copy(notificationPreferences = NotificationPreferences(false), theme = theme)
+        val snapshot = decoded.copy(notificationPreferences = NotificationPreferences(false))
         verifyDisk()
-        val digest = if (expected is LedgerState.Recovery) {
-            // A confirmed replacement can detach an unreadable archive without selecting or modifying any file.
-            try { files.readArchive()?.digest } catch (_: Exception) { null }
-        } else (current ?: pending)?.migration?.archiveSha256
-        val metadata = MigrationMetadata("backup:${preview.version}", digest)
-        commit(NativeLedger(snapshot, metadata), replacement = true, recoveryRestore = expected is LedgerState.Recovery)
+        commit(NativeLedger(snapshot), replacement = true, recoveryRestore = expected is LedgerState.Recovery)
     }
 
     override suspend fun reconcile(now: Instant, zone: ZoneId): WriteResult = lockedWrite {
@@ -434,13 +324,11 @@ internal class AtomicLedgerRepository(
 
     private fun publish(value: NativeLedger) {
         current = value
-        pending = null
-        mutableState.value = LedgerState.Ready(value.snapshot, checkNotNull(value.generation))
+        mutableState.value = LedgerState.Ready(value.snapshot, value.generation)
     }
 
     private fun recovery(message: String) {
         current = null
-        pending = null
-        mutableState.value = LedgerState.Recovery(message, emptyList())
+        mutableState.value = LedgerState.Recovery(message)
     }
 }

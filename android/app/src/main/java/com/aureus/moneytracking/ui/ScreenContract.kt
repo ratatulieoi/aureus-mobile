@@ -27,6 +27,7 @@ data class ScreenState(
     val update: UpdateState,
     val busy: Boolean,
     val blockedSubscriptionIds: List<String>,
+    val showStreak: Boolean,
 ) {
     val snapshot: LedgerSnapshot get() = ready.snapshot
     val today: LocalDate = now.atZone(zone).toLocalDate()
@@ -55,6 +56,7 @@ interface AppActions {
     fun setHistory(query: HistoryQuery)
     fun setReportMonth(month: YearMonth)
     fun setPeriod(period: LedgerPeriod)
+    fun setShowStreak(value: Boolean)
     fun setActiveType(type: TransactionType)
 
     /** The shell binds the displayed generation, reports errors and calls onCommitted on the main thread. */
@@ -64,8 +66,6 @@ interface AppActions {
         change: suspend LedgerRepository.(generation: String) -> WriteResult,
     )
 
-    fun acceptMigration(expected: LedgerState.MigrationReview)
     fun restore(preview: BackupPreview, expected: LedgerState)
-    suspend fun readLegacyArchive(): String?
     fun retry()
 }

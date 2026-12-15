@@ -17,7 +17,10 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import com.aureus.moneytracking.domain.BackupCodec
+import com.aureus.moneytracking.domain.emptyLedger
 import java.io.File
+import java.time.Instant
 import java.util.regex.Pattern
 import org.junit.Assert.*
 import org.junit.Before
@@ -244,7 +247,7 @@ class AureusRuntimeTest {
         visible(hasText("Versi terpasang ", substring = true))
         tap("Kembali")
         scroll(hasText("Penyimpanan lokal")).performClick()
-        scroll(hasText("Pemulihan dan arsip")).performClick()
+        scroll(hasText("Pemulihan data")).performClick()
         previewBackup()
         tap("Kembali")
         tap("Kembali")
@@ -261,13 +264,13 @@ class AureusRuntimeTest {
         }))
         try {
             // A different row count makes an accidental restore observable after cancellation.
-            val json = """{"version":"2.0","exportDate":"2025-01-01T00:00:00.000Z","transactionCount":0,"transactions":[]}"""
+            val json = BackupCodec.encode(emptyLedger(), Instant.now())
             checkNotNull(resolver.openOutputStream(uri)).use { it.write(json.toByteArray()) }
             visible(hasText("2 transaksi, 1 akun", substring = true))
             ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Pilih berkas cadangan"))
             tap("Pilih berkas cadangan")
             device.pickBackup(app, uri)
-            visible(hasText("Isi cadangan 2.0"))
+            visible(hasText("Isi cadangan 7.0"))
             visible(hasText("0 transaksi, 1 akun", substring = true))
             visible(hasText("2 transaksi, 1 akun", substring = true))
             ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Pulihkan cadangan"))

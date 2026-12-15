@@ -32,7 +32,10 @@ import com.aureus.moneytracking.contract.LedgerSnapshot
 import com.aureus.moneytracking.contract.LedgerState
 import com.aureus.moneytracking.platform.hasActivity
 import com.aureus.moneytracking.ui.design.*
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import java.time.LocalDateTime
@@ -51,7 +54,6 @@ internal fun feedback(before: LedgerSnapshot?, after: LedgerSnapshot, message: S
     val cue = when {
         row != null || (added && message == "Transaksi disimpan") -> Cue.Record
         before != null && before.checkIns != after.checkIns -> Cue.CheckIn
-        before != null && before.showStreak != after.showStreak -> Cue.Switch
         before != null && before.templates != after.templates -> Cue.Favorite
         before != null && !before.soundEnabled && after.soundEnabled -> Cue.Record
         message.endsWith("dihapus") -> Cue.Remove
@@ -64,40 +66,52 @@ internal fun feedback(before: LedgerSnapshot?, after: LedgerSnapshot, message: S
         while (day.minusDays(count.toLong()) in days) count++
         count
     }
-    return Feedback(if (cue == Cue.Switch) "" else message, cue, if (streak > 1) "$streak hari beruntun" else null)
+    return Feedback(message, cue, if (streak > 1) "$streak hari beruntun" else null)
 }
 
 private class Sounds(context: Context) {
     private val pool = SoundPool.Builder().setMaxStreams(3).setAudioAttributes(AudioAttributes.Builder()
-        .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build()
-    private val ids = Cue.entries.associateWith { pool.load(context, it.resource, 1) }
+        .setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build()
+    private val loaded = mutableMapOf<Int, CompletableDeferred<Boolean>>()
+    private val ids: Map<Cue, Int>
+
+    init {
+        // SoundPool posts completion to the main looper. Install the listener before loading any sample.
+        pool.setOnLoadCompleteListener { _, id, status -> loaded[id]?.complete(status == 0) }
+        ids = Cue.entries.associateWith { cue ->
+            pool.load(context, cue.resource, 1).also { id -> if (id != 0) loaded[id] = CompletableDeferred() }
+        }
+    }
     private var last = 0L
     private var recorded = 0L
-    fun play(cue: Cue) {
+    suspend fun play(cue: Cue, state: StateFlow<ShellState>) {
+        val id = ids.getValue(cue)
+        if (withTimeoutOrNull(500) { loaded[id]?.await() } != true) return
+        if ((state.value.frame.ledger as? LedgerState.Ready)?.snapshot?.soundEnabled != true) return
         val now = SystemClock.elapsedRealtime()
         if (cue == Cue.Record && now - recorded < 480) return
         if ((cue == Cue.Page || cue == Cue.Back || cue == Cue.Switch) && now - last < 130) return
-        if (cue == Cue.Record) recorded = now
-        last = now
-        pool.play(ids.getValue(cue), 1f, 1f, 1, 0, 1f)
+        if (pool.play(id, 1f, 1f, 1, 0, 1f) != 0) {
+            if (cue == Cue.Record) recorded = now
+            last = now
+        }
     }
     fun release() = pool.release()
 }
 
 @Composable
-internal fun BoxScope.FeedbackHost(events: Flow<Feedback>, shell: ShellState) {
+internal fun BoxScope.FeedbackHost(events: Flow<Feedback>, state: StateFlow<ShellState>, shell: ShellState) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val sounds = remember(context) { Sounds(context) }
     DisposableEffect(sounds) { onDispose { sounds.release() } }
-    val enabled by rememberUpdatedState((shell.frame.ledger as? LedgerState.Ready)?.snapshot?.soundEnabled == true)
     var event by remember { mutableStateOf<Feedback?>(null) }
-    LaunchedEffect(events, lifecycle) {
+    LaunchedEffect(events, lifecycle, sounds, state) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             try {
                 events.collectLatest { next ->
-                    if (enabled) sounds.play(next.cue)
                     event = next.takeIf { it.message.isNotEmpty() }
+                    sounds.play(next.cue, state)
                     delay(if (next.detail != null || next.message.length > 30) 3400 else 2200)
                     event = null
                 }

@@ -4,7 +4,6 @@ import com.aureus.moneytracking.contract.*
 import com.aureus.moneytracking.domain.Categories
 import com.aureus.moneytracking.storage.AtomicLedgerRepository
 import com.aureus.moneytracking.storage.LedgerFiles
-import com.aureus.moneytracking.storage.MigrationMetadata
 import com.aureus.moneytracking.storage.NativeLedger
 import com.aureus.moneytracking.storage.NativeLedgerCodec
 import java.io.File
@@ -38,7 +37,7 @@ class LedgerSessionTest {
         val dir = folder.newFolder()
         File(dir, "ledger.json").writeText(data)
         val files = LedgerFiles(dir, { from, to -> Files.move(from.toPath(), to.toPath(), REPLACE_EXISTING) }, {})
-        val repository = AtomicLedgerRepository(files, { error("unexpected migration") }, { error("unexpected probe") })
+        val repository = AtomicLedgerRepository(files)
         return LedgerSession(repository, scheduler) { LocalClock(now, ZoneOffset.UTC) }
     }
 
@@ -57,7 +56,7 @@ class LedgerSessionTest {
     }
 
     @Test fun editsReconcileBeforeSchedulingAndFailuresDoNotRepeatPayments() = runBlocking {
-        val ledger = NativeLedger(empty, MigrationMetadata("backup:$BACKUP_VERSION", null))
+        val ledger = NativeLedger(empty)
         val session = session(NativeLedgerCodec.encode(ledger))
         val original = session.refresh().ledger as LedgerState.Ready
         assertEquals(empty, synced.single())

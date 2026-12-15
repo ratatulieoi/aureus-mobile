@@ -48,12 +48,15 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 @Composable
-fun HistoryScreen(state: ScreenState, actions: AppActions, bottomPadding: Dp) {
+internal fun HistoryScreen(
+    state: ScreenState, actions: AppActions, bottomPadding: Dp, result: MutableState<Result<HistoryView>?>,
+) {
     val query = state.history
     val focus = LocalFocusManager.current
     var selected by rememberSaveable(state.ready.generation) { mutableStateOf<String?>(null) }
     LedgerList(
         state, query, bottomPadding, background = MaterialTheme.colorScheme.surfaceContainerHigh,
+        result = result,
         load = { historyView(state.snapshot, query, state.now, state.zone) },
         header = { data -> HistoryControls(state, actions, data) },
     ) { data ->

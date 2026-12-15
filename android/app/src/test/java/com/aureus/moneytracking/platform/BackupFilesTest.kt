@@ -34,9 +34,9 @@ class BackupFilesTest {
         for (invalid in listOf("", "\uFEFF \n", "[]", "\uFEFFTanggal,Jenis\r\n", "%PDF-1.7")) {
             assertThrows(BackupValidationException::class.java) { readBackupText(invalid.byteInputStream()) }
         }
-        val archive = """{"archiveVersion":1,"payload":"raw"}"""
-        val text = readBackupText(archive.byteInputStream())
-        assertEquals(archive, text)
+        val unrelated = """{"payload":"raw"}"""
+        val text = readBackupText(unrelated.byteInputStream())
+        assertEquals(unrelated, text)
         assertThrows(BackupValidationException::class.java) { BackupCodec.decode(text) }
     }
 

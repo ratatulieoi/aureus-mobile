@@ -21,9 +21,8 @@ class SettingsSafetyTest {
 
     @Test fun replacingEvenAnEqualStateInvalidatesTheReviewAtEveryGate() {
         val ready = LedgerState.Ready(data, "generation")
-        val recovery = LedgerState.Recovery("Tidak dapat dibaca", emptyList())
-        val migration = LedgerState.MigrationReview("aureusLedgerV6", emptyList())
-        for ((original, replacement) in listOf(ready to ready.copy(), recovery to recovery.copy(), migration to migration.copy())) {
+        val recovery = LedgerState.Recovery("Tidak dapat dibaca")
+        for ((original, replacement) in listOf(ready to ready.copy(), recovery to recovery.copy())) {
             val review = RestoreReview(preview, original)
             assertTrue(review.appliesTo(original))
             assertFalse(review.appliesTo(replacement))

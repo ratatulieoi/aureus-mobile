@@ -52,8 +52,18 @@ internal fun Modifier.glass(
 ): Modifier {
     var origin by remember { mutableStateOf(Offset.Zero) }
     val positioned = if (backdrop == null) this else onGloballyPositioned { origin = it.positionInRoot() }
-    return positioned.drawWithCache {
-        val button = selection == null
+    val currentSelection by rememberUpdatedState(selection)
+    val button = selection == null
+    val drawing = remember(backdrop, rows, button) {
+        Modifier.drawGlass(backdrop, rows, button, { origin }, { currentSelection?.invoke() })
+    }
+    return positioned.then(drawing)
+}
+
+private fun Modifier.drawGlass(
+    backdrop: Backdrop?, rows: Int, button: Boolean, origin: () -> Offset, selection: () -> GlassSelection?,
+): Modifier {
+    return drawWithCache {
         val radius = if (rows == 1) size.height / 2 else 30.dp.toPx()
         val bounds = Rect(Offset.Zero, size)
         val shape = Path().apply { addRoundRect(RoundRect(bounds, CornerRadius(radius))) }
@@ -65,19 +75,24 @@ internal fun Modifier.glass(
         } else null
         val strip = frost?.let { obtainGraphicsLayer().apply { renderEffect = it } }
         val filter = if (!button && strip != null && Build.VERSION.SDK_INT >= 33) SelectionFilter(density) else null
-        val bar = if (!button) obtainGraphicsLayer() else null
+        val bar = filter?.let { obtainGraphicsLayer() }
         val moving = filter?.let { obtainGraphicsLayer() }
         val mask = Path()
+        var recordedDelta = Offset.Unspecified
         onDrawWithContent {
             val sampled = strip != null && backdrop != null && drawContext.canvas.nativeCanvas.isHardwareAccelerated
             if (sampled) {
-                val delta = backdrop.screenOrigin - origin
-                strip.record(pixels) {
-                    translate(margin, margin) {
-                        scale(GlassScale, pivot = Offset.Zero) {
-                            translate(delta.x, delta.y) { drawLayer(backdrop.screen) }
+                // The strip references the live screen layer. Only its placement changes the recording.
+                val delta = backdrop.screenOrigin - origin()
+                if (delta != recordedDelta) {
+                    strip.record(pixels) {
+                        translate(margin, margin) {
+                            scale(GlassScale, pivot = Offset.Zero) {
+                                translate(delta.x, delta.y) { drawLayer(backdrop.screen) }
+                            }
                         }
                     }
+                    recordedDelta = delta
                 }
             }
             val tint = when {
@@ -86,7 +101,7 @@ internal fun Modifier.glass(
                 button -> Color(0xFF80C6FF)
                 else -> Color(0xFFEFF8FF)
             }
-            val state = selection?.invoke()
+            val state = selection()
             val pill = state?.bounds
             val lift = if (sampled && filter != null) state?.lift ?: 0f else 0f
             drawRoundRect(Color(0x1A224664), Offset(0f, 2.dp.toPx()), size, CornerRadius(radius))
@@ -99,17 +114,18 @@ internal fun Modifier.glass(
                 drawRect(tint)
             }
             clipPath(shape) {
-                if (pill != null && bar != null) {
+                if (pill != null) {
                     val corner = CornerRadius(pill.size.minDimension / 2f)
-                    // Compose the selection underneath the labels, then magnify that same composite.
-                    bar.record {
+                    fun DrawScope.drawBar() {
                         surface()
                         drawRoundRect(Color(0x9258B7FF).let { it.copy(alpha = it.alpha * (1f - lift)) },
                             pill.topLeft, pill.size, corner)
                         this@onDrawWithContent.drawContent()
                     }
-                    drawLayer(bar)
-                    if (lift > .01f && moving != null && Build.VERSION.SDK_INT >= 33) {
+                    if (lift > .01f && filter != null && bar != null && moving != null && Build.VERSION.SDK_INT >= 33) {
+                        // Only a raised lens needs a second copy of the composite.
+                        bar.record { drawBar() }
+                        drawLayer(bar)
                         val effect = filter.effect(pill.size, lift)
                         if (effect != null) {
                             moving.renderEffect = effect
@@ -120,7 +136,7 @@ internal fun Modifier.glass(
                             mask.addRoundRect(RoundRect(pill, corner))
                             clipPath(mask) { translate(pill.left, pill.top) { drawLayer(moving) } }
                         }
-                    }
+                    } else drawBar()
                     rim(pill, corner.x, selected = true, shine = true)
                 } else {
                     surface()
