@@ -1,13 +1,13 @@
 package com.aureus.moneytracking.ui.design
 
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.text.font.Font
+import com.aureus.moneytracking.R
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
@@ -20,56 +20,36 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aureus.moneytracking.contract.ThemeMode
 
 val PageGutter = 20.dp
-internal val Ink = Color(0xFF0D110E)
-private val Paper = Color(0xFFF7F5EF)
-private val Lime = Color(0xFFD7DF70)
-
+internal val Ink = Color(0xFF132D40)
+private val Paper = Color(0xFFFDFDF9)
 private val Day = lightColorScheme(
     background = Paper, onBackground = Ink,
-    surface = Paper, onSurface = Ink,
-    primary = Color(0xFF35502B), onPrimary = Color.White,
-    primaryContainer = Lime, onPrimaryContainer = Ink,
-    secondary = Color(0xFF526052), onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE3E9D9), onSecondaryContainer = Color(0xFF21301D),
-    tertiary = Color(0xFF236247), onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFD0EDDB), onTertiaryContainer = Color(0xFF103C2A),
-    error = Color(0xFFA62F29), onError = Color.White,
-    errorContainer = Color(0xFFFFE1DB), onErrorContainer = Color(0xFF691C19),
-    surfaceVariant = Color(0xFFE9E9DE), onSurfaceVariant = Color(0xFF526052),
-    surfaceBright = Color(0xFFFFFEF9), surfaceDim = Color(0xFFDCDCD3),
-    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF3F2EA),
-    surfaceContainer = Color(0xFFEEEDE4), surfaceContainerHigh = Color(0xFFE9E9DF),
-    surfaceContainerHighest = Color(0xFFE4E4DA),
-    outline = Color(0xFF70796C), outlineVariant = Color(0xFFD9DCD0),
-    inverseSurface = Ink, inverseOnSurface = Paper, inversePrimary = Lime,
+    surface = Paper, onSurface = Ink, surfaceTint = Color.Transparent,
+    primary = Color(0xFF1459A0), onPrimary = Color.White,
+    primaryContainer = Color(0xFF8FC9FC), onPrimaryContainer = Ink,
+    secondary = Color(0xFF365976), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFD9EDFF), onSecondaryContainer = Ink,
+    tertiary = Color(0xFF12745C), onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFD8F3E8), onTertiaryContainer = Color(0xFF104F3B),
+    error = Color(0xFFAD351D), onError = Color.White,
+    errorContainer = Color(0xFFFFE2D3), onErrorContainer = Color(0xFF812615),
+    surfaceVariant = Color(0xFFEDF2F4), onSurfaceVariant = Color(0xFF516373),
+    surfaceBright = Color.White, surfaceDim = Color(0xFFDFE6E7),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Paper,
+    surfaceContainer = Color(0xFFF0F6FA), surfaceContainerHigh = Color(0xFFE7F3FD),
+    surfaceContainerHighest = Color(0xFFDFEAF1),
+    outline = Color(0xFF697F91), outlineVariant = Color(0xFFDFE6E7),
+    inverseSurface = Ink, inverseOnSurface = Paper, inversePrimary = Color(0xFF8FC9FC),
 )
 
-private val Night = darkColorScheme(
-    background = Ink, onBackground = Paper,
-    surface = Ink, onSurface = Paper,
-    primary = Lime, onPrimary = Ink,
-    primaryContainer = Lime, onPrimaryContainer = Ink,
-    secondary = Color(0xFFBDC8BB), onSecondary = Ink,
-    secondaryContainer = Color(0xFF303D2F), onSecondaryContainer = Color(0xFFE7EFDE),
-    tertiary = Color(0xFF85CE9E), onTertiary = Ink,
-    tertiaryContainer = Color(0xFF173E2E), onTertiaryContainer = Color(0xFFC7F5D5),
-    error = Color(0xFFFFB4AA), onError = Color(0xFF5F1510),
-    errorContainer = Color(0xFF59201D), onErrorContainer = Color(0xFFFFDAD4),
-    surfaceVariant = Color(0xFF2C332B), onSurfaceVariant = Color(0xFFBDC8BB),
-    surfaceBright = Color(0xFF343C34), surfaceDim = Ink,
-    surfaceContainerLowest = Color(0xFF080B08), surfaceContainerLow = Color(0xFF151B16),
-    surfaceContainer = Color(0xFF1B221C), surfaceContainerHigh = Color(0xFF222A23),
-    surfaceContainerHighest = Color(0xFF2C342D),
-    outline = Color(0xFF919C8F), outlineVariant = Color(0xFF333C33),
-    inverseSurface = Paper, inverseOnSurface = Ink, inversePrimary = Color(0xFF35502B),
-)
+private val Headings = FontFamily(Font(R.font.manrope_750, FontWeight.Bold), Font(R.font.manrope_800, FontWeight.ExtraBold))
+private val Body = FontFamily(Font(R.font.jakarta_500, FontWeight.Medium), Font(R.font.jakarta_650, FontWeight.SemiBold), Font(R.font.jakarta_750, FontWeight.Bold))
 
 private fun type(size: Int, line: Int, weight: FontWeight, tracking: Float = 0f) = TextStyle(
-    fontFamily = FontFamily.SansSerif,
-    fontWeight = weight,
+    fontFamily = if (size >= 20) Headings else Body,
+    fontWeight = if (size >= 24) FontWeight.ExtraBold else if (size >= 20) FontWeight.Bold else weight,
     fontSize = size.sp,
     lineHeight = line.sp,
     letterSpacing = tracking.sp,
@@ -104,13 +84,8 @@ private val LedgerShapes = Shapes(
 )
 
 @Composable
-fun AureusTheme(mode: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -> Unit) {
-    val dark = when (mode) {
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
-    }
-    MaterialTheme(colorScheme = if (dark) Night else Day, typography = LedgerType, shapes = LedgerShapes) {
+fun AureusTheme(content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = Day, typography = LedgerType, shapes = LedgerShapes) {
         Surface(modifier = Modifier.fillMaxSize(), content = content)
     }
 }

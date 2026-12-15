@@ -44,13 +44,15 @@ class LegacyUpgradeTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             // This canonical v6 fixture has no normalization notices, so it must open without a gate.
             ui.waitUntil("Migrated expense categories", 120_000L) {
-                ui.onAllNodesWithText("Kopi & Roti").fetchSemanticsNodes().isNotEmpty()
+                ui.onAllNodes(hasText("Pengeluaran") and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
             }
+            ui.onNode(hasText("Pengeluaran") and hasClickAction()).performScrollTo().performClick()
             ui.onNodeWithText("Kopi & Roti").assertIsDisplayed()
-            ui.onNodeWithContentDescription("Pengaturan").assertIsDisplayed().performClick()
-            ui.onNode(hasText("Tema") and hasText("Gelap")).assertIsDisplayed()
-            ui.onNode(hasText("Pengingat langganan") and hasText("2 aturan pengingat")).assertIsDisplayed()
-            ui.onNodeWithText("Akun").performClick()
+            ui.onNodeWithContentDescription("Tutup").performClick()
+            ui.onNode(hasContentDescription("Pengaturan", substring = true)).performScrollTo().performClick()
+            ui.onNodeWithText("Animasi awan").performScrollTo().assertIsOn()
+            ui.onNode(hasText("Pengingat langganan") and hasText("2 aturan pengingat")).performScrollTo().assertIsDisplayed()
+            ui.onNodeWithText("Akun").performScrollTo().performClick()
             ui.onNode(hasText("Utama") and hasText("Rp4.320.917.765")).assertIsDisplayed()
             verifyFiles()
         }

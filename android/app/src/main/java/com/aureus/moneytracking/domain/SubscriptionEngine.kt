@@ -7,6 +7,11 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
+internal fun LedgerSnapshot.prependTransaction(row: Transaction) = copy(
+    transactions = listOf(row) + transactions,
+    checkIns = row.recordedOn?.let { checkIns - it } ?: checkIns,
+)
+
 internal data class RenewalResult(val snapshot: LedgerSnapshot, val blocked: List<String>)
 
 internal object SubscriptionEngine {
@@ -20,33 +25,67 @@ internal object SubscriptionEngine {
         snapshot: LedgerSnapshot,
         draft: SubscriptionDraft,
         id: String,
-        transactionId: String,
+        transactionId: String? = null,
         now: Instant,
         zone: ZoneId,
     ): LedgerSnapshot {
+        val local = now.truncatedTo(ChronoUnit.MILLIS).atZone(zone)
+        val today = local.toLocalDate()
+        val future = draft.startDate > today
         val next = CalendarDates.plus(draft.startDate, draft.cycleDays.toLong())
             ?: invalid("nextPaymentDate", "Tanggal jatuh tempo tidak valid")
         val subscription = Subscription(
-            id, draft.name.jsTrim(), draft.amount, draft.startDate, draft.cycleDays, next,
-            colors[snapshot.subscriptions.size % colors.size], draft.accountId,
+            id, draft.name.jsTrim(), draft.amount, draft.startDate, draft.cycleDays, if (future) draft.startDate else next,
+            colors[snapshot.subscriptions.size % colors.size], draft.accountId, manual = draft.manual, icon = draft.icon,
         )
-        val transactions = if (draft.createTransactionNow && draft.amount > 0) {
-            // Unlike manual entry, the first payment can be on a future start date.
-            val clock = now.truncatedTo(ChronoUnit.MILLIS).atZone(zone).toLocalTime()
-            val at = paymentTime(draft.startDate, clock, zone)
-            val first = Transaction(
-                transactionId, TransactionType.EXPENSE, draft.amount, "Langganan",
-                "Langganan Baru: ${subscription.name}", at, draft.accountId,
-            )
-            listOf(first) + snapshot.transactions
-        } else snapshot.transactions
-        return snapshot.copy(subscriptions = snapshot.subscriptions + subscription, transactions = transactions).checked()
+        val added = snapshot.copy(subscriptions = snapshot.subscriptions + subscription)
+        if (future || !draft.createTransactionNow || draft.amount == 0L) return added.checked()
+        val at = paymentTime(draft.startDate, local.toLocalTime(), zone)
+        val first = subscription.payment(draft.startDate, at, today, transactionId)
+        return added.prependTransaction(first).checked()
     }
 
-    fun update(snapshot: LedgerSnapshot, subscription: Subscription): LedgerSnapshot {
+    private fun Subscription.payment(
+        due: LocalDate, at: Instant, recordedOn: LocalDate? = null, transactionId: String? = null,
+    ): Transaction {
+        val label = if (due == startDate) "Langganan Baru" else "Perpanjangan"
+        return Transaction(
+            transactionId ?: "renewal_${id}_$due", TransactionType.EXPENSE, amount, "Langganan", "$label: $name", at, accountId,
+            recordedOn = recordedOn, subscriptionId = id,
+        )
+    }
+
+    fun renew(snapshot: LedgerSnapshot, id: String, now: Instant, zone: ZoneId): LedgerSnapshot {
+        val index = snapshot.subscriptionIndex(id)
+        val sub = snapshot.subscriptions[index]
+        if (!sub.manual || sub.paused) invalid("id", "Langganan tidak dapat diperpanjang secara manual")
+        val today = now.atZone(zone).toLocalDate()
+        val due = sub.nextPaymentDate
+        val next = CalendarDates.plus(maxOf(today, due), sub.cycleDays.toLong())
+            ?: invalid("nextPaymentDate", "Tanggal jatuh tempo tidak valid")
+        val subscriptions = snapshot.subscriptions.toMutableList()
+        subscriptions[index] = sub.copy(nextPaymentDate = next)
+        val renewed = snapshot.copy(subscriptions = subscriptions)
+        val payment = sub.payment(due, now.truncatedTo(ChronoUnit.MILLIS), today)
+        if (sub.amount == 0L || snapshot.transactions.any { it.id == payment.id }) return renewed.checked()
+        return renewed.prependTransaction(payment).checked()
+    }
+
+    fun update(snapshot: LedgerSnapshot, subscription: Subscription, today: LocalDate = LocalDate.now()): LedgerSnapshot {
         val index = snapshot.subscriptionIndex(subscription.id)
         val subscriptions = snapshot.subscriptions.toMutableList()
-        subscriptions[index] = subscription.copy(name = subscription.name.jsTrim())
+        var updated = subscription.copy(name = subscription.name.jsTrim())
+        val due = updated.nextPaymentDate
+        if (subscriptions[index].paused && !updated.paused && !updated.manual && due <= today) {
+            // Resume on the original cycle without charging for the paused interval.
+            if (updated.cycleDays !in 1..36_600 || due < updated.startDate || due.year !in 1..9999) {
+                invalid("nextPaymentDate", "Jadwal langganan tidak valid")
+            }
+            val skip = (ChronoUnit.DAYS.between(due, today) / updated.cycleDays + 1) * updated.cycleDays
+            val next = CalendarDates.plus(due, skip) ?: invalid("nextPaymentDate", "Tanggal jatuh tempo tidak valid")
+            updated = updated.copy(nextPaymentDate = next)
+        }
+        subscriptions[index] = updated
         return snapshot.copy(subscriptions = subscriptions).checked()
     }
 
@@ -119,7 +158,7 @@ internal object SubscriptionEngine {
         val ids = snapshot.transactions.mapTo(mutableSetOf()) { it.id }
         val subscriptions = snapshot.subscriptions.map { subscription ->
             var due = subscription.nextPaymentDate
-            if (due > today) return@map subscription
+            if (subscription.paused || subscription.manual || due > today) return@map subscription
             val planned = mutableListOf<Transaction>()
             var occurrences = 0
             while (due <= today && occurrences < MAX_RENEWALS) {
@@ -130,10 +169,7 @@ internal object SubscriptionEngine {
                     break
                 }
                 if (subscription.amount > 0) {
-                    planned += Transaction(
-                        "renewal_${subscription.id}_$due", TransactionType.EXPENSE, subscription.amount,
-                        "Langganan", "Perpanjangan: ${subscription.name}", at, subscription.accountId,
-                    )
+                    planned += subscription.payment(due, at)
                 }
                 occurrences++
                 due = next

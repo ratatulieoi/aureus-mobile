@@ -4,6 +4,11 @@ import com.aureus.moneytracking.contract.*
 import java.text.Normalizer
 
 internal object Categories {
+    fun starter() = CategoryCatalog(
+        income = immutable(listOf("Gaji", "Bonus")),
+        expense = immutable(listOf("Makanan & Minuman", "Transportasi", "Belanja", "Tagihan", "Rumah Tangga")),
+    )
+
     fun defaults() = CategoryCatalog(
         income = immutable(listOf("Gaji", "Bonus", "Penjualan", "Investasi", "Freelance", "Pemasukan Lain")),
         expense = immutable(listOf(
@@ -32,11 +37,34 @@ internal object Categories {
 
     fun add(catalog: CategoryCatalog, type: TransactionType, value: String): CategoryCatalog {
         val name = normalize(value)
+        checkReserved(type, name)
+        return replace(catalog, type, list(catalog, type) + name)
+    }
+
+    private fun checkReserved(type: TransactionType, name: String) {
         // A web catalog may already contain this name. Keep it on import but reserve it for new catalogs.
         if (type == TransactionType.EXPENSE && name.folded() == TRANSFER_FEE_CATEGORY.folded()) {
             invalid("category", "Kategori $TRANSFER_FEE_CATEGORY dikelola otomatis")
         }
-        return replace(catalog, type, list(catalog, type) + name)
+    }
+
+    fun save(snapshot: LedgerSnapshot, type: TransactionType, oldName: String?, value: String, icon: String): LedgerSnapshot {
+        val name = normalize(value)
+        val catalog = if (oldName == null) add(snapshot.categories, type, name) else {
+            val names = list(snapshot.categories, type).toMutableList()
+            val index = names.indexOf(oldName)
+            if (index < 0) invalid("category", "kategori tidak ditemukan")
+            if (name != oldName) {
+                checkReserved(type, name)
+                if (type == TransactionType.EXPENSE && snapshot.budgets.any { it.category == oldName }) {
+                    invalid("category", "hapus anggaran kategori ini terlebih dahulu")
+                }
+            }
+            names[index] = name
+            replace(snapshot.categories, type, names)
+        }
+        val key = if (type == TransactionType.INCOME) "in:$name" else "out:$name"
+        return snapshot.copy(categories = catalog, categoryIcons = snapshot.categoryIcons + (key to icon))
     }
 
     fun validateNames(type: TransactionType, names: List<String>) {

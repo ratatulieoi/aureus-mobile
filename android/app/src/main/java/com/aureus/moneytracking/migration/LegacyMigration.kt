@@ -1,7 +1,9 @@
 package com.aureus.moneytracking.migration
 
+import com.aureus.moneytracking.contract.DEFAULT_ACCOUNT_ID
 import com.aureus.moneytracking.contract.LedgerSnapshot
 import com.aureus.moneytracking.contract.MigrationNotice
+import com.aureus.moneytracking.contract.MoneyAccount
 import com.aureus.moneytracking.contract.ThemeMode
 import com.aureus.moneytracking.domain.*
 import java.time.ZoneId
@@ -40,7 +42,11 @@ internal object LegacyMigration {
             else -> ThemeMode.SYSTEM
         }
         val decoder = LedgerJson(true, zone)
-        val snapshot = decoder.ledger(root, version ?: 3).copy(theme = theme)
+        val decoded = decoder.ledger(root, version ?: 3).copy(theme = theme)
+        val snapshot = if (values.isEmpty()) decoded.copy(
+            accounts = immutable(listOf(MoneyAccount(DEFAULT_ACCOUNT_ID, "Tunai"))),
+            categories = Categories.starter(),
+        ) else decoded
         return MigrationCandidate(source, snapshot, immutable(decoder.notices))
     }
 }

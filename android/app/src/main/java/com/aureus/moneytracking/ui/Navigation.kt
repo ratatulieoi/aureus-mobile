@@ -22,11 +22,12 @@ internal data class Navigation(
     val sequence: Long = 0,
     val activeType: TransactionType = TransactionType.EXPENSE,
     private val days: Int = 1,
-    private val homeMonth: YearMonth? = null,
+    private val homeMonth: YearMonth? = YearMonth.now(),
     private val selectedMonth: YearMonth? = null,
     private val allMonths: Boolean = false,
     private val type: TransactionType? = null,
     private val category: String? = null,
+    private val categories: Set<String> = emptySet(),
     private val text: String = "",
     private val accountId: String? = null,
 ) : Serializable {
@@ -42,7 +43,7 @@ internal data class Navigation(
 
     fun reportMonth(currentMonth: YearMonth) = selectedMonth ?: currentMonth
     fun history(currentMonth: YearMonth) = HistoryQuery(
-        if (allMonths) null else reportMonth(currentMonth), type, category, text, accountId,
+        if (allMonths) null else reportMonth(currentMonth), type, category, text, accountId, categories,
     )
 
     fun period(value: LedgerPeriod) = when (value) {
@@ -56,7 +57,7 @@ internal data class Navigation(
     fun filter(query: HistoryQuery, currentMonth: YearMonth) = copy(
         selectedMonth = if (query.month == null || query.month == history(currentMonth).month) selectedMonth else query.month,
         allMonths = query.month == null,
-        type = query.type, category = query.category, text = query.text, accountId = query.accountId,
+        type = query.type, category = query.category, categories = query.categories.toSet(), text = query.text, accountId = query.accountId,
     )
 
     fun select(value: DockTab) = if (value == visibleTab) this else copy(tab = value, stack = emptyList())

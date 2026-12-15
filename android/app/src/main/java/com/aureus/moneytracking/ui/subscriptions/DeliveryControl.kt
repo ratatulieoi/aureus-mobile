@@ -27,9 +27,9 @@ import com.aureus.moneytracking.ui.ScreenState
 import com.aureus.moneytracking.ui.design.InlineError
 
 @Composable
-internal fun DeliveryControl(state: ScreenState, actions: AppActions) {
+internal fun DeliveryControl(state: ScreenState, actions: AppActions, daily: Boolean = false) {
     val context = LocalContext.current
-    val enabled = state.snapshot.notificationPreferences.enabled
+    val enabled = if (daily) state.snapshot.dailyReminder else state.snapshot.notificationPreferences.enabled
     var allowed by remember { mutableStateOf(canNotify(context)) }
     var requestedFor by rememberSaveable { mutableStateOf<String?>(null) }
     var denied by rememberSaveable { mutableStateOf(false) }
@@ -53,7 +53,7 @@ internal fun DeliveryControl(state: ScreenState, actions: AppActions) {
         error = null
         if (value == enabled) return
         actions.write(if (value) "Pengingat diaktifkan" else "Pengingat dijeda") {
-            setNotificationsEnabled(value, generation)
+            if (daily) setDailyReminder(value, generation) else setNotificationsEnabled(value, generation)
         }
     }
 
@@ -99,13 +99,10 @@ internal fun DeliveryControl(state: ScreenState, actions: AppActions) {
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Notifikasi perangkat", style = MaterialTheme.typography.titleLarge)
-                Note(when {
-                    requestedFor != null -> "Menunggu izin Android"
-                    !enabled -> "Aktifkan pengingat"
-                    allowed == true -> "Aktif · Jeda pengingat"
-                    else -> "Jeda pengingat"
-                })
+                Text(if (daily) "Ingatkan mencatat pukul 20.00" else "Ingatkan 2 hari sebelumnya",
+                    style = MaterialTheme.typography.titleMedium)
+                if (requestedFor != null) Note("Menunggu izin Android")
+                if (!daily) Note("Untuk semua langganan aktif.")
             }
             Switch(enabled, onCheckedChange = null, enabled = available)
         }
@@ -127,8 +124,6 @@ internal fun DeliveryControl(state: ScreenState, actions: AppActions) {
             }) { Text("Buka setelan notifikasi") }
         }
         error?.let { InlineError(it) }
-        Note(if (enabled) "Android bisa menunda pengingat untuk menghemat baterai."
-            else "Pengiriman dijeda. Jadwal dan pencatatan langganan tetap berjalan.")
     }
 }
 

@@ -51,15 +51,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun updateSystemBarAppearance() {
-        val theme = (model.state.value.frame.ledger as? LedgerState.Ready)?.snapshot?.theme ?: ThemeMode.SYSTEM
-        val dark = when (theme) {
-            ThemeMode.SYSTEM -> resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-            ThemeMode.LIGHT -> false
-            ThemeMode.DARK -> true
-        }
         WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = !dark
-            isAppearanceLightNavigationBars = !dark
+            isAppearanceLightStatusBars = true
+            isAppearanceLightNavigationBars = true
         }
     }
 

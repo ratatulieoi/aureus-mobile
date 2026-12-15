@@ -35,7 +35,6 @@ import kotlin.math.roundToInt
 
 internal class Backdrop(val screen: GraphicsLayer, val filter: GlassFilter) {
     var screenOrigin by mutableStateOf(Offset.Zero)
-    var dockOrigin by mutableStateOf(Offset.Zero)
 }
 
 @Composable
@@ -60,34 +59,24 @@ internal fun Modifier.captureScreen(backdrop: Backdrop?): Modifier {
         }
 }
 
+@Composable
 internal fun Modifier.glass(
     backdrop: Backdrop?,
     lens: State<Rect>,
     colors: ColorScheme,
     rows: Int,
     rim: Dp,
+    add: Boolean = false,
 ): Modifier {
-    val positioned = if (backdrop == null) this else onGloballyPositioned { backdrop.dockOrigin = it.positionInRoot() }
+    var originInRoot by remember { mutableStateOf(Offset.Zero) }
+    val positioned = if (backdrop == null) this else onGloballyPositioned { originInRoot = it.positionInRoot() }
     return positioned.drawWithCache {
         val strip = if (backdrop != null) obtainGraphicsLayer() else null
         val edge = rim.toPx()
         val radius = if (rows == 1) size.height / 2 else 30.dp.toPx()
         val corners = CornerRadius(radius)
         val inner = Size(size.width - edge * 2, size.height - edge * 2)
-        val dark = colors.surface.luminance() < .5f
-        val white = Color.White
-        val glaze = Brush.verticalGradient(
-            0f to white.copy(alpha = if (dark) .10f else .40f),
-            .52f to white.copy(alpha = .01f),
-            1f to colors.primaryContainer.copy(alpha = if (dark) .04f else .10f),
-        )
-        val rimLight = Brush.linearGradient(
-            0f to white.copy(alpha = .95f),
-            .30f to white.copy(alpha = .15f),
-            .60f to colors.onSurface.copy(alpha = .16f),
-            .86f to white.copy(alpha = .82f),
-            1f to white.copy(alpha = .28f),
-        )
+        val rimLight = Color.White.copy(alpha = .72f)
         val stroke = Stroke(1.dp.toPx())
         val rimStroke = Stroke(2.dp.toPx())
         val padding = 12.dp.toPx().roundToInt()
@@ -100,27 +89,21 @@ internal fun Modifier.glass(
             )
             val pillRadius = CornerRadius(minOf(pill.width, pill.height) / 2f)
             val tint = if (backdrop != null && strip != null && drawContext.canvas.nativeCanvas.isHardwareAccelerated) {
-                val origin = backdrop.screenOrigin - backdrop.dockOrigin
+                val origin = backdrop.screenOrigin - originInRoot
                 // Leave a gutter for blur samples beyond the capsule, not a full-screen bitmap.
                 strip.record(stripSize) {
                     translate(origin.x + padding, origin.y + padding) { drawLayer(backdrop.screen) }
                 }
                 strip.renderEffect = backdrop.filter.effect(size, radius, pill, padding.toFloat())
                 translate(-padding.toFloat(), -padding.toFloat()) { drawLayer(strip) }
-                colors.surface.copy(alpha = if (dark) .78f else .63f)
-            } else colors.surfaceContainerLow
+                if (add) Color(0xA858B3FF) else Color(0x72E4F5FF)
+            } else if (add) colors.primaryContainer else Color(0xFFE4F5FF)
             drawRoundRect(tint, cornerRadius = corners)
-            drawRoundRect(glaze, cornerRadius = corners)
             drawRoundRect(rimLight, cornerRadius = corners, style = rimStroke)
-            drawRoundRect(
-                Color.Black.copy(alpha = if (dark) .24f else .09f),
-                pill.topLeft + Offset(0f, 1.5.dp.toPx()), pill.size, pillRadius,
-            )
-            drawRoundRect(
-                colors.primaryContainer.copy(alpha = if (dark) .27f else .69f),
-                pill.topLeft, pill.size, pillRadius,
-            )
-            drawRoundRect(rimLight, pill.topLeft, pill.size, pillRadius, style = stroke)
+            if (!add) {
+                drawRoundRect(Color(0x9258B7FF), pill.topLeft, pill.size, pillRadius)
+                drawRoundRect(rimLight, pill.topLeft, pill.size, pillRadius, style = stroke)
+            }
             drawContent()
         }
     }

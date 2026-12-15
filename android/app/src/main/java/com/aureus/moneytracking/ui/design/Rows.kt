@@ -72,10 +72,7 @@ fun ScreenHeader(
                     Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Kembali")
                 }
             } else if (showLogo) {
-                Box(Modifier.size(36.dp).background(Ink, CircleShape), contentAlignment = Alignment.Center) {
-                    // The launcher PNG includes the adaptive icon's transparent safe area.
-                    Image(painterResource(R.mipmap.ic_launcher_foreground), null, Modifier.requiredSize(54.dp))
-                }
+                AwanArt("aureus", Modifier.size(36.dp))
             }
             Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
         }
@@ -98,6 +95,7 @@ fun LedgerRow(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     icon: ImageVector? = null,
+    art: String? = null,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     longClickLabel: String? = null,
@@ -115,7 +113,7 @@ fun LedgerRow(
             trailing = trailing,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (icon != null) {
+                if (art != null) ArtBadge(art) else if (icon != null) {
                     Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
                 }
                 Column {

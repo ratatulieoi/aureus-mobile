@@ -53,7 +53,7 @@ object NotificationPlanner {
         val occurrences = mutableListOf<Occurrence>()
         // Ties follow ledger order, not the order in which the user assigned the rule.
         for (subscription in subscriptions) {
-            if (subscription.id !in assigned) continue
+            if (subscription.id !in assigned || subscription.paused) continue
             var due = subscription.nextPaymentDate
             var count = 0
             // v2.5.6 probes two extra cycles for reminder times that have already passed.
@@ -64,6 +64,7 @@ object NotificationPlanner {
                     occurrences += Occurrence(at, subscription)
                     if (++count == limit) break
                 }
+                if (subscription.manual) break
                 due = CalendarDates.plus(due, subscription.cycleDays.toLong()) ?: break
             }
         }

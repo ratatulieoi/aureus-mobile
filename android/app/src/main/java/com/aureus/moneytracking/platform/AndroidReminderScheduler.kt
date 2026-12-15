@@ -86,6 +86,7 @@ internal object ReminderCoordinator {
             val snapshot = ready.snapshot
             val previous = store.read()
             val state = previous.forGeneration(ready.generation)
+            DailyReminder.sync(context, ready, now, zone)
             val enabled = snapshot.notificationPreferences.enabled
             val allowed = enabled && AndroidReminderScheduler.canNotify(context)
             val planned = if (enabled) {
@@ -95,7 +96,7 @@ internal object ReminderCoordinator {
                 val carried = (state.pending + imported).filter {
                     (allowed || it.reminder.at > now) && isCurrent(it, snapshot, zone)
                 }
-                val future = NotificationPlanner.plan(snapshot, now, zone).map { reminder ->
+                val future = (NotificationPlanner.plan(snapshot, now, zone) + renewalReminders(snapshot, now, zone)).map { reminder ->
                     PendingReminder(reminder, checkNotNull(signature(snapshot, reminder.notificationId, reminder.subscriptionId, zone)))
                 }
                 state.select(carried + future)
@@ -167,8 +168,11 @@ internal object ReminderCoordinator {
     }
 
     fun signature(snapshot: LedgerSnapshot, notificationId: String, subscriptionId: String, zone: ZoneId): String? {
+        val subscription = snapshot.subscriptions.firstOrNull { it.id == subscriptionId && !it.paused } ?: return null
+        if (notificationId == RENEWAL && snapshot.notifications.none { subscriptionId in it.subscriptionIds }) {
+            return renewalSignature(subscription, zone)
+        }
         val rule = snapshot.notifications.firstOrNull { it.id == notificationId && subscriptionId in it.subscriptionIds } ?: return null
-        val subscription = snapshot.subscriptions.firstOrNull { it.id == subscriptionId } ?: return null
         return buildJsonArray {
             add(rule.title); add(rule.message); add(rule.daysBefore); add(rule.time)
             add(subscription.name); add(subscription.amount); add(subscription.startDate.toString()); add(subscription.cycleDays)
@@ -178,12 +182,15 @@ internal object ReminderCoordinator {
 
     fun isCurrent(entry: PendingReminder, snapshot: LedgerSnapshot, zone: ZoneId): Boolean {
         if (!snapshot.notificationPreferences.enabled || signature(snapshot, entry.reminder.notificationId, entry.reminder.subscriptionId, zone) != entry.signature) return false
-        val rule = snapshot.notifications.first { it.id == entry.reminder.notificationId }
         val subscription = snapshot.subscriptions.first { it.id == entry.reminder.subscriptionId }
+        if (entry.reminder.notificationId == RENEWAL && snapshot.notifications.none { subscription.id in it.subscriptionIds }) {
+            return entry.reminder.at == renewalAt(subscription, zone)
+        }
+        val rule = snapshot.notifications.firstOrNull { it.id == entry.reminder.notificationId } ?: return false
         val at = entry.reminder.at.atZone(zone)
         val due = at.toLocalDate().plusDays(rule.daysBefore.toLong())
         val expected = at.toLocalDate().atTime(LocalTime.parse(rule.time)).atZone(zone).toInstant()
-        return entry.reminder.at == expected && due >= subscription.startDate &&
+        return entry.reminder.at == expected && due >= subscription.startDate && (!subscription.manual || due == subscription.nextPaymentDate) &&
             Math.floorMod(ChronoUnit.DAYS.between(due, subscription.nextPaymentDate), subscription.cycleDays.toLong()) == 0L
     }
 
@@ -200,9 +207,9 @@ internal object ReminderCoordinator {
         if (Build.VERSION.SDK_INT >= 26) {
             requireNotNull(context.getSystemService(NotificationManager::class.java)).createNotificationChannel(
                 NotificationChannel(CHANNEL, "Pengingat Aureus", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                    description = "Pengingat jatuh tempo langganan Aureus"
+                    description = "Pengingat mencatat dan jatuh tempo langganan"
                     enableVibration(true)
-                    lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+                    lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
                 },
             )
         }

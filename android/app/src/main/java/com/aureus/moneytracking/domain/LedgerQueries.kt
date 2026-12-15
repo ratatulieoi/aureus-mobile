@@ -72,12 +72,13 @@ object LedgerQueries {
 
     fun history(snapshot: LedgerSnapshot, query: HistoryQuery, zone: ZoneId): List<Transaction> {
         val search = query.text.jsTrim().folded()
+        val categories = query.category?.let { query.categories + it } ?: query.categories
         val rows = snapshot.transactions.filter { row ->
-            val feeMatch = row.type == TRANSFER && row.fee > 0 && query.category == TRANSFER_FEE_CATEGORY
+            val feeMatch = row.type == TRANSFER && row.fee > 0 && TRANSFER_FEE_CATEGORY in categories
             (query.month == null || YearMonth.from(row.day(zone)) == query.month) &&
                 (query.accountId == null || query.accountId == row.accountId || query.accountId == row.toAccountId) &&
                 (query.type == null || query.type == row.type || query.type == EXPENSE && feeMatch) &&
-                (query.category == null || query.category == row.category || feeMatch) &&
+                (categories.isEmpty() || row.category in categories || feeMatch) &&
                 (search.isEmpty() || "${row.description} ${row.category}".folded().contains(search) ||
                     row.type == TRANSFER && row.fee > 0 && TRANSFER_FEE_CATEGORY.folded().contains(search))
         }

@@ -51,11 +51,12 @@ fun AccountsScreen(state: ScreenState, actions: AppActions) {
         ) {
             item {
                 ScreenHeader("Akun", onBack = actions::back)
-                Text(
-                    "Catat uang tunai, rekening, atau dompet digital. Tidak terhubung ke bank dan tidak perlu login.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.secondaryContainer) {
+                    Column(Modifier.fillMaxWidth().padding(18.dp)) {
+                        Text("Total saldo per ${dateLabel(state.today)}", style = MaterialTheme.typography.labelLarge)
+                        MoneyText(balances.values.fold(BigInteger.ZERO, BigInteger::add), style = MaterialTheme.typography.headlineMedium)
+                    }
+                }
                 PrimaryButton("Tambah akun", { adding = true }, Modifier.padding(vertical = 12.dp), enabled = !state.busy)
                 TextButton(onClick = { actions.open(Page.BUDGETS) }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text("Anggaran pengeluaran")
@@ -122,8 +123,8 @@ private fun AccountRow(
 ) {
     LedgerRow(
         account.name,
-        subtitle = if (account.id == DEFAULT_ACCOUNT_ID) "Tunai · Akun bawaan" else "Akun pribadi",
-        icon = Icons.Outlined.AccountBalanceWallet,
+        subtitle = if (account.id == DEFAULT_ACCOUNT_ID) "Akun bawaan" else "Akun pribadi",
+        art = "account-wallet",
         onClick = onHistory,
     ) { MoneyText(balance, color = if (balance.signum() < 0) MaterialTheme.colorScheme.error else LocalContentColor.current) }
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -153,7 +154,7 @@ private fun AccountRow(
 }
 
 @Composable
-private fun AccountForm(
+internal fun AccountForm(
     state: ScreenState,
     actions: AppActions,
     original: MoneyAccount?,

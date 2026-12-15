@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 
 /** Scroll with real gestures until the entire row is above the floating dock. */
 internal fun ComposeTestRule.touchAboveDock(matcher: SemanticsMatcher) {
-    val list = onNode(hasScrollToIndexAction())
+    val list = onNode(hasScrollToIndexAction() and !hasAnyAncestor(hasScrollToIndexAction()))
     val row = onNode(matcher)
     repeat(6) {
         waitForIdle()

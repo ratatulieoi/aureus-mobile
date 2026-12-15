@@ -1,0 +1,250 @@
+package com.aureus.moneytracking.ui.home
+
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import com.aureus.moneytracking.R
+import com.aureus.moneytracking.ui.AppActions
+import com.aureus.moneytracking.ui.ScreenState
+import com.aureus.moneytracking.ui.design.*
+import java.math.BigInteger
+import java.time.LocalDate
+import java.time.YearMonth
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private val weekdays = listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min")
+private val levels = listOf(0xFFE8F1F8, 0xFFD1EFDF, 0xFFA2EACA, 0xFF6AE6AE, 0xFF3CE593, 0xFF12ED7E).map { Color(it) }
+private val levelInk = listOf(0xFF34516A, 0xFF174B3B, 0xFF123E30, 0xFF123E30, 0xFF103D2C, 0xFF0B3824).map { Color(it) }
+private val firstMonth = YearMonth.of(1, 1)
+
+@Composable
+internal fun SummaryChart(state: ScreenState, actions: AppActions, data: HomeData, hidden: Boolean) {
+    val streak = state.snapshot.showStreak
+    val current = YearMonth.from(state.today)
+    val last = (current.year - 1) * 12 + current.monthValue - 1
+    val pager = key(current) { rememberPagerState(initialPage = last) { last + 1 } }
+    val month = firstMonth.plusMonths(pager.currentPage.toLong())
+    val scope = rememberCoroutineScope()
+    val moving = motionEnabled()
+    fun go(page: Int) {
+        scope.launch { if (moving) pager.animateScrollToPage(page) else pager.scrollToPage(page) }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 11.dp)) {
+        val cell = (maxWidth * .084f).coerceIn(28.dp, 33.dp)
+        val rows = (month.atDay(1).dayOfWeek.value - 1 + month.lengthOfMonth() + 6) / 7
+        // Both modes occupy the same space, including months that need six rows.
+        val gridHeight = 8.dp + 32.dp + 20.dp + (cell + 4.dp) * rows + 11.dp + 4.dp
+        Crossfade(streak, animationSpec = tween(160), label = "Ringkasan") { showStreak ->
+            Column(Modifier.fillMaxWidth()) {
+                if (showStreak) {
+                    StreakCaption(state, actions, data.records) { go(last) }
+                    Box(Modifier.padding(horizontal = PageGutter).padding(bottom = 4.dp)
+                        .background(Color(0xFFAED7F6), RoundedCornerShape(20.dp)).padding(bottom = 3.dp)) {
+                        Column(Modifier.fillMaxWidth().background(HomePaper, RoundedCornerShape(20.dp))
+                            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)) {
+                            Row(Modifier.padding(start = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(monthLabel(month), Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                                    style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.onSurface)
+                                IconButton(onClick = { go(pager.currentPage - 1) }, enabled = pager.currentPage > 0,
+                                    modifier = Modifier.size(32.dp)) {
+                                    Icon(Icons.Outlined.ChevronLeft, "Bulan sebelumnya", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (pager.currentPage > 0) 1f else .28f))
+                                }
+                                IconButton(onClick = { go(pager.currentPage + 1) }, enabled = pager.currentPage < last,
+                                    modifier = Modifier.size(32.dp)) {
+                                    Icon(Icons.Outlined.ChevronRight, "Bulan berikutnya", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (pager.currentPage < last) 1f else .28f))
+                                }
+                            }
+                            HorizontalPager(pager, Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) { page ->
+                                ActivityMonth(firstMonth.plusMonths(page.toLong()), state.today, data.records, state.snapshot.checkIns, cell)
+                            }
+                        }
+                    }
+                } else {
+                    key(state.period, state.today, hidden) { WeekChart(state.today, data.spending, hidden, gridHeight) }
+                }
+            }
+        }
+        IconButton(onClick = {
+            actions.write(if (streak) "Pengeluaran minggu ini" else "Streak") { generation -> setShowStreak(!streak, generation) }
+        }, enabled = !state.busy, modifier = Modifier.align(Alignment.TopEnd).padding(end = PageGutter - 10.dp).size(44.dp)) {
+            Icon(Icons.Outlined.Repeat, if (streak) "Tampilkan pengeluaran minggu ini" else "Tampilkan streak",
+                Modifier.size(16.dp).graphicsLayer { rotationZ = if (streak) 180f else 0f }, tint = Color(0xFF2E5879))
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WeekChart(today: LocalDate, spending: List<BigInteger>, hidden: Boolean, gridHeight: Dp) {
+    var focus by rememberSaveable { mutableIntStateOf(-1) }
+    val monday = today.minusDays(today.dayOfWeek.value - 1L)
+    val high = spending.max().coerceAtLeast(BigInteger.ONE)
+    val label = if (focus == -1) "minggu ini" else monday.plusDays(focus.toLong()).format(ShortDate)
+    val amount = spending.getOrNull(focus) ?: spending.fold(BigInteger.ZERO, BigInteger::add)
+    val rise = remember { Animatable(0f) }
+    val moving = motionEnabled()
+    LaunchedEffect(moving) { if (moving) rise.animateTo(1f, tween(320)) else rise.snapTo(1f) }
+    Box(Modifier.fillMaxWidth().padding(horizontal = PageGutter + 28.dp).heightIn(min = 48.dp)
+        .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, contentAlignment = Alignment.Center) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+            Text("Pengeluaran $label", style = MaterialTheme.typography.bodyMedium, fontSize = 13.5.sp)
+            Text(if (hidden) "••••••" else rupiah(amount), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+        }
+    }
+    Box(Modifier.fillMaxWidth().padding(top = 7.dp), contentAlignment = Alignment.Center) {
+        val barHeight = gridHeight - 7.dp - 33.dp
+        Canvas(Modifier.align(Alignment.TopCenter).fillMaxWidth(.8272f).height(barHeight)) {
+            val dash = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))
+            for (y in listOf(0f, size.height / 2)) drawLine(Color(0xFF60A4DC), Offset(0f, y), Offset(size.width, y), 1.dp.toPx(), pathEffect = dash)
+        }
+        Row(Modifier.fillMaxWidth(.88f)) {
+            spending.forEachIndexed { index, value ->
+                val day = monday.plusDays(index.toLong())
+                val active = focus == index
+                val orange = active || (focus == -1 && day == today)
+                val disabled = hidden || day > today
+                val detail = when { day > today -> ", belum tiba"; hidden -> ""; else -> ", ${rupiah(value)}" }
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).semantics {
+                    contentDescription = dateLabel(day) + detail
+                    selected = active
+                }.clickable(enabled = !disabled, role = Role.Button) { focus = if (active) -1 else index },
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    val rim = Color(0xFF183E5C)
+                    Box(Modifier.fillMaxWidth(.52f).widthIn(max = 28.dp).height(barHeight), contentAlignment = Alignment.BottomCenter) {
+                        if (disabled || value.signum() == 0) {
+                            Spacer(Modifier.padding(bottom = 1.dp).fillMaxWidth(.55f).height(3.dp).background(rim))
+                        } else {
+                            val ratio = (value.toDouble() / high.toDouble()).toFloat()
+                            val shape = RoundedCornerShape(8.dp, 8.dp, 4.dp, 4.dp)
+                            val color = if (orange) Color(0xFFFF933E) else Color(0xFF4099EB)
+                            val shine = if (orange) Color(0xFFFFCC77) else Color(0xFF9EDAFF)
+                            Box(Modifier.fillMaxWidth().height(maxOf(8.dp, barHeight * ratio)).graphicsLayer {
+                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, 1f)
+                                scaleY = rise.value
+                            }.clip(shape).background(if (ratio < .16f) color else shine).border(2.dp, rim, shape)
+                                .padding(top = 5.dp)) { Spacer(Modifier.fillMaxSize().background(color, shape)) }
+                        }
+                    }
+                    Box(Modifier.padding(top = 7.dp).heightIn(min = 26.dp).background(if (active) SkyInk else Color.Transparent,
+                        RoundedCornerShape(12.dp)).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                        Text(weekdays[index], style = MaterialTheme.typography.titleSmall, fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold, color = when { active -> Color.White; disabled && day != today -> Color(0xFF516373); else -> SkyInk },
+                            textDecoration = if (day == today) TextDecoration.Underline else null)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StreakCaption(state: ScreenState, actions: AppActions, records: Map<LocalDate, Int>, reset: () -> Unit) {
+    val today = state.today
+    val checks = state.snapshot.checkIns
+    val streak = remember(today, checks, records) {
+        fun marked(day: LocalDate) = day in records || day in checks
+        var day = if (marked(today)) today else today.minusDays(1)
+        var count = 0
+        while (marked(day)) { count++; day = day.minusDays(1) }
+        count
+    }
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = PageGutter + 28.dp),
+        Arrangement.Center, Alignment.CenterVertically) {
+        Image(painterResource(R.drawable.home_streak), null, Modifier.size(21.dp, 23.dp))
+        Text("$streak hari beruntun", Modifier.padding(start = 5.dp).weight(1f, fill = false), style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.ExtraBold)
+        if (today !in records) {
+            val checked = today in checks
+            IconToggleButton(checked, onCheckedChange = { value ->
+                actions.write(if (value) "Hari ini ditandai" else "Tanda hari ini dihapus", onCommitted = reset) { generation ->
+                    setCheckIn(today, value, generation)
+                }
+            }, enabled = !state.busy, modifier = Modifier.size(42.dp)) {
+                Icon(Icons.Outlined.Check, "Tandai hari ini untuk streak", Modifier.size(24.dp)
+                    .background(if (checked) Color(0xFF147458) else Color(0xFFE3F3FF), CircleShape)
+                    .border(1.5.dp, if (checked) Color(0xFF10533F) else Color(0xFF5B95BF), CircleShape).padding(4.dp),
+                    tint = if (checked) Color.White else Color(0xFF375E7E))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActivityMonth(month: YearMonth, today: LocalDate, records: Map<LocalDate, Int>, checks: Set<LocalDate>, cell: Dp) {
+    val offset = month.atDay(1).dayOfWeek.value - 1
+    val rows = (offset + month.lengthOfMonth() + 6) / 7
+    var tip by remember(month) { mutableStateOf<LocalDate?>(null) }
+    LaunchedEffect(tip) { if (tip != null) { delay(2200); tip = null } }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth()) {
+            for (name in weekdays) Box(Modifier.weight(1f).heightIn(min = 20.dp), contentAlignment = Alignment.Center) {
+                Text(name, style = MaterialTheme.typography.labelSmall, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        repeat(rows) { week ->
+            Row(Modifier.fillMaxWidth()) {
+                repeat(7) { index ->
+                    val number = week * 7 + index - offset + 1
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        if (number in 1..month.lengthOfMonth()) {
+                            val date = month.atDay(number)
+                            val count = records[date] ?: 0
+                            val marked = count == 0 && date in checks
+                            val level = count.coerceAtMost(5)
+                            val future = date > today
+                            val shape = RoundedCornerShape(9.dp)
+                            val detail = "$count catatan"
+                            Box(Modifier.size(cell).background(if (future) Color.Transparent else levels[level], shape)
+                                .semantics { contentDescription = dateLabel(date) + if (future) ", belum tiba" else ", $detail" + if (marked) ", sudah ditandai" else "" }
+                                .clickable(enabled = !future, role = Role.Button) { tip = if (tip == date) null else date }, contentAlignment = Alignment.Center) {
+                                Text(number.toString(), style = MaterialTheme.typography.titleSmall, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold,
+                                    color = if (future) Color(0xFF8795A0) else levelInk[level])
+                                if (date == today) Spacer(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
+                                    .width(14.dp).height(2.dp).background(SkyInk))
+                                if (marked) Icon(Icons.Outlined.Check, null, Modifier.align(Alignment.TopEnd).offset(2.dp, (-2).dp)
+                                    .size(11.dp).background(Color(0xFF155B4C), CircleShape), tint = Color.White)
+                                if (tip == date) {
+                                    val y = with(LocalDensity.current) { (-36).dp.roundToPx() }
+                                    Popup(Alignment.TopCenter, IntOffset(0, y), onDismissRequest = { tip = null }) {
+                                        Text(detail, Modifier.background(SkyInk, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
+                                            style = MaterialTheme.typography.labelMedium, color = Color.White)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

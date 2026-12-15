@@ -1,5 +1,6 @@
 package com.aureus.moneytracking.ui.history
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,10 +18,12 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.ExpandMore
@@ -41,13 +44,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.aureus.moneytracking.ui.ScreenState
 import com.aureus.moneytracking.ui.design.InlineError
-import com.aureus.moneytracking.ui.design.LedgerRow
+import com.aureus.moneytracking.ui.home.HomeChoice
+import com.aureus.moneytracking.ui.home.Indonesian
+import java.time.format.TextStyle
 import com.aureus.moneytracking.ui.design.PageGutter
 import com.aureus.moneytracking.ui.design.monthLabel
 import java.time.YearMonth
@@ -60,6 +64,7 @@ internal fun <T : Any> LedgerList(
     state: ScreenState,
     selection: Any,
     bottomPadding: Dp,
+    background: Color,
     load: () -> T,
     header: @Composable (T?) -> Unit,
     content: LazyListScope.(T) -> Unit,
@@ -84,7 +89,7 @@ internal fun <T : Any> LedgerList(
     val pendingPosition = rememberLazyListState()
     LazyColumn(
         state = if (data == null) pendingPosition else position,
-        modifier = Modifier.fillMaxSize().windowInsetsPadding(
+        modifier = Modifier.fillMaxSize().background(background).windowInsetsPadding(
             WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
         ).imePadding(),
         contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = bottomPadding + 16.dp),
@@ -106,18 +111,20 @@ internal fun MonthControl(
     current: YearMonth,
     onMonth: (YearMonth) -> Unit,
     onAll: (() -> Unit)? = null,
+    latest: YearMonth = YearMonth.of(9999, 12),
 ) {
     var picking by rememberSaveable { mutableStateOf(false) }
-    val base = month ?: current
+    val base = (month ?: current).coerceAtMost(latest)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = { onMonth(base.minusMonths(1)) }, enabled = base > YearMonth.of(1, 1)) {
             Icon(Icons.Outlined.ChevronLeft, "Bulan sebelumnya")
         }
         TextButton(onClick = { picking = true }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-            Text(month?.let(::monthLabel) ?: "Semua bulan", Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium)
+            Icon(Icons.Outlined.CalendarMonth, null)
+            Text(month?.let(::monthLabel) ?: "Semua bulan", Modifier.weight(1f, fill = false).padding(horizontal = 6.dp), style = MaterialTheme.typography.titleMedium)
             Icon(Icons.Outlined.ExpandMore, null)
         }
-        IconButton(onClick = { onMonth(base.plusMonths(1)) }, enabled = base < YearMonth.of(9999, 12)) {
+        IconButton(onClick = { onMonth(base.plusMonths(1)) }, enabled = base < latest) {
             Icon(Icons.Outlined.ChevronRight, "Bulan berikutnya")
         }
     }
@@ -133,17 +140,22 @@ internal fun MonthControl(
         title = { Text(if (years) "Pilih tahun" else "Pilih bulan") },
         text = {
             if (years) {
-                LazyColumn(state = rememberLazyListState((9999 - year - 2).coerceAtLeast(0))) {
-                    items(9999) { index ->
-                        val value = 9999 - index
-                        Choice(value.toString(), value == year) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    state = rememberLazyGridState((latest.year - year - 3).coerceAtLeast(0)),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    items(latest.year) { index ->
+                        val value = latest.year - index
+                        HomeChoice(value.toString(), value == year) {
                             year = value
                             years = false
                         }
                     }
                 }
             } else {
-                LazyColumn {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     item {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { year-- }, enabled = year > 1) {
@@ -151,34 +163,34 @@ internal fun MonthControl(
                             }
                             TextButton(onClick = { years = true }, modifier = Modifier.weight(1f)) {
                                 Text(year.toString(), style = MaterialTheme.typography.titleMedium)
-                                Icon(Icons.Outlined.ExpandMore, null)
+                                Icon(Icons.Outlined.ExpandMore, "Pilih tahun")
                             }
-                            IconButton(onClick = { year++ }, enabled = year < 9999) {
+                            IconButton(onClick = { year++ }, enabled = year < latest.year) {
                                 Icon(Icons.Outlined.ChevronRight, "Tahun berikutnya")
                             }
                         }
                     }
                     if (onAll != null) item {
-                        Choice("Semua bulan", month == null) {
+                        HomeChoice("Semua bulan", month == null, Modifier.fillMaxWidth()) {
                             picking = false
                             onAll()
                         }
                     }
-                    items(12) { index ->
-                        val value = YearMonth.of(year, index + 1)
-                        Choice(monthLabel(value), month == value) { pick(value) }
+                    items(4) { row ->
+                        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(7.dp)) {
+                            repeat(3) { column ->
+                                val value = YearMonth.of(year, row * 3 + column + 1)
+                                if (value <= latest) HomeChoice(
+                                    value.month.getDisplayName(TextStyle.SHORT, Indonesian), month == value, Modifier.weight(1f),
+                                ) { pick(value) }
+                                else androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                            }
+                        }
                     }
                 }
             }
         },
-        dismissButton = { TextButton(onClick = { pick(current) }) { Text("Bulan ini") } },
+        dismissButton = { TextButton(onClick = { pick(current) }, enabled = current <= latest) { Text("Bulan ini") } },
         confirmButton = { TextButton(onClick = { picking = false }) { Text("Batal") } },
     )
-}
-
-@Composable
-internal fun Choice(label: String, active: Boolean, onClick: () -> Unit) {
-    LedgerRow(label, modifier = Modifier.semantics { selected = active }, onClick = onClick) {
-        if (active) Icon(Icons.Outlined.Check, null, tint = MaterialTheme.colorScheme.primary)
-    }
 }

@@ -49,17 +49,24 @@ class AureusRuntimeTest {
     fun home() {
         assertEquals("en-US", Resources.getSystem().configuration.locales[0].toLanguageTag())
         assertEquals("id-ID", ui.activity.resources.configuration.locales[0].toLanguageTag())
-        visible(hasText("Catat pengeluaran"))
+        ui.waitUntil(TIMEOUT) {
+            ui.onAllNodes(hasText("Hanya di perangkat ini") or hasText("Beranda")).fetchSemanticsNodes().isNotEmpty()
+        }
+        if (ui.onAllNodesWithText("Hanya di perangkat ini").fetchSemanticsNodes().isNotEmpty()) {
+            scroll(hasText("Hanya di perangkat ini")).performClick()
+        }
+        visible(hasText("Aureus"))
         visible(hasText("Beranda") and isSelected())
         assertEquals(app.packageName, device.currentPackageName)
     }
 
     @Test
     fun coreFlows() {
-        visible(hasText("Belum ada transaksi. Pilih kategori di bawah."))
-        visible(hasText("Pengeluaran") and hasText("Rp0"))
+        scroll(hasText("Belum ada transaksi hari ini."))
+        scroll(hasText("Pengeluaran") and hasText("Rp0"))
         visible(hasText("Pemasukan") and hasText("Rp0"))
 
+        tap("Pengeluaran")
         tap("Transportasi")
         visible(hasText("Simpan")).assertIsNotEnabled()
         tap("Catat dengan suara")
@@ -71,7 +78,7 @@ class AureusRuntimeTest {
         amount("entry.amount", "Rp12.500")
         describe("Tiket pagi")
         tap("Simpan")
-        visible(hasText("Pengeluaran") and hasText("−Rp12.500"))
+        scroll(hasText("Pengeluaran") and hasText("Rp12.500"))
 
         tab("Riwayat")
         edit("Tiket pagi")
@@ -84,21 +91,20 @@ class AureusRuntimeTest {
         addAndDeleteTemporaryExpense()
 
         tab("Beranda")
-        tap("Pemasukan")
+        scroll(hasText("Pemasukan") and hasClickAction()).performClick()
         tap("Gaji")
         keys("1", "0", "000")
         describe("Gaji proyek")
         tap("Simpan")
-        visible(hasText("Pemasukan") and hasText("+Rp10.000"))
-        tap("Pengaturan")
+        scroll(hasText("Pemasukan") and hasText("Rp10.000"))
+        scroll(hasContentDescription("Pengaturan", substring = true)).performClick()
         checkSettings()
         transferAndBudget()
         scroll(hasContentDescription("Kembali")).performClick()
         tab("Langganan")
-        visible(hasText("Belum ada langganan"))
-        tap("Pengingat")
-        visible(hasText("Belum ada pengingat"))
-        visible(hasText("Tambah pengingat")).assertIsEnabled()
+        visible(hasText("0 aktif"))
+        tap("Pengingat langganan")
+        visible(hasText("Ingatkan 2 hari sebelumnya")).assertIsOff().assertIsEnabled()
         tap("Kembali")
         tab("Riwayat")
         checkHistory()
@@ -124,13 +130,13 @@ class AureusRuntimeTest {
     // CI force-stops the process after coreFlows. Do not clear or reseed the ledger.
     @Test
     fun persistedInteractions() {
-        visible(hasText("Pengeluaran") and hasText("−Rp18.500"))
-        visible(hasText("Pemasukan") and hasText("+Rp10.000"))
+        scroll(hasText("Pengeluaran") and hasText("Rp18.500"))
+        scroll(hasText("Pemasukan") and hasText("Rp10.000"))
         for (label in listOf("Beranda", "Riwayat", "Langganan", "Laporan")) {
             readable(hasText(label) and hasAnyAncestor(isSelectable()))
         }
-        val favorite = hasText(TRIP) and hasText("Transportasi") and hasClickAction()
-        ui.onNode(hasScrollToIndexAction()).performScrollToNode(favorite)
+        val favorite = hasText(TRIP) and hasText("Rp18.000") and hasClickAction()
+        scroll(favorite)
         ui.touchAboveDock(favorite)
         visible(hasText("Transaksi baru") and isHeading())
         scroll(hasTestTag("entry.description")).assertTextContains(TRIP)
@@ -149,7 +155,7 @@ class AureusRuntimeTest {
         checkHistory()
         tap("Tambah transaksi")
         tap("Pilih kategori")
-        tap("Transportasi")
+        scroll(hasText("Transportasi") and hasAnyAncestor(isDialog()) and hasClickAction()).performClick()
         keys("9", "8", "7", "000")
         amount("entry.amount", "Rp987.000")
         val field = scroll(hasTestTag("entry.description"))
@@ -171,7 +177,7 @@ class AureusRuntimeTest {
     private fun addAndDeleteTemporaryExpense() {
         tap("Tambah transaksi")
         tap("Pilih kategori")
-        tap("Belanja")
+        scroll(hasText("Belanja") and hasAnyAncestor(isDialog()) and hasClickAction()).performClick()
         keys("7", "000")
         describe("Belanja sementara")
         tap("Simpan")
@@ -182,7 +188,7 @@ class AureusRuntimeTest {
         tap("Batal")
         ui.onNodeWithText("Hapus transaksi?").assertDoesNotExist()
         visible(hasTestTag("entry.description")).assertTextContains("Belanja sementara")
-        scroll(hasContentDescription("Kembali")).performClick()
+        scroll(hasContentDescription("Batal")).performClick()
         visible(hasText("Riwayat") and isSelected())
         visible(hasText("Bersih −Rp25.000"))
         visible(hasText("Belanja sementara") and hasText("−Rp7.000"))
@@ -200,7 +206,7 @@ class AureusRuntimeTest {
         visible(hasText("Nama akun") and hasSetTextAction()).performTextReplacement("Dompet")
         tap("Simpan")
         visible(hasText("Dompet") and hasText("Rp0"))
-        tap("Transfer dari Utama")
+        tap("Transfer dari Tunai")
         tap("Pilih akun tujuan")
         tap("Dompet")
         keys("2", "000")
@@ -209,7 +215,7 @@ class AureusRuntimeTest {
         amount("entry.fee", "Rp500")
         amount("entry.amount", "Rp2.000")
         tap("Simpan")
-        visible(hasText("Utama") and hasText("−Rp10.500"))
+        visible(hasText("Tunai") and hasText("−Rp10.500"))
         visible(hasText("Dompet") and hasText("Rp2.000"))
         tap("Anggaran pengeluaran")
         tap("Tambah anggaran")
@@ -221,23 +227,24 @@ class AureusRuntimeTest {
         visible(hasText("Terpakai Rp18.000"))
         visible(hasText("Sisa Rp32.000"))
         tap("Kembali")
-        visible(hasText("Transfer dari Utama"))
+        visible(hasText("Transfer dari Tunai"))
         tap("Kembali")
         visible(hasText("Kelola kategori"))
     }
 
     private fun checkSettings() {
-        tap("Tema")
-        tap("Gelap")
-        visible(hasText("Tema") and hasText("Gelap"))
-        tap("Tema")
-        tap("Ikuti sistem")
-        visible(hasText("Tema") and hasText("Ikuti sistem"))
+        scroll(hasText("Efek suara")).performClick()
+        visible(hasText("Efek suara")).assertIsOff().performClick()
+        visible(hasText("Efek suara")).assertIsOn()
+        scroll(hasText("Pembaruan")).performClick()
         scroll(hasText("Periksa pembaruan")).assertHasClickAction()
         visible(hasText("Pembaruan Aureus"))
         visible(hasText("Versi terpasang ", substring = true))
-        scroll(hasText("Cadangkan dan pulihkan")).performClick()
+        tap("Kembali")
+        scroll(hasText("Penyimpanan lokal")).performClick()
+        scroll(hasText("Pemulihan dan arsip")).performClick()
         previewBackup()
+        tap("Kembali")
         tap("Kembali")
         scroll(hasText("Kelola kategori"))
     }

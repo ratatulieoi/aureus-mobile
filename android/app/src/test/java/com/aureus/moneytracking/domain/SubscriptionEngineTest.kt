@@ -32,7 +32,7 @@ class SubscriptionEngineTest {
         val added = SubscriptionEngine.add(empty, draft, "sub-1", "tx-first", Instant.parse("2026-03-15T13:45:32.567891Z"), ny)
         val payment = Transaction(
             "tx-first", TransactionType.EXPENSE, 50_000, "Langganan", "Langganan Baru: Streaming",
-            Instant.parse("2026-01-01T14:45:32.567Z"), "bank",
+            Instant.parse("2026-01-01T14:45:32.567Z"), "bank", recordedOn = LocalDate.parse("2026-03-15"), subscriptionId = "sub-1",
         )
         assertEquals(
             empty.copy(
@@ -45,8 +45,8 @@ class SubscriptionEngineTest {
         val next = SubscriptionEngine.add(added, future, "sub-2", "tx-next", now, jakarta)
         assertEquals(listOf("sub-1", "sub-2"), next.subscriptions.map { it.id })
         assertEquals("bg-blue-200 text-blue-800", next.subscriptions.last().color)
-        assertEquals(listOf("tx-next", "tx-first"), next.transactions.map { it.id })
-        assertEquals(Instant.parse("2026-04-06T03:00:00Z"), next.transactions.first().date)
+        assertEquals(listOf("tx-first"), next.transactions.map { it.id })
+        assertEquals(future.startDate, next.subscriptions.last().nextPaymentDate)
     }
 
     @Test fun decliningTheFirstPaymentOrUsingZeroStillAdvancesFromTheStartDay() {
@@ -152,7 +152,7 @@ class SubscriptionEngineTest {
         assertEquals(
             Transaction(
                 "renewal_sub-1_2026-03-15", TransactionType.EXPENSE, 50_000, "Langganan", "Perpanjangan: Streaming",
-                Instant.parse("2026-03-15T05:00:00Z"), "bank",
+                Instant.parse("2026-03-15T05:00:00Z"), "bank", subscriptionId = "sub-1",
             ),
             charged.snapshot.transactions.single(),
         )

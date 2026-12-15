@@ -24,7 +24,10 @@ class ReminderReceiver : BroadcastReceiver() {
         if (intent.action != ReminderCoordinator.ACTION) return
         val key = intent.getStringExtra(ReminderCoordinator.KEY) ?: return
         val token = intent.getStringExtra(ReminderCoordinator.TOKEN)
-        ReminderBroadcast.run(this, context) { ReminderCoordinator.deliverLocked(it, key, token) }
+        ReminderBroadcast.run(this, context) {
+            if (key == DailyReminder.KEY) DailyReminder.deliver(it, token)
+            else ReminderCoordinator.deliverLocked(it, key, token)
+        }
     }
 }
 

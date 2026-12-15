@@ -2,6 +2,10 @@ package com.aureus.moneytracking.ui
 
 import android.view.Window
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
+import com.aureus.moneytracking.ui.settings.*
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -52,12 +56,6 @@ internal fun AureusApp(model: AureusViewModel, updates: StateFlow<UpdateState>, 
     val shell by model.state.collectAsStateWithLifecycle()
     val update by updates.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val snackbar = remember { SnackbarHostState() }
-    LaunchedEffect(model, lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            model.commits.collectLatest { snackbar.showSnackbar(it) }
-        }
-    }
     LaunchedEffect(lifecycle, shell.frame.clock) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             delay(LocalClock().untilMidnight() + 1)
@@ -67,8 +65,7 @@ internal fun AureusApp(model: AureusViewModel, updates: StateFlow<UpdateState>, 
     val ledger = shell.frame.ledger
     val route = shell.navigation
     val actions = remember(model, route?.generation, route?.screenKey) { model.actions(route) }
-    val theme = (ledger as? LedgerState.Ready)?.snapshot?.theme ?: ThemeMode.SYSTEM
-    AureusTheme(theme) {
+    AureusTheme {
         val light = MaterialTheme.colorScheme.surface.luminance() > 0.5f
         SideEffect {
             WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -78,15 +75,6 @@ internal fun AureusApp(model: AureusViewModel, updates: StateFlow<UpdateState>, 
         }
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
-                // Keep commit feedback out of the hit targets for Back and Settings.
-                SnackbarHost(snackbar, Modifier.align(Alignment.CenterHorizontally)) { message ->
-                    Snackbar(
-                        snackbarData = message,
-                        modifier = Modifier.windowInsetsPadding(
-                            WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-                        ),
-                    )
-                }
                 if (shell.frame.warning != null && ledger is LedgerState.Ready) {
                     InlineError(
                         checkNotNull(shell.frame.warning),
@@ -107,11 +95,17 @@ internal fun AureusApp(model: AureusViewModel, updates: StateFlow<UpdateState>, 
                             ledger, clock.now, clock.zone, nav.activeType, nav.period, nav.history(clock.month),
                             nav.reportMonth(clock.month), update, shell.busy, shell.frame.blocked,
                         )
-                        Screens(state, nav, actions, model::select)
-                        if (!shell.busy && shell.failure == null && nav.current?.entry == null) UpdatePrompt(update)
+                        LocalStorageGate(state, actions) {
+                            Box(Modifier.fillMaxSize()) {
+                                Screens(state, nav, actions, model::select)
+                                if (nav.current == null && nav.visibleTab == DockTab.HOME) DailyPrompt(state, actions)
+                                if (!shell.busy && shell.failure == null && nav.current?.entry == null) UpdatePrompt(update)
+                            }
+                        }
                     }
                 }
             }
+            FeedbackHost(model.commits, shell)
             shell.failure?.let { error ->
                 AlertDialog(
                     onDismissRequest = model::dismissFailure,
@@ -141,18 +135,35 @@ private fun Screens(state: ScreenState, nav: Navigation, actions: AppActions, se
         previous.filterNot { it in nav.stack }.forEach { holder.removeState(it.key.toString()) }
         previous = nav.stack
     }
+    var previousRoute by remember { mutableStateOf(nav) }
+    val direction = remember(nav.screenKey) {
+        if (previousRoute.stack.size > nav.stack.size || previousRoute.visibleTab.ordinal > nav.visibleTab.ordinal) -1 else 1
+    }
+    SideEffect { previousRoute = nav }
+    val progress = remember(nav.screenKey) { Animatable(if (previousRoute.screenKey == nav.screenKey) 1f else 0f) }
+    LaunchedEffect(progress) { progress.animateTo(1f, tween(255)) }
+    val transition = Modifier.graphicsLayer {
+        translationX = direction * 18.dp.toPx() * (1f - progress.value)
+        alpha = .55f + .45f * progress.value
+    }
     val destination = nav.current
     val entry = destination?.entry
     val page = destination?.page
     if (entry != null || page != null) {
-        holder.SaveableStateProvider(nav.screenKey) {
+        Box(Modifier.fillMaxSize().then(transition)) {
+            holder.SaveableStateProvider(nav.screenKey) {
             when (page) {
                 Page.SETTINGS -> SettingsScreen(state, actions)
+                Page.STORAGE -> LocalStoragePanel(state, actions)
+                Page.FAVORITES -> FavoritesPage(state, actions)
+                Page.UPDATES -> UpdatesPage(state, actions)
+                Page.ABOUT -> About(state.update.installedVersion, actions::back)
                 Page.CATEGORIES -> CategoriesScreen(state, actions)
                 Page.REMINDERS -> RemindersScreen(state, actions)
                 Page.ACCOUNTS -> AccountsScreen(state, actions)
                 Page.BUDGETS -> BudgetsScreen(state, actions)
                 null -> TransactionScreen(state, actions, checkNotNull(entry))
+            }
             }
         }
     } else {
@@ -163,7 +174,7 @@ private fun Screens(state: ScreenState, nav: Navigation, actions: AppActions, se
             dynamicEffects = motionEnabled(),
         ) { clearance ->
             val tab = nav.visibleTab
-            Box(Modifier.fillMaxSize().pointerInput(tab, imeVisible) {
+            Box(Modifier.fillMaxSize().then(transition).pointerInput(tab, imeVisible) {
                 if (imeVisible) return@pointerInput
                 var distance = 0f
                 detectHorizontalDragGestures(

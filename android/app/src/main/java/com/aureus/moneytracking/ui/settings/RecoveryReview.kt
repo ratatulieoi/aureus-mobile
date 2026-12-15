@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import com.aureus.moneytracking.contract.*
 import com.aureus.moneytracking.ui.AppActions
 import com.aureus.moneytracking.ui.design.*
+import java.time.ZoneId
 
 internal fun LazyListScope.gate(state: LedgerState, actions: AppActions, enabled: Boolean) {
     when (state) {
@@ -59,13 +60,21 @@ internal fun SnapshotSummary(data: LedgerSnapshot, settings: Boolean = true) {
             "${data.categories.expense.size + data.categories.income.size} kategori, ${data.budgets.size} anggaran\n" +
             "${data.subscriptions.size} langganan, ${data.notifications.size} aturan pengingat",
     )
+    val latest = remember(data) { data.transactions.maxOfOrNull { it.date } }
+    if (latest != null) SupportingText("Transaksi terakhir: ${latest.atZone(ZoneId.systemDefault()).toLocalDate()}.")
     if (settings) {
-        SupportingText("Awal bulan tanggal ${data.monthStartDay}. Tema: ${data.theme.label}.")
+        SupportingText("Awal bulan tanggal ${data.monthStartDay}.")
     }
 }
 
 @Composable
-internal fun PreviewPage(review: RestoreReview, actions: AppActions, busy: Boolean, onCancel: () -> Unit) {
+internal fun PreviewPage(
+    review: RestoreReview,
+    actions: AppActions,
+    busy: Boolean,
+    onCancel: () -> Unit,
+    openFolder: (() -> Unit)? = null,
+) {
     val preview = review.preview
     val expected = review.expected
     var confirming by remember(review) { mutableStateOf(false) }
@@ -77,7 +86,7 @@ internal fun PreviewPage(review: RestoreReview, actions: AppActions, busy: Boole
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
-            ScreenHeader("Periksa cadangan", onBack = cancel)
+            ScreenHeader(if (openFolder == null) "Periksa cadangan" else "Data Aureus ditemukan", onBack = cancel)
             SectionLabel("Isi cadangan ${preview.version}", Modifier.padding(top = 20.dp, bottom = 8.dp))
             SnapshotSummary(preview.snapshot, settings = preview.version == BACKUP_VERSION)
         }
@@ -90,6 +99,9 @@ internal fun PreviewPage(review: RestoreReview, actions: AppActions, busy: Boole
             }
         }
         item { SectionLabel("Sebelum melanjutkan", Modifier.padding(top = 12.dp)) }
+        if (openFolder != null) item {
+            SupportingText("Jika data perangkat lebih baru, batalkan dan simpan ke folder lain dahulu. Aureus akan memperbarui Data.aureus dan Transaksi.csv di folder yang dipilih.")
+        }
         items(preview.warnings) { warning -> Text(warning, style = MaterialTheme.typography.bodyMedium) }
         item {
             SupportingText(
@@ -98,7 +110,7 @@ internal fun PreviewPage(review: RestoreReview, actions: AppActions, busy: Boole
             )
         }
         item {
-            PrimaryButton("Pulihkan cadangan", { confirming = true }, Modifier.padding(top = 12.dp), enabled = !busy)
+            PrimaryButton(if (openFolder == null) "Pulihkan cadangan" else "Buka data ini", { confirming = true }, Modifier.padding(top = 12.dp), enabled = !busy)
             TextButton(onClick = cancel, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Text("Batal") }
         }
     }
@@ -118,7 +130,7 @@ internal fun PreviewPage(review: RestoreReview, actions: AppActions, busy: Boole
                     enabled = !busy,
                     onClick = {
                         confirming = false
-                        actions.restore(preview, expected)
+                        if (openFolder == null) actions.restore(preview, expected) else openFolder()
                     },
                 ) { Text("Ya, ganti semua data", color = MaterialTheme.colorScheme.error) }
             },

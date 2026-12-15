@@ -29,11 +29,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private sealed interface Export {
-    class Backup(val snapshot: LedgerSnapshot) : Export
-    class Archive(val raw: String) : Export
-}
-
 internal class RestoreReview(val preview: BackupPreview, val expected: LedgerState) {
     fun appliesTo(current: LedgerState) = current === expected
 }
@@ -60,7 +55,7 @@ internal fun BackupPage(state: LedgerState, actions: AppActions, busy: Boolean, 
     val list = rememberLazyListState()
     // A recreated picker may return without its original snapshot. Never substitute the new one.
     var importing by remember { mutableStateOf<LedgerState?>(null, referentialEqualityPolicy()) }
-    var saving by remember { mutableStateOf<Export?>(null) }
+    var saving by remember { mutableStateOf<String?>(null) }
     var review by remember { mutableStateOf<RestoreReview?>(null) }
     var working by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -118,11 +113,8 @@ internal fun BackupPage(state: LedgerState, actions: AppActions, busy: Boolean, 
             return@rememberLauncherForActivityResult
         }
         runFile(SAVE_ERROR) {
-            when (export) {
-                is Export.Backup -> files.saveBackup(uri, export.snapshot)
-                is Export.Archive -> files.saveArchive(uri, export.raw)
-            }
-            status = if (export is Export.Backup) "Cadangan tersimpan." else "Salinan arsip tersimpan."
+            files.saveArchive(uri, export)
+            status = "Salinan arsip tersimpan."
         }
     }
 
@@ -140,34 +132,24 @@ internal fun BackupPage(state: LedgerState, actions: AppActions, busy: Boolean, 
         }
     }
 
-    fun export(share: Boolean, snapshot: LedgerSnapshot? = null) {
+    fun export(share: Boolean) {
         runFile(if (share) SHARE_ERROR else PICKER_ERROR) {
-            val source = if (snapshot != null) Export.Backup(snapshot) else {
-                val raw = try {
-                    actions.readLegacyArchive()
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    error = "Arsip asli tidak bisa dibaca. Coba lagi."
-                    return@runFile
-                }
-                if (raw == null) {
-                    error = "Tidak ada arsip asli di perangkat ini."
-                    return@runFile
-                }
-                Export.Archive(raw)
+            val raw = try {
+                actions.readLegacyArchive()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                error = "Arsip asli tidak bisa dibaca. Coba lagi."
+                return@runFile
             }
-            if (share) {
-                val intent = when (source) {
-                    is Export.Backup -> files.shareBackup(source.snapshot)
-                    is Export.Archive -> files.shareArchive(source.raw)
-                }
-                context.startActivity(intent)
-            } else {
-                launchPicker {
-                    saving = source
-                    saver.launch(if (source is Export.Archive) "aureus-arsip.json" else "aureus-backup.json")
-                }
+            if (raw == null) {
+                error = "Tidak ada arsip asli di perangkat ini."
+                return@runFile
+            }
+            if (share) context.startActivity(files.shareArchive(raw))
+            else launchPicker {
+                saving = raw
+                saver.launch("aureus-arsip.json")
             }
         }
     }
@@ -203,25 +185,18 @@ internal fun BackupPage(state: LedgerState, actions: AppActions, busy: Boolean, 
         ) {
             if (state is LedgerState.Ready) {
                 item {
-                    ScreenHeader("Cadangkan dan pulihkan", onBack = { if (!working) onBack?.invoke() })
+                    ScreenHeader("Pemulihan dan arsip", onBack = { if (!working) onBack?.invoke() })
                     SectionLabel("Data saat ini", Modifier.padding(top = 20.dp, bottom = 8.dp))
                     SnapshotSummary(state.snapshot)
                 }
-                item {
-                    SupportingText(
-                        "Cadangan JSON $BACKUP_VERSION berisi data keuangan tanpa enkripsi. " +
-                            "Simpan di tempat aman dan bagikan hanya kepada orang yang Anda percaya.",
-                    )
-                }
-                item { PrimaryButton("Simpan cadangan", { export(share = false, snapshot = state.snapshot) }, enabled = enabled) }
-                item { FileButton("Bagikan cadangan", enabled) { export(share = true, snapshot = state.snapshot) } }
+                item { SupportingText("Setelah pemulihan, pilih kembali folder penyimpanan. Aureus tidak menimpa folder lama.") }
             } else {
                 gate(state, actions, enabled)
             }
             item {
                 SectionLabel("Pulihkan dari cadangan", Modifier.padding(top = 12.dp, bottom = 8.dp))
                 SupportingText(
-                    "Pilih berkas JSON Aureus versi 2.0, 3.0, 4.0, 5.0, 6.0, atau $BACKUP_VERSION. " +
+                    "Pilih Data.aureus atau cadangan JSON Aureus versi 2.0, 3.0, 4.0, 5.0, 6.0, atau $BACKUP_VERSION. " +
                         "Periksa isinya sebelum mengganti semua data.",
                 )
             }
@@ -248,7 +223,7 @@ internal fun BackupPage(state: LedgerState, actions: AppActions, busy: Boolean, 
 }
 
 @Composable
-private fun FileButton(label: String, enabled: Boolean, onClick: () -> Unit) {
+internal fun FileButton(label: String, enabled: Boolean, onClick: () -> Unit) {
     OutlinedButton(onClick, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = enabled, shape = MaterialTheme.shapes.medium) {
         Text(label)
     }

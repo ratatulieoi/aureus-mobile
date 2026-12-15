@@ -75,6 +75,8 @@ internal fun LedgerSnapshot.frozen(): LedgerSnapshot = copy(
     accounts = immutable(accounts),
     templates = immutable(templates),
     budgets = immutable(budgets),
+    checkIns = Collections.unmodifiableSet(LinkedHashSet(checkIns)),
+    categoryIcons = Collections.unmodifiableMap(LinkedHashMap(categoryIcons)),
 )
 
 private fun checkText(value: String, path: String, max: Int) {
@@ -124,6 +126,17 @@ fun validateLedger(snapshot: LedgerSnapshot) {
     Categories.validateNames(TransactionType.INCOME, snapshot.categories.income)
     Categories.validateNames(TransactionType.EXPENSE, snapshot.categories.expense)
 
+    if (snapshot.checkIns.any { it.year !in 1..9999 }) invalid("ledger.checkIns", "tanggal tidak valid")
+    // Historical rows and favorites can still use icons for removed or renamed categories.
+    snapshot.categoryIcons.forEach { (key, icon) ->
+        val name = key.substringAfter(':', "")
+        if (key.substringBefore(':') !in setOf("in", "out") || name != Categories.normalize(name)) {
+            invalid("ledger.categoryIcons", "kunci kategori tidak valid")
+        }
+        checkText(name, "ledger.categoryIcons", 100)
+        checkId(icon, "ledger.categoryIcons.$key")
+    }
+
     val accountNames = mutableSetOf<String>()
     val accounts = validateRecords(snapshot.accounts, "accounts", idOf = { it.id }) { account, path ->
         checkText(account.name, "$path.name", 100)
@@ -140,6 +153,13 @@ fun validateLedger(snapshot: LedgerSnapshot) {
         validateEntry(row.type, row.amount, row.category, row.description, row.accountId, row.toAccountId, row.fee, path)
         checkAccounts(row.accountId, row.toAccountId, path)
         validateInstant(row.date, "$path.date")
+        row.recordedOn?.let { day ->
+            if (day.year !in 1..9999 || row.type == TransactionType.TRANSFER || day in snapshot.checkIns) {
+                invalid("$path.recordedOn", "tanggal pencatatan tidak valid atau sudah ditandai")
+            }
+        }
+        // Deleting a subscription must not invalidate its payments.
+        row.subscriptionId?.let { checkId(it, "$path.subscriptionId", 109) }
     }
     validateRecords(snapshot.templates, "templates", idOf = { it.id }) { pin, path ->
         validateEntry(pin.type, pin.amount, pin.category, pin.description, pin.accountId, pin.toAccountId, pin.fee, path)
@@ -158,6 +178,7 @@ fun validateLedger(snapshot: LedgerSnapshot) {
     // The renewal ID adds 19 characters to a subscription ID.
     val subscriptions = validateRecords(snapshot.subscriptions, "subscriptions", 109, { it.id }) { sub, path ->
         checkText(sub.name, "$path.name", 100)
+        sub.icon?.let { checkId(it, "$path.icon") }
         checkAccounts(sub.accountId, null, path)
         if (sub.amount !in 0..MAX_AMOUNT) invalid("$path.amount", "biaya langganan di luar rentang")
         if (sub.cycleDays !in 1..36_600) invalid("$path.cycleDays", "durasi siklus tidak valid")

@@ -29,6 +29,8 @@ data class Transaction(
     val accountId: String = DEFAULT_ACCOUNT_ID,
     val toAccountId: String? = null,
     val fee: Long = 0,
+    val recordedOn: LocalDate? = null,
+    val subscriptionId: String? = null,
 )
 
 data class TransactionDraft(
@@ -68,6 +70,9 @@ data class Subscription(
     val nextPaymentDate: LocalDate,
     val color: String,
     val accountId: String = DEFAULT_ACCOUNT_ID,
+    val manual: Boolean = false,
+    val paused: Boolean = false,
+    val icon: String? = null,
 )
 
 data class SubscriptionDraft(
@@ -77,6 +82,8 @@ data class SubscriptionDraft(
     val cycleDays: Int,
     val accountId: String = DEFAULT_ACCOUNT_ID,
     val createTransactionNow: Boolean = true,
+    val manual: Boolean = false,
+    val icon: String? = null,
 )
 
 data class AppNotification(
@@ -109,6 +116,13 @@ data class LedgerSnapshot(
     val budgets: List<CategoryBudget> = emptyList(),
     val monthStartDay: Int = 1,
     val theme: ThemeMode = ThemeMode.SYSTEM,
+    val checkIns: Set<LocalDate> = emptySet(),
+    val soundEnabled: Boolean = true,
+    val cloudMotion: Boolean = true,
+    val dailyReminder: Boolean = true,
+    val showStreak: Boolean = false,
+    val categoryIcons: Map<String, String> = emptyMap(),
+    val manualOrder: Boolean = false,
 )
 
 data class MigrationNotice(val path: String, val message: String)
@@ -145,6 +159,7 @@ interface LedgerRepository {
     suspend fun updateTransaction(id: String, draft: TransactionDraft, generation: String): WriteResult
     suspend fun deleteTransaction(id: String, generation: String): WriteResult
     suspend fun addCategory(type: TransactionType, name: String, generation: String): WriteResult
+    suspend fun saveCategory(type: TransactionType, oldName: String?, name: String, icon: String, generation: String): WriteResult
     suspend fun removeCategory(type: TransactionType, name: String, generation: String): WriteResult
     suspend fun pinTransaction(id: String, generation: String): WriteResult
     suspend fun deleteTemplate(id: String, generation: String): WriteResult
@@ -155,11 +170,18 @@ interface LedgerRepository {
     suspend fun setBudget(budget: CategoryBudget, generation: String): WriteResult
     suspend fun deleteBudget(category: String, generation: String): WriteResult
     suspend fun setMonthStartDay(day: Int, generation: String): WriteResult
+    suspend fun setCheckIn(day: LocalDate, checked: Boolean, generation: String): WriteResult
+    suspend fun setSoundEnabled(enabled: Boolean, generation: String): WriteResult
+    suspend fun setCloudMotion(enabled: Boolean, generation: String): WriteResult
+    suspend fun setDailyReminder(enabled: Boolean, generation: String): WriteResult
+    suspend fun setShowStreak(enabled: Boolean, generation: String): WriteResult
     suspend fun setTheme(theme: ThemeMode, generation: String): WriteResult
 
     suspend fun addSubscription(draft: SubscriptionDraft, generation: String): WriteResult
     suspend fun updateSubscription(subscription: Subscription, generation: String): WriteResult
+    suspend fun renewSubscription(id: String, generation: String): WriteResult
     suspend fun deleteSubscription(id: String, generation: String): WriteResult
+    suspend fun setSubscriptionOrder(ids: List<String>, manual: Boolean, generation: String): WriteResult
     suspend fun reorderSubscriptions(activeId: String, overId: String, generation: String): WriteResult
     suspend fun addNotification(draft: NotificationDraft, generation: String): WriteResult
     suspend fun updateNotification(id: String, draft: NotificationDraft, generation: String): WriteResult
@@ -183,6 +205,7 @@ data class HistoryQuery(
     val category: String? = null,
     val text: String = "",
     val accountId: String? = null,
+    val categories: Set<String> = emptySet(),
 )
 
 data class VoiceFields(val amount: Long?, val description: String, val warning: String?)

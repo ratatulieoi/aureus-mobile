@@ -53,25 +53,11 @@ fun BudgetsScreen(state: ScreenState, actions: AppActions) {
         ) {
             item {
                 ScreenHeader("Anggaran", onBack = actions::back)
-                Text(
-                    "Opsional. Atur batas pengeluaran per kategori tanpa mengubah transaksi.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                LedgerRow("Mulai siklus tanggal ${snapshot.monthStartDay}", subtitle = "Sesuaikan dengan tanggal gajian")
-                TextButton(onClick = { payday = true }, enabled = !state.busy, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("Ubah tanggal mulai")
-                }
-                SectionLabel("Periode anggaran", Modifier.padding(top = 12.dp))
+                LedgerRow("Awal siklus", subtitle = "Tanggal ${snapshot.monthStartDay}", art = "svc-cycle", onClick = { payday = true })
                 Text(
                     "${dateLabel(report.start)} sampai ${dateLabel(report.endInclusive)}",
                     modifier = Modifier.padding(vertical = 8.dp),
                     style = MaterialTheme.typography.bodyLarge,
-                )
-                Text(
-                    "Pengeluaran dihitung sampai ${dateLabel(state.today)}. Transfer antar akun tidak dihitung, kecuali biayanya.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 PrimaryButton(
                     "Tambah anggaran",
@@ -81,7 +67,7 @@ fun BudgetsScreen(state: ScreenState, actions: AppActions) {
                 )
                 if (report.items.isEmpty()) {
                     Text(
-                        "Belum ada anggaran. Pencatatan tetap bisa dipakai tanpa anggaran.",
+                        "Belum ada anggaran.",
                         style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.padding(vertical = 12.dp),
                     )
@@ -90,7 +76,7 @@ fun BudgetsScreen(state: ScreenState, actions: AppActions) {
                 }
             }
             items(report.items, key = { it.budget.category }) { status ->
-                BudgetRow(status, state.busy, onEdit = { editing = status.budget.category }, onDelete = { deleting = status.budget.category })
+                BudgetRow(status, categoryArt(snapshot, status.budget.category, TransactionType.EXPENSE), state.busy, onEdit = { editing = status.budget.category }, onDelete = { deleting = status.budget.category })
             }
         }
         if (adding && available.isNotEmpty()) {
@@ -130,13 +116,13 @@ fun BudgetsScreen(state: ScreenState, actions: AppActions) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BudgetRow(status: BudgetStatus, busy: Boolean, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun BudgetRow(status: BudgetStatus, art: String, busy: Boolean, onEdit: () -> Unit, onDelete: () -> Unit) {
     val budget = status.budget
     val remaining = budget.amount.toBigInteger() - status.spent
     val exceeded = remaining.signum() < 0
     val remainderLabel = if (exceeded) "Terlampaui ${rupiah(remaining.abs())}" else "Sisa ${rupiah(remaining)}"
     val progress = status.spent.toBigDecimal().divide(budget.amount.toBigDecimal(), MathContext.DECIMAL64).toFloat().coerceIn(0f, 1f)
-    LedgerRow(budget.category, subtitle = "Batas ${rupiah(budget.amount)}", icon = categoryIcon(budget.category), onClick = onEdit)
+    LedgerRow(budget.category, subtitle = "Batas ${rupiah(budget.amount)}", art = art, onClick = onEdit)
     Text("Terpakai ${rupiah(status.spent)}", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 12.dp))
     Text(
         remainderLabel,
@@ -194,17 +180,7 @@ private fun BudgetForm(
     ) {
         SectionLabel("Kategori pengeluaran")
         if (original == null) {
-            FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                categories.forEach { name ->
-                    FilterChip(
-                        selected = category == name,
-                        onClick = { category = name },
-                        enabled = !state.busy,
-                        label = { Text(name) },
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    )
-                }
-            }
+            CategoryGrid(state.snapshot, TransactionType.EXPENSE, categories, category) { if (!state.busy) category = it }
         } else {
             Text(category, style = MaterialTheme.typography.titleMedium)
         }

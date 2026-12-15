@@ -13,6 +13,7 @@ import com.aureus.moneytracking.contract.TransactionType
 import com.aureus.moneytracking.contract.WriteResult
 import com.aureus.moneytracking.platform.AndroidReminderScheduler
 import com.aureus.moneytracking.storage.LedgerRepositoryFactory
+import com.aureus.moneytracking.storage.LocalStorage
 import com.aureus.moneytracking.ui.dock.DockTab
 import java.time.YearMonth
 import kotlinx.coroutines.channels.Channel
@@ -29,10 +30,10 @@ internal data class ShellState(
 )
 
 internal class AureusViewModel(application: Application, private val saved: SavedStateHandle) : AndroidViewModel(application) {
-    private val session = LedgerSession(LedgerRepositoryFactory.create(application), AndroidReminderScheduler(application))
+    private val session = LedgerSession(LedgerRepositoryFactory.create(application), AndroidReminderScheduler(application), LocalStorage.get(application))
     private val mutable = MutableStateFlow(ShellState())
     val state = mutable.asStateFlow()
-    private val messages = Channel<String>(Channel.BUFFERED)
+    private val messages = Channel<Feedback>(Channel.CONFLATED)
     val commits = messages.receiveAsFlow()
     private var current: ShellState
         get() = mutable.value
@@ -58,9 +59,18 @@ internal class AureusViewModel(application: Application, private val saved: Save
 
     fun dismissFailure() { current = current.copy(failure = null) }
 
+    private fun navigateTo(next: Navigation) {
+        val old = current.navigation ?: return
+        current = current.copy(navigation = next)
+        if (old.screenKey != next.screenKey) {
+            val back = next.stack.size < old.stack.size || next.stack.size == old.stack.size && next.tab.ordinal < old.tab.ordinal
+            messages.trySend(Feedback("", if (back) Cue.Back else Cue.Page))
+        }
+    }
+
     fun select(tab: DockTab) {
         val navigation = current.navigation ?: return
-        if (!current.busy) current = current.copy(navigation = navigation.select(tab))
+        if (!current.busy) navigateTo(navigation.select(tab))
     }
 
     /** Bind callbacks to the screen which opened the form, including delayed Android permission results. */
@@ -70,7 +80,7 @@ internal class AureusViewModel(application: Application, private val saved: Save
 
         private fun navigate(change: Navigation.() -> Navigation) {
             val navigation = current.navigation ?: return
-            if (!current.busy && active()) current = current.copy(navigation = navigation.change())
+            if (!current.busy && active()) navigateTo(navigation.change())
         }
 
         override fun back() = navigate { this.back() }
@@ -115,6 +125,7 @@ internal class AureusViewModel(application: Application, private val saved: Save
             if (current.busy || !active()) return
             current = current.copy(busy = true, failure = null)
             viewModelScope.launch {
+                val before = (current.frame.ledger as? LedgerState.Ready)?.snapshot
                 val (frame, result) = session.change(generation, operation)
                 publish(frame)
                 current = current.copy(busy = false)
@@ -122,7 +133,10 @@ internal class AureusViewModel(application: Application, private val saved: Save
                     is WriteResult.Rejected -> current = current.copy(failure = result.message)
                     is WriteResult.Committed -> {
                         if (active()) onCommitted()
-                        messages.send(success)
+                        val after = (frame.ledger as? LedgerState.Ready)?.snapshot
+                        if (after != null && (success.isNotEmpty() || before?.soundEnabled != after.soundEnabled)) {
+                            messages.send(feedback(before.takeIf { generation != null }, after, success))
+                        }
                     }
                 }
             }

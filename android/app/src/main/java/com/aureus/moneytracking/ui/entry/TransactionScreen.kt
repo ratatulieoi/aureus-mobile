@@ -8,6 +8,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,6 +22,8 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -64,7 +67,6 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
         var datePicked by rememberSaveable { mutableStateOf(false) }
         fun displayedForm() = if (originalDay != null && !datePicked) form.copy(date = originalDay) else form
         val displayed = displayedForm()
-        val locked = request is EntryRequest.New && request.category != null
         val enabled = !state.busy && !stale
         var picker by rememberSaveable { mutableStateOf<Picker?>(null) }
         var editingFee by rememberSaveable { mutableStateOf(false) }
@@ -138,7 +140,7 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
             val draft = draft() ?: return
             val submitted = form
             manual()
-            actions.write("Transaksi disimpan", onCommitted = {
+            actions.write(if (original == null) "Transaksi disimpan" else "Perubahan disimpan", onCommitted = {
                 if (another) {
                     initial = submitted.copy(date = state.today, amount = "", description = "", fee = "")
                     form = initial
@@ -163,12 +165,12 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
                 },
         ) {
             Column(Modifier.weight(1f).verticalScroll(scroll)) {
-                val title = when {
-                    original != null -> "Edit transaksi"
-                    locked -> form.type.label
-                    else -> "Transaksi baru"
-                }
-                ScreenHeader(title, onBack = ::back) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { manual(); actions.back() }, enabled = !state.busy) {
+                        Icon(Icons.Outlined.Close, "Batal")
+                    }
+                    Text(if (original == null) "Transaksi baru" else "Edit transaksi",
+                        Modifier.weight(1f).semantics { heading() }, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge)
                     VoiceButton(
                         onClick = if (voice.listening) voice.stop else voice.start,
                         listening = voice.listening,
@@ -177,14 +179,13 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
                 }
                 if (stale) InlineError("Transaksi ini sudah berubah. Buka lagi sebelum mengedit.")
                 VoiceStatus(voice)
-                if (!locked) TypeSelector(form.type, enabled) { type ->
+                TypeSelector(form.type, enabled) { type ->
                     if (form.type != type) {
                         manual()
                         editingFee = false
                         form = form.changeType(type, snapshot.categories)
                     }
                 }
-                EntryDetails(state, displayed, original, locked, ::pick, ::manage)
                 AmountLine(
                     form.amount, fee = false, active = !editingFee, enabled = enabled,
                     onSelect = { voice.cancel(); focusAmount() },
@@ -200,13 +201,14 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
                     Text("Biaya dipotong dari akun asal, di luar jumlah transfer.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                EntryDetails(state, displayed, original, { name ->
+                    manual(); form = form.copy(category = name); focusAmount()
+                }, ::pick, ::manage)
                 if (amountRejected || form.transfer && feeRejected) {
                     InlineError(if (amountRejected) "Jumlah atau perhitungan terlalu panjang. Koreksi jumlah."
                         else "Biaya atau perhitungan terlalu panjang. Koreksi biaya.")
                 }
-                Spacer(Modifier.height(12.dp))
-                AmountPad(enabled, ::changeAmount)
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(8.dp))
                 val required = original != null && form.description.jsTrim().isEmpty()
                 OutlinedTextField(
                     value = form.description,
@@ -227,6 +229,7 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
                     Spacer(Modifier.width(8.dp))
                     Text("Gunakan lagi")
                 }
+                AmountPad(enabled, ::changeAmount)
                 if (original != null) {
                     TextButton(onClick = { pick(Picker.Delete) }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Outlined.DeleteOutline, null, tint = MaterialTheme.colorScheme.error)
@@ -251,7 +254,7 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
                 form = form.copy(date = if (datePicked) it else initial.date)
                 dismiss()
             }, ::dismiss)
-            Picker.Patterns -> PatternsSheet(state, form, locked, {
+            Picker.Patterns -> PatternsSheet(state, form, false, {
                 form = it
                 amountRejected = false
                 feeRejected = false

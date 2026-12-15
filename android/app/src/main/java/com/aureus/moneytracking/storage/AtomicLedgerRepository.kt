@@ -10,6 +10,7 @@ import com.aureus.moneytracking.migration.readLegacyWebStorage
 import java.io.File
 import java.io.IOException
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
 import kotlinx.coroutines.*
@@ -184,7 +185,7 @@ internal class AtomicLedgerRepository(
 
     override suspend fun addTransaction(draft: TransactionDraft, generation: String) = mutate(generation) { snapshot ->
         val row = snapshot.transaction(draft, null)
-        snapshot.copy(transactions = listOf(row) + snapshot.transactions)
+        snapshot.prependTransaction(row)
     }
 
     override suspend fun updateTransaction(id: String, draft: TransactionDraft, generation: String) = mutate(generation) { snapshot ->
@@ -194,11 +195,19 @@ internal class AtomicLedgerRepository(
 
     private fun LedgerSnapshot.transaction(draft: TransactionDraft, original: Transaction?): Transaction {
         Categories.validateDraft(draft, categories, original)
-        val date = CalendarDates.manual(draft, original, Instant.now(), ZoneId.systemDefault())
+        val now = Instant.now()
+        val zone = ZoneId.systemDefault()
+        val date = CalendarDates.manual(draft, original, now, zone)
         return Transaction(
             original?.id ?: freshId("tx") { id -> transactions.any { it.id == id } },
             draft.type, draft.amount, draft.category.jsTrim(), draft.description.jsTrim(), date,
             draft.accountId, draft.toAccountId, draft.fee,
+            recordedOn = when {
+                draft.type == TransactionType.TRANSFER -> null
+                original != null -> original.recordedOn
+                else -> now.atZone(zone).toLocalDate()
+            },
+            subscriptionId = original?.subscriptionId,
         )
     }
 
@@ -227,6 +236,10 @@ internal class AtomicLedgerRepository(
     override suspend fun addCategory(type: TransactionType, name: String, generation: String) = mutate(generation) {
         it.copy(categories = Categories.add(it.categories, type, name))
     }
+
+    override suspend fun saveCategory(
+        type: TransactionType, oldName: String?, name: String, icon: String, generation: String,
+    ) = mutate(generation) { Categories.save(it, type, oldName, name, icon) }
 
     override suspend fun removeCategory(type: TransactionType, name: String, generation: String) = mutate(generation) { snapshot ->
         val names = Categories.list(snapshot.categories, type)
@@ -274,22 +287,45 @@ internal class AtomicLedgerRepository(
 
     override suspend fun setTheme(theme: ThemeMode, generation: String) = mutate(generation) { it.copy(theme = theme) }
 
+    override suspend fun setCheckIn(day: LocalDate, checked: Boolean, generation: String) = mutate(generation) { snapshot ->
+        if (day != LocalDate.now()) invalid("day", "hanya hari ini yang dapat ditandai")
+        if (checked && snapshot.transactions.any { it.recordedOn == day }) invalid("day", "transaksi hari ini sudah tercatat")
+        snapshot.copy(checkIns = if (checked) snapshot.checkIns + day else snapshot.checkIns - day)
+    }
+
+    override suspend fun setSoundEnabled(enabled: Boolean, generation: String) = mutate(generation) { it.copy(soundEnabled = enabled) }
+
+    override suspend fun setCloudMotion(enabled: Boolean, generation: String) = mutate(generation) { it.copy(cloudMotion = enabled) }
+
+    override suspend fun setDailyReminder(enabled: Boolean, generation: String) = mutate(generation) { it.copy(dailyReminder = enabled) }
+
+    override suspend fun setShowStreak(enabled: Boolean, generation: String) = mutate(generation) { it.copy(showStreak = enabled) }
+
     override suspend fun addSubscription(draft: SubscriptionDraft, generation: String) = mutate(generation) { snapshot ->
         val id = freshId("sub") { key -> snapshot.subscriptions.any { it.id == key } }
-        val transactionId = freshId("tx") { key -> snapshot.transactions.any { it.id == key } }
-        SubscriptionEngine.add(snapshot, draft, id, transactionId, Instant.now(), ZoneId.systemDefault())
+        SubscriptionEngine.add(snapshot, draft, id, now = Instant.now(), zone = ZoneId.systemDefault())
     }
 
     override suspend fun updateSubscription(subscription: Subscription, generation: String) = mutate(generation) {
         SubscriptionEngine.update(it, subscription)
     }
 
+    override suspend fun renewSubscription(id: String, generation: String) = mutate(generation) {
+        SubscriptionEngine.renew(it, id, Instant.now(), ZoneId.systemDefault())
+    }
+
     override suspend fun deleteSubscription(id: String, generation: String) = mutate(generation) {
         SubscriptionEngine.delete(it, id)
     }
 
+    override suspend fun setSubscriptionOrder(ids: List<String>, manual: Boolean, generation: String) = mutate(generation) { snapshot ->
+        val byId = snapshot.subscriptions.associateBy { it.id }
+        if (ids.size != byId.size || ids.toSet() != byId.keys) invalid("subscriptions", "Daftar langganan berubah. Buka kembali urutan.")
+        snapshot.copy(subscriptions = ids.map(byId::getValue), manualOrder = manual)
+    }
+
     override suspend fun reorderSubscriptions(activeId: String, overId: String, generation: String) = mutate(generation) {
-        SubscriptionEngine.reorder(it, activeId, overId)
+        SubscriptionEngine.reorder(it, activeId, overId).copy(manualOrder = true)
     }
 
     override suspend fun addNotification(draft: NotificationDraft, generation: String) = mutate(generation) { snapshot ->

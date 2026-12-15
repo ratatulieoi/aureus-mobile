@@ -2,7 +2,11 @@ package com.aureus.moneytracking.ui.settings
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.SystemUpdate
+import com.aureus.moneytracking.ui.EntryRequest
+import com.aureus.moneytracking.ui.subscriptions.DeliveryControl
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -35,88 +39,64 @@ import com.aureus.moneytracking.ui.ScreenState
 import com.aureus.moneytracking.ui.design.*
 import com.aureus.moneytracking.ui.updates.UpdateSettings
 
-private enum class Detail { THEME, BACKUP, ABOUT }
-
 @Composable
 fun SettingsScreen(state: ScreenState, actions: AppActions) {
-    var detail by rememberSaveable { mutableStateOf<Detail?>(null) }
-    val scroll = rememberScrollState()
-    val close = { detail = null }
-    when (detail) {
-        Detail.BACKUP -> {
-            BackupPage(state.ready, actions, state.busy, onBack = close)
-            return
-        }
-        Detail.ABOUT -> {
-            BackHandler(onBack = close)
-            About(state.update.installedVersion, close)
-            return
-        }
-        else -> Unit
-    }
-
     val data = state.snapshot
-    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(scroll).padding(horizontal = PageGutter)) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = PageGutter)) {
         ScreenHeader("Pengaturan", onBack = actions::back)
-        SectionLabel("Keuangan", Modifier.padding(top = 20.dp))
-        Destination(
-            "Kelola kategori", Icons.Outlined.Category,
-            "${data.categories.expense.size} pengeluaran, ${data.categories.income.size} pemasukan",
-        ) { actions.open(Page.CATEGORIES) }
-        Destination("Akun", Icons.Outlined.AccountBalanceWallet, "${data.accounts.size} akun") {
-            actions.open(Page.ACCOUNTS)
+        Destination("Akun", Icons.Outlined.AccountBalanceWallet, "${data.accounts.size} akun") { actions.open(Page.ACCOUNTS) }
+        Destination("Anggaran", Icons.Outlined.Savings, "Mulai tanggal ${data.monthStartDay}") { actions.open(Page.BUDGETS) }
+        Destination("Kelola kategori", Icons.Outlined.Category, "${data.categories.expense.size} pengeluaran, ${data.categories.income.size} pemasukan") { actions.open(Page.CATEGORIES) }
+        Destination("Favorit", Icons.Outlined.StarOutline, "${data.templates.size} favorit") { actions.open(Page.FAVORITES) }
+        Destination("Pengingat langganan", Icons.Outlined.Notifications, if (data.notifications.isNotEmpty()) "${data.notifications.size} aturan pengingat" else if (data.notificationPreferences.enabled) "Aktif" else "Nonaktif") { actions.open(Page.REMINDERS) }
+        DeliveryControl(state, actions, daily = true)
+        Spacer(Modifier.height(16.dp))
+        Destination("Penyimpanan lokal", Icons.Outlined.SaveAlt, "Data Aureus dan CSV") { actions.open(Page.STORAGE) }
+        PreferenceSwitch("Efek suara", data.soundEnabled, !state.busy) { value ->
+            actions.write("") { setSoundEnabled(value, it) }
         }
-        Destination("Anggaran", Icons.Outlined.Savings, "Awal bulan pada tanggal ${data.monthStartDay}") {
-            actions.open(Page.BUDGETS)
+        PreferenceSwitch("Animasi awan", data.cloudMotion, !state.busy) { value ->
+            actions.write("") { setCloudMotion(value, it) }
         }
-        Destination("Pengingat langganan", Icons.Outlined.Notifications, "${data.notifications.size} aturan pengingat") {
-            actions.open(Page.REMINDERS)
-        }
-
-        SectionLabel("Aplikasi", Modifier.padding(top = 20.dp))
-        Destination("Tema", Icons.Outlined.Palette, data.theme.label) { detail = Detail.THEME }
-        Destination("Cadangkan dan pulihkan", Icons.Outlined.SaveAlt, "Simpan atau buka cadangan JSON") {
-            detail = Detail.BACKUP
-        }
-        Destination("Tentang Aureus", Icons.Outlined.Info, "Versi ${state.update.installedVersion}") {
-            detail = Detail.ABOUT
-        }
-        Spacer(Modifier.height(20.dp))
-        UpdateSettings(state.update)
+        Destination("Pembaruan", Icons.Outlined.SystemUpdate, state.update.available?.let { "Versi ${it.versionName} tersedia" }.orEmpty()) { actions.open(Page.UPDATES) }
+        Destination("Tentang Aureus", Icons.Outlined.Info, "Versi ${state.update.installedVersion}") { actions.open(Page.ABOUT) }
         Spacer(Modifier.height(24.dp))
-    }
-    if (detail == Detail.THEME) {
-        AureusSheet("Tema", onDismiss = close) {
-            Column(Modifier.selectableGroup()) {
-                ThemeMode.entries.forEach { mode ->
-                    val selected = mode == data.theme
-                    Row(
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).selectable(
-                            selected = selected, enabled = !state.busy, role = Role.RadioButton,
-                            onClick = {
-                                if (selected) close() else actions.write("Tema diubah", onCommitted = close) { generation ->
-                                    setTheme(mode, generation)
-                                }
-                            },
-                        ),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        RadioButton(selected, onClick = null, enabled = !state.busy)
-                        Text(mode.label)
-                    }
-                }
-            }
-        }
     }
 }
 
-internal val ThemeMode.label: String
-    get() = when (this) {
-        ThemeMode.SYSTEM -> "Ikuti sistem"
-        ThemeMode.LIGHT -> "Terang"
-        ThemeMode.DARK -> "Gelap"
+@Composable
+private fun PreferenceSwitch(label: String, checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(checked, enabled, Role.Switch, change),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        Switch(checked, onCheckedChange = null, enabled = enabled)
     }
+}
+
+@Composable
+internal fun UpdatesPage(state: ScreenState, actions: AppActions) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = PageGutter)) {
+        ScreenHeader("Pembaruan", onBack = actions::back)
+        UpdateSettings(state.update)
+    }
+}
+
+@Composable
+internal fun FavoritesPage(state: ScreenState, actions: AppActions) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = PageGutter)) {
+        ScreenHeader("Favorit", onBack = actions::back)
+        if (state.snapshot.templates.isEmpty()) SupportingText("Pilih transaksi di Riwayat untuk menambah favorit.")
+        state.snapshot.templates.forEach { item ->
+            LedgerRow(item.description, subtitle = rupiah(item.amount), art = categoryArt(state.snapshot, item.category, item.type),
+                onClick = { actions.entry(EntryRequest.Favorite(item.id)) }) {
+                IconButton(enabled = !state.busy, onClick = {
+                    actions.write("Favorit dilepas") { deleteTemplate(item.id, it) }
+                }) { Icon(Icons.Outlined.StarOutline, "Lepas ${item.description} dari favorit") }
+            }
+        }
+        PrimaryButton("Tambah dari riwayat", { actions.showHistory(com.aureus.moneytracking.contract.HistoryQuery()) })
+    }
+}
 
 @Composable
 private fun Destination(title: String, icon: ImageVector, subtitle: String, open: () -> Unit) {
@@ -126,7 +106,7 @@ private fun Destination(title: String, icon: ImageVector, subtitle: String, open
 }
 
 @Composable
-private fun About(version: String, onBack: () -> Unit) {
+internal fun About(version: String, onBack: () -> Unit) {
     val context = LocalContext.current
     var linkError by remember { mutableStateOf(false) }
     fun open(url: String) {
@@ -151,7 +131,7 @@ private fun About(version: String, onBack: () -> Unit) {
         SectionLabel("Data dan privasi", Modifier.padding(top = 12.dp))
         SupportingText(
             "Anda bisa mencatat transaksi tanpa internet. Aureus menyimpan data keuangan di perangkat ini. " +
-                "Simpan cadangan sebelum mengganti perangkat atau menghapus aplikasi.",
+                "Hubungkan folder lokal dan periksa status penyimpanan sebelum menghapus aplikasi.",
         )
         SupportingText("Saat memeriksa pembaruan, Aureus menghubungi GitHub tanpa mengirim data keuangan.")
         SupportingText(

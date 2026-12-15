@@ -32,29 +32,18 @@ import com.aureus.moneytracking.ui.design.*
 @Composable
 fun RemindersScreen(state: ScreenState, actions: AppActions) = key(state.ready.generation) {
     val rules = state.snapshot.notifications
-    var adding by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
-    val add = { adding = true }
     LazyColumn(
         modifier = Modifier.fillMaxSize().safeDrawingPadding(),
         contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = 24.dp),
     ) {
         item {
-            ScreenHeader("Pengingat", onBack = actions::back) { AddButton(add) }
+            ScreenHeader("Pengingat langganan", onBack = actions::back)
             DeliveryControl(state, actions)
-        }
-        item {
-            HorizontalDivider(Modifier.padding(top = 16.dp))
-            if (rules.isEmpty()) {
-                SectionLabel("Belum ada pengingat", Modifier.padding(top = 24.dp))
-                Note("Pilih kapan Aureus perlu mengingatkanmu. Satu pengingat bisa dipakai untuk beberapa langganan.", Modifier.padding(vertical = 12.dp))
-                PrimaryButton("Tambah pengingat", add)
-            } else {
-                SectionLabel("Jadwal pengingat", Modifier.padding(top = 20.dp))
-                if (rules.none { it.subscriptionIds.isNotEmpty() }) {
-                    Note("Belum ada langganan yang dipilih. Buka pengingat untuk memilihnya.", Modifier.padding(top = 8.dp))
-                }
+            if (rules.isNotEmpty()) {
+                SectionLabel("Jadwal dari versi sebelumnya", Modifier.padding(top = 20.dp))
+                Note("Jadwal ini tetap berlaku untuk langganan yang dipilih, menggantikan pengingat dua hari sebelumnya.")
             }
         }
         items(rules, key = { it.id }) { rule ->
@@ -75,8 +64,8 @@ fun RemindersScreen(state: ScreenState, actions: AppActions) = key(state.ready.g
         }
     }
     val selected = rules.find { it.id == editing }
-    if (adding || selected != null) {
-        ReminderEditor(state, actions, selected, close = { adding = false; editing = null })
+    if (selected != null) {
+        ReminderEditor(state, actions, selected, close = { editing = null })
     }
     val rule = rules.find { it.id == deleting }
     if (rule != null) {

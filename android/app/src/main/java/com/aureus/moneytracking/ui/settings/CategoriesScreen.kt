@@ -39,6 +39,7 @@ private fun CategoryList(state: ScreenState, actions: AppActions) {
         mutableStateOf(if (state.activeType == TransactionType.INCOME) TransactionType.INCOME else TransactionType.EXPENSE)
     }
     var adding by rememberSaveable { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     val names = Categories.list(state.snapshot.categories, type)
     val list = rememberLazyListState()
@@ -58,17 +59,18 @@ private fun CategoryList(state: ScreenState, actions: AppActions) {
             }
         }
         items(names, key = { it }) { name ->
-            LedgerRow(name, icon = categoryIcon(name)) {
+            LedgerRow(name, art = categoryArt(state.snapshot, name, type), onClick = { editing = name }) {
                 IconButton(onClick = { deleting = name }, enabled = !state.busy) {
                     Icon(Icons.Outlined.DeleteOutline, "Hapus kategori $name", tint = MaterialTheme.colorScheme.error)
                 }
             }
         }
     }
-    if (adding) {
-        AddCategory(state, actions, type, onDismiss = { adding = false }, onSaved = { savedType ->
+    if (adding || editing != null) {
+        AddCategory(state, actions, type, editing, onDismiss = { adding = false; editing = null }, onSaved = { savedType ->
             type = savedType
             adding = false
+            editing = null
             list.requestScrollToItem(Categories.list(state.snapshot.categories, savedType).size + 1)
         })
     }
@@ -138,19 +140,23 @@ private fun AddCategory(
     state: ScreenState,
     actions: AppActions,
     initialType: TransactionType,
+    original: String?,
     onDismiss: () -> Unit,
     onSaved: (TransactionType) -> Unit,
 ) {
     var type by rememberSaveable { mutableStateOf(initialType) }
-    var name by rememberSaveable { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf(original.orEmpty()) }
+    val initialIcon = original?.let { categoryArt(state.snapshot, it, type) } ?: "other"
+    var art by rememberSaveable { mutableStateOf(initialIcon) }
+    val budgeted = original != null && type == TransactionType.EXPENSE && state.snapshot.budgets.any { it.category == original }
     var discard by rememberSaveable { mutableStateOf(false) }
     val catalog = state.snapshot.categories
     val error = remember(catalog, type, name) {
-        if (name.isEmpty()) null else categoryError(catalog, type, name)
+        if (name.isEmpty() || name == original) null else categoryError(catalog, type, name)
     }
-    val dirty = name.isNotEmpty()
+    val dirty = name != original.orEmpty() || art != initialIcon
     AureusSheet(
-        title = "Tambah kategori",
+        title = if (original == null) "Tambah kategori" else "Edit kategori",
         guardDismissal = dirty || state.busy,
         onDismiss = {
             if (!state.busy) {
@@ -164,14 +170,15 @@ private fun AddCategory(
                 onClick = {
                     val selected = type
                     val value = name
-                    actions.write("Kategori ditambahkan", onCommitted = { onSaved(selected) }) { generation ->
-                        addCategory(selected, value, generation)
+                    val chosen = art
+                    actions.write("Kategori disimpan", onCommitted = { onSaved(selected) }) { generation ->
+                        saveCategory(selected, original, value, chosen, generation)
                     }
                 },
             )
         },
     ) {
-        CategoryType(type, enabled = !state.busy, onSelect = { type = it })
+        if (original == null) CategoryType(type, enabled = !state.busy, onSelect = { type = it })
         val focus = LocalFocusManager.current
         OutlinedTextField(
             value = name,
@@ -179,18 +186,20 @@ private fun AddCategory(
             modifier = Modifier.fillMaxWidth(),
             enabled = !state.busy,
             singleLine = true,
+            readOnly = budgeted,
             label = { Text("Nama kategori") },
-            supportingText = { Text(error ?: "Maksimal 100 karakter.") },
+            supportingText = { Text(error ?: if (budgeted) "Hapus anggaran untuk mengubah nama." else "Maksimal 100 karakter.") },
             isError = error != null,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
         )
+        ArtChooser(art) { art = it }
     }
     if (discard) {
         AlertDialog(
             onDismissRequest = { discard = false },
-            title = { Text("Buang kategori baru?") },
-            text = { Text("Nama kategori belum disimpan.") },
+            title = { Text("Buang perubahan?") },
+            text = { Text("Perubahan kategori belum disimpan.") },
             dismissButton = { TextButton(onClick = { discard = false }) { Text("Lanjutkan mengisi") } },
             confirmButton = {
                 TextButton(onClick = onDismiss) { Text("Buang", color = MaterialTheme.colorScheme.error) }

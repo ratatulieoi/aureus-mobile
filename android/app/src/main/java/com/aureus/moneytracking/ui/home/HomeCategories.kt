@@ -1,0 +1,89 @@
+package com.aureus.moneytracking.ui.home
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.aureus.moneytracking.contract.TransactionType.*
+import com.aureus.moneytracking.domain.Categories
+import com.aureus.moneytracking.ui.AppActions
+import com.aureus.moneytracking.ui.EntryRequest
+import com.aureus.moneytracking.ui.Page
+import com.aureus.moneytracking.ui.ScreenState
+import com.aureus.moneytracking.ui.design.*
+import com.aureus.moneytracking.ui.settings.categoryError
+
+@Composable
+internal fun CategoryPicker(state: ScreenState, actions: AppActions, voice: Boolean, toggleVoice: () -> Unit, dismiss: () -> Unit) {
+    val type = if (state.activeType == INCOME) INCOME else EXPENSE
+    var adding by rememberSaveable { mutableStateOf(false) }
+    fun start(name: String, mic: Boolean) {
+        dismiss()
+        actions.entry(EntryRequest.New(type, name, voice = mic))
+    }
+    if (adding) {
+        var name by rememberSaveable { mutableStateOf("") }
+        var icon by rememberSaveable { mutableStateOf("other") }
+        val error = if (name.isEmpty()) null else categoryError(state.snapshot.categories, type, name)
+        AureusSheet("Tambah kategori", onDismiss = { if (!state.busy) adding = false }, guardDismissal = state.busy,
+            footer = {
+                PrimaryButton("Simpan", enabled = !state.busy && name.isNotEmpty() && error == null, onClick = {
+                    val category = Categories.normalize(name)
+                    val art = icon
+                    actions.write("Kategori disimpan", onCommitted = { start(category, voice) }) { generation ->
+                        saveCategory(type, null, category, art, generation)
+                    }
+                })
+            }) {
+            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), enabled = !state.busy, singleLine = true,
+                label = { Text("Nama kategori") }, isError = error != null,
+                supportingText = { Text(error ?: "Maksimal 100 karakter.") })
+            ArtChooser(icon) { icon = it }
+        }
+        return
+    }
+    AureusSheet(if (voice) "Catat dengan suara" else "Pilih kategori", onDismiss = dismiss) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            HomeChoice("Pengeluaran", type == EXPENSE, Modifier.weight(1f)) { actions.setActiveType(EXPENSE) }
+            HomeChoice("Pemasukan", type == INCOME, Modifier.weight(1f)) { actions.setActiveType(INCOME) }
+            IconToggleButton(voice, { toggleVoice() }) { Icon(Icons.Outlined.Mic, "Catat dengan suara") }
+        }
+        val categories = Categories.list(state.snapshot.categories, type)
+        for (line in (categories + "").chunked(3)) {
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                for (name in line) {
+                    val create = name.isEmpty()
+                    Column(Modifier.weight(1f).combinedClickable(role = Role.Button, enabled = !state.busy,
+                        onLongClickLabel = if (create) null else "Catat $name dengan suara",
+                        onLongClick = if (create) null else ({ start(name, true) }),
+                        onClick = { if (create) adding = true else start(name, voice) }).padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        if (create) {
+                            Icon(Icons.Outlined.Add, null, Modifier.size(56.dp).background(MaterialTheme.colorScheme.surfaceVariant,
+                                RoundedCornerShape(18.dp)).padding(16.dp), tint = MaterialTheme.colorScheme.primary)
+                        } else ArtBadge(categoryArt(state.snapshot, name, type), Modifier.size(56.dp))
+                        Text(if (create) "Tambah kategori" else name, textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+                            color = if (create) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+                repeat(3 - line.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        OutlinedButton(onClick = { dismiss(); actions.open(Page.CATEGORIES) }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Outlined.Label, null, Modifier.size(18.dp))
+            Text("Kelola kategori", Modifier.padding(start = 8.dp))
+        }
+    }
+}

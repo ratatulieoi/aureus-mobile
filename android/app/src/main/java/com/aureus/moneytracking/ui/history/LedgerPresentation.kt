@@ -1,5 +1,6 @@
 package com.aureus.moneytracking.ui.history
 
+import com.aureus.moneytracking.contract.BudgetReport
 import com.aureus.moneytracking.contract.CategorySummary
 import com.aureus.moneytracking.contract.HistoryQuery
 import com.aureus.moneytracking.contract.LedgerPeriod
@@ -42,6 +43,18 @@ internal class HistoryView(
     val hasTransfers: Boolean,
 )
 
+internal fun categoryChoices(snapshot: LedgerSnapshot, type: TransactionType?): List<String> {
+    val categories = linkedSetOf<String>()
+    for (kind in TransactionType.entries) {
+        if (type == null || kind == type) categories += Categories.list(snapshot.categories, kind)
+    }
+    for (row in snapshot.transactions) {
+        if (type == null || row.type == type) categories += row.category
+        if (row.fee > 0 && type != INCOME) categories += TRANSFER_FEE_CATEGORY
+    }
+    return categories.toList()
+}
+
 internal fun historyView(snapshot: LedgerSnapshot, query: HistoryQuery, now: Instant, zone: ZoneId): HistoryView {
     val rows = LedgerQueries.history(snapshot, query, zone)
     val scope = LedgerQueries.history(snapshot, query.copy(type = null), zone)
@@ -53,14 +66,6 @@ internal fun historyView(snapshot: LedgerSnapshot, query: HistoryQuery, now: Ins
         )
         income += totals.income
         expense += totals.expense
-    }
-    val categories = linkedSetOf<String>()
-    for (type in TransactionType.entries) {
-        if (query.type == null || type == query.type) categories += Categories.list(snapshot.categories, type)
-    }
-    for (row in snapshot.transactions) {
-        if (query.type == null || row.type == query.type) categories += row.category
-        if (row.fee > 0 && query.type != INCOME) categories += TRANSFER_FEE_CATEGORY
     }
     val lines = mutableListOf<HistoryLine>()
     var net = BigInteger.ZERO
@@ -75,7 +80,7 @@ internal fun historyView(snapshot: LedgerSnapshot, query: HistoryQuery, now: Ins
         entries.mapTo(lines) { HistoryLine.Entry(it) }
     }
     return HistoryView(
-        lines, rows.size, net, income, expense, categories.toList(), snapshot.accounts.associate { it.id to it.name },
+        lines, rows.size, net, income, expense, categoryChoices(snapshot, query.type), snapshot.accounts.associate { it.id to it.name },
         rows.any { it.type == TRANSFER },
     )
 }
@@ -87,6 +92,8 @@ internal class MonthReport(
     val previousNet: BigInteger?,
     val spending: List<CategorySummary>,
     val earnings: List<CategorySummary>,
+    val budget: BudgetReport?,
+    val previews: Map<Pair<TransactionType, String>, List<Transaction>>,
     val hasTransfers: Boolean,
 ) {
     val net = income - expense
@@ -102,9 +109,20 @@ internal fun monthReport(snapshot: LedgerSnapshot, month: YearMonth, now: Instan
             .takeIf { it.income.signum() > 0 || it.expense.signum() > 0 }
     }
     fun ranked(items: List<CategorySummary>) = items.filter { it.count > 0 }.sortedByDescending { it.amount }
+    val previews = mutableMapOf<Pair<TransactionType, String>, MutableList<Transaction>>()
+    for (row in rows) {
+        val key = when (row.type) {
+            TRANSFER -> if (row.fee > 0) EXPENSE to TRANSFER_FEE_CATEGORY else continue
+            else -> row.type to row.category
+        }
+        val preview = previews.getOrPut(key) { mutableListOf() }
+        if (preview.size < 3) preview += row
+    }
     return MonthReport(
         rows.size, spending.income, spending.expense, previous?.let { it.income - it.expense },
-        ranked(spending.categories), ranked(earnings.categories), rows.any { it.type == TRANSFER },
+        ranked(spending.categories), ranked(earnings.categories),
+        if (month == YearMonth.from(now.atZone(zone))) LedgerQueries.budgets(snapshot, now, zone) else null,
+        previews, rows.any { it.type == TRANSFER },
     )
 }
 

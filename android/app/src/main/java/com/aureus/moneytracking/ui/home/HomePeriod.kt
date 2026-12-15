@@ -1,45 +1,28 @@
 package com.aureus.moneytracking.ui.home
 
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.ChevronLeft
-import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.aureus.moneytracking.contract.LedgerPeriod
-import com.aureus.moneytracking.ui.design.LedgerRow
+import com.aureus.moneytracking.ui.design.AureusSheet
 import com.aureus.moneytracking.ui.design.monthLabel
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 internal fun homePeriodLabel(period: LedgerPeriod): String = when (period) {
     LedgerPeriod.AllThroughToday -> "Semua hingga hari ini"
@@ -47,127 +30,84 @@ internal fun homePeriodLabel(period: LedgerPeriod): String = when (period) {
     is LedgerPeriod.Month -> monthLabel(period.value)
 }
 
-@Composable
-internal fun HomePeriodControl(period: LedgerPeriod, today: LocalDate, onPeriod: (LedgerPeriod) -> Unit) {
-    var picker by rememberSaveable { mutableStateOf<String?>(null) }
-    Row(
-        Modifier.fillMaxWidth().padding(bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(
-            Modifier.weight(1f, fill = false)
-                .combinedClickable(
-                    role = Role.Button,
-                    onClickLabel = "Pilih bulan",
-                    onLongClickLabel = "Pilih rentang hari",
-                    onClick = { picker = "month" },
-                    onLongClick = { picker = "range" },
-                )
-                .heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(Icons.Outlined.CalendarMonth, null, Modifier.size(20.dp))
-            Text(homePeriodLabel(period), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium)
-            Icon(Icons.Outlined.ExpandMore, null, Modifier.size(20.dp))
-        }
-        IconButton(onClick = { picker = "range" }) {
-            Icon(Icons.Outlined.Timer, "Pilih rentang hari")
-        }
-    }
-    when (picker) {
-        "range" -> AlertDialog(
-            onDismissRequest = { picker = null },
-            title = { Text("Pilih rentang hari") },
-            text = {
-                LazyColumn {
-                    items(listOf(1, 7, 14, 30, 90, 180, 365)) { days ->
-                        val value = LedgerPeriod.Rolling(days)
-                        PeriodChoice(homePeriodLabel(value), period == value) {
-                            picker = null
-                            onPeriod(value)
-                        }
-                    }
-                    item {
-                        PeriodChoice(homePeriodLabel(LedgerPeriod.AllThroughToday), period == LedgerPeriod.AllThroughToday) {
-                            picker = null
-                            onPeriod(LedgerPeriod.AllThroughToday)
-                        }
-                    }
-                }
-            },
-            dismissButton = { TextButton(onClick = { picker = "month" }) { Text("Pilih bulan") } },
-            confirmButton = { TextButton(onClick = { picker = null }) { Text("Batal") } },
-        )
-        "month" -> HomeMonthPicker(
-            (period as? LedgerPeriod.Month)?.value ?: YearMonth.from(today),
-            YearMonth.from(today),
-            onDismiss = { picker = null },
-            onRange = { picker = "range" },
-            onMonth = {
-                picker = null
-                onPeriod(LedgerPeriod.Month(it))
-            },
-        )
-    }
-}
+internal val Indonesian = Locale.forLanguageTag("id-ID")
+internal val ShortDate = DateTimeFormatter.ofPattern("d MMM", Indonesian)
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun HomeMonthPicker(
-    initial: YearMonth,
-    current: YearMonth,
-    onDismiss: () -> Unit,
-    onRange: () -> Unit,
-    onMonth: (YearMonth) -> Unit,
+internal fun HomePeriodControl(
+    period: LedgerPeriod, today: LocalDate, hidden: Boolean, onHide: () -> Unit, onPeriod: (LedgerPeriod) -> Unit,
 ) {
-    var year by rememberSaveable { mutableIntStateOf(initial.year.coerceAtMost(current.year)) }
+    var open by rememberSaveable { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), Arrangement.Center, Alignment.CenterVertically) {
+        Row(
+            Modifier.weight(1f, fill = false).clickable(role = Role.Button, onClickLabel = "Pilih periode ringkasan") { open = true }
+                .heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.ExpandMore, null, Modifier.padding(horizontal = 14.dp).size(16.dp))
+            Text(if (period == LedgerPeriod.AllThroughToday) "Total" else homePeriodLabel(period), style = MaterialTheme.typography.labelLarge)
+        }
+        IconButton(onClick = onHide, modifier = Modifier.size(44.dp)) {
+            Icon(if (hidden) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                if (hidden) "Tampilkan nominal" else "Sembunyikan nominal", Modifier.size(20.dp))
+        }
+    }
+    if (!open) return
+    var year by rememberSaveable { mutableIntStateOf((period as? LedgerPeriod.Month)?.value?.year ?: today.year) }
     var years by rememberSaveable { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = { if (years) years = false else onDismiss() },
-        title = { Text(if (years) "Pilih tahun" else "Pilih bulan") },
-        text = {
-            if (years) {
-                LazyColumn(state = rememberLazyListState((current.year - year - 2).coerceAtLeast(0))) {
-                    items(current.year) { index ->
-                        val value = current.year - index
-                        PeriodChoice(value.toString(), year == value) {
-                            year = value
-                            years = false
-                        }
-                    }
-                }
-            } else {
-                LazyColumn {
-                    item {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { year-- }, enabled = year > 1) {
-                                Icon(Icons.Outlined.ChevronLeft, "Tahun sebelumnya")
-                            }
-                            TextButton(onClick = { years = true }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                                Text(year.toString())
-                                Icon(Icons.Outlined.ExpandMore, "Pilih tahun")
-                            }
-                            IconButton(onClick = { year++ }, enabled = year < current.year) {
-                                Icon(Icons.Outlined.ChevronRight, "Tahun berikutnya")
-                            }
-                        }
-                    }
-                    items(if (year == current.year) current.monthValue else 12) { index ->
-                        val month = YearMonth.of(year, index + 1)
-                        PeriodChoice(monthLabel(month), month == initial) { onMonth(month) }
-                    }
+    fun pick(value: LedgerPeriod) {
+        open = false
+        onPeriod(value)
+    }
+    AureusSheet(if (years) "Pilih tahun" else "Periode ringkasan", onDismiss = { if (years) years = false else open = false }) {
+        if (years) {
+            val range = minOf(9999, year + 5) downTo maxOf(1, year - 30)
+            ChoiceGrid(range.toList(), { it.toString() }, { it == year }) { year = it; years = false }
+        } else {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (days in listOf(1, 7, 14, 30, 90, 180, 365, 0)) {
+                    val value = if (days == 0) LedgerPeriod.AllThroughToday else LedgerPeriod.Rolling(days)
+                    val label = when (days) { 0 -> "Total"; 1 -> "Hari ini"; else -> "$days hari" }
+                    HomeChoice(label, period == value) { pick(value) }
                 }
             }
-        },
-        dismissButton = { TextButton(onClick = onRange) { Text("Rentang hari") } },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Batal") } },
-    )
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                IconButton(onClick = { year-- }, enabled = year > 1) { Icon(Icons.Outlined.ChevronLeft, "Tahun sebelumnya") }
+                TextButton(onClick = { years = true }) {
+                    Text(year.toString())
+                    Icon(Icons.Outlined.ExpandMore, "Pilih tahun")
+                }
+                IconButton(onClick = { year++ }, enabled = year < 9999) { Icon(Icons.Outlined.ChevronRight, "Tahun berikutnya") }
+            }
+            val months = (1..12).map { YearMonth.of(year, it) }
+            ChoiceGrid(months, { it.month.getDisplayName(java.time.format.TextStyle.SHORT, Indonesian) },
+                { period == LedgerPeriod.Month(it) }) { pick(LedgerPeriod.Month(it)) }
+            OutlinedButton(onClick = { pick(LedgerPeriod.Month(YearMonth.from(today))) }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Outlined.RestartAlt, null, Modifier.size(18.dp))
+                Text("Atur ulang ke bulan ini", Modifier.padding(start = 8.dp))
+            }
+        }
+    }
 }
 
 @Composable
-private fun PeriodChoice(label: String, active: Boolean, onClick: () -> Unit) {
-    LedgerRow(label, modifier = Modifier.semantics { selected = active }, onClick = onClick) {
-        if (active) Icon(Icons.Outlined.Check, null, tint = MaterialTheme.colorScheme.primary)
+private fun <T> ChoiceGrid(items: List<T>, label: (T) -> String, active: (T) -> Boolean, choose: (T) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        for (row in items.chunked(3)) {
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(7.dp)) {
+                for (item in row) HomeChoice(label(item), active(item), Modifier.weight(1f)) { choose(item) }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun HomeChoice(label: String, active: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Box(modifier.clip(RoundedCornerShape(14.dp)).background(if (active) colors.onSurface else colors.surfaceContainerHigh)
+        .semantics { selected = active }.clickable(role = Role.Button, onClick = onClick)
+        .heightIn(min = 44.dp).padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = if (active) colors.surface else colors.onSurface)
     }
 }

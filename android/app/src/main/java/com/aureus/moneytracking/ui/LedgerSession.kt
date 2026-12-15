@@ -4,6 +4,7 @@ import com.aureus.moneytracking.contract.LedgerRepository
 import com.aureus.moneytracking.contract.LedgerState
 import com.aureus.moneytracking.contract.ReminderScheduler
 import com.aureus.moneytracking.contract.WriteResult
+import com.aureus.moneytracking.storage.LocalStorage
 import java.time.Duration
 import java.time.Instant
 import java.time.YearMonth
@@ -31,6 +32,7 @@ internal data class LedgerFrame(
 internal class LedgerSession(
     private val repository: LedgerRepository,
     private val reminders: ReminderScheduler,
+    private val storage: LocalStorage? = null,
     private val clock: () -> LocalClock = { LocalClock() },
 ) {
     private val ordering = Mutex()
@@ -77,6 +79,7 @@ internal class LedgerSession(
         }
         val current = repository.state.value
         if (current is LedgerState.Ready) {
+            storage?.schedule(current, time.zone)
             try {
                 reminders.sync(current.snapshot, time.now, time.zone)
             } catch (cancelled: CancellationException) {

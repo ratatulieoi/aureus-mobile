@@ -26,9 +26,9 @@ import com.aureus.moneytracking.domain.LedgerQueries
 import com.aureus.moneytracking.ui.Page
 import com.aureus.moneytracking.ui.ScreenState
 import com.aureus.moneytracking.ui.design.*
-import com.aureus.moneytracking.ui.subscriptions.DayField
-import com.aureus.moneytracking.ui.subscriptions.dayText
-import com.aureus.moneytracking.ui.subscriptions.parseDay
+import com.aureus.moneytracking.ui.subscriptions.CalendarSheet
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import java.time.LocalDate
 
 internal enum class Picker { Category, Source, Destination, Date, Patterns, Discard, Delete }
@@ -71,7 +71,7 @@ internal fun EntryDetails(
     state: ScreenState,
     form: EntryForm,
     original: Transaction?,
-    locked: Boolean,
+    onCategory: (String) -> Unit,
     onPick: (Picker) -> Unit,
     onManage: (Page) -> Unit,
 ) {
@@ -82,23 +82,25 @@ internal fun EntryDetails(
     val available = form.category in categories
     val retained = original?.type == form.type && original.category == form.category
     if (!form.transfer) {
-        val subtitle = when {
-            form.category.isEmpty() && categories.isEmpty() -> "Tambahkan kategori untuk ${form.type.label.lowercase()}."
-            form.category.isEmpty() || available -> null
-            retained -> "Kategori lama transaksi ini"
-            else -> "Kategori ini sudah dihapus."
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                (listOfNotNull(form.category.takeIf { retained && !available }) + categories).forEach { name ->
+                    val active = name == form.category
+                    Column(Modifier.width(82.dp).clip(MaterialTheme.shapes.medium)
+                        .background(if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
+                        .selectable(active, enabled = !state.busy, role = Role.RadioButton, onClick = { onCategory(name) })
+                        .padding(vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        ArtBadge(categoryArt(state.snapshot, name, form.type), Modifier.size(38.dp))
+                        Text(name, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, maxLines = 2,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            TextButton(onClick = { onPick(Picker.Category) }, enabled = !state.busy, contentPadding = PaddingValues(6.dp)) {
+                Text(if (form.category.isEmpty()) "Pilih kategori" else "Semua")
+            }
         }
-        LedgerRow(
-            title = form.category.ifEmpty { "Pilih kategori" },
-            subtitle = subtitle,
-            icon = categoryIcon(form.category),
-            onClick = if (locked || state.busy) null else ({ onPick(Picker.Category) }),
-        ) {
-            if (!locked) Icon(Icons.Outlined.ExpandMore, if (form.category.isEmpty()) null else "Ubah kategori")
-        }
-        if (!available && (locked || categories.isEmpty())) {
-            TextButton(onClick = { onManage(Page.CATEGORIES) }, enabled = !state.busy) { Text("Kelola kategori") }
-        }
+        if (!available && !retained && form.category.isNotBlank()) InlineError("Pilih kategori yang masih tersedia.")
     }
     val date = when (form.date) {
         state.today -> "Hari ini"
@@ -106,14 +108,14 @@ internal fun EntryDetails(
         else -> dateLabel(form.date)
     }
     if (form.transfer) {
-        LedgerRow(source?.name ?: "Pilih akun asal", subtitle = "Dari", icon = Icons.Outlined.AccountBalanceWallet,
+        LedgerRow(source?.name ?: "Pilih akun asal", subtitle = "Dari", art = "account-wallet",
             onClick = if (state.busy) null else ({ onPick(Picker.Source) })) {
             Icon(Icons.Outlined.ExpandMore, "Akun asal")
         }
         val needsAccount = accounts.size < 2
         LedgerRow(
             title = destination?.name ?: if (needsAccount) "Tambah akun tujuan" else "Pilih akun tujuan",
-            subtitle = "Ke", icon = Icons.Outlined.AccountBalanceWallet,
+            subtitle = "Ke", art = "account-wallet",
             onClick = if (state.busy) null else ({ if (needsAccount) onManage(Page.ACCOUNTS) else onPick(Picker.Destination) }),
         ) { Icon(Icons.Outlined.ExpandMore, "Akun tujuan") }
     }
@@ -123,7 +125,7 @@ internal fun EntryDetails(
                 onClick = { onPick(Picker.Source) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 enabled = !state.busy, contentPadding = PaddingValues(4.dp),
             ) {
-                Icon(Icons.Outlined.AccountBalanceWallet, "Akun", Modifier.size(20.dp))
+                AwanArt("account-wallet", Modifier.size(22.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(source?.name ?: "Pilih akun")
             }
@@ -175,15 +177,12 @@ internal fun ChoiceSheet(
         if (category) {
             val names = Categories.list(state.snapshot.categories, form.type)
             val legacy = original?.takeIf { it.type == form.type && it.category !in names }?.category
-            (listOfNotNull(legacy) + names).forEach { name ->
-                LedgerRow(name, subtitle = if (name == legacy) "Kategori asli" else null, icon = categoryIcon(name),
-                    onClick = { onChange(form.copy(category = name)) }) {
-                    if (name == form.category) Icon(Icons.Outlined.Check, "Dipilih")
-                }
+            CategoryGrid(state.snapshot, form.type, listOfNotNull(legacy) + names, form.category) { name ->
+                onChange(form.copy(category = name))
             }
         } else {
             state.snapshot.accounts.filterNot { destination && it.id == form.accountId }.forEach { account ->
-                LedgerRow(account.name, icon = Icons.Outlined.AccountBalanceWallet, onClick = {
+                LedgerRow(account.name, art = "account-wallet", onClick = {
                     onChange(if (destination) form.copy(toAccountId = account.id)
                     else form.copy(accountId = account.id, toAccountId = form.toAccountId?.takeUnless { it == account.id }))
                 }) {
@@ -196,18 +195,7 @@ internal fun ChoiceSheet(
 
 @Composable
 internal fun DateSheet(form: EntryForm, today: LocalDate, onPick: (LocalDate) -> Unit, dismiss: () -> Unit) {
-    var raw by rememberSaveable { mutableStateOf(dayText(minOf(form.date, today))) }
-    val custom = remember(raw) { parseDay(raw) }
-    AureusSheet("Tanggal transaksi", onDismiss = dismiss) {
-        listOf(today to "Hari ini", today.minusDays(1) to "Kemarin").forEach { (day, label) ->
-            LedgerRow(label, subtitle = dateLabel(day), onClick = { onPick(day) }) {
-                if (day == form.date) Icon(Icons.Outlined.Check, "Dipilih")
-            }
-        }
-        DayField("Tanggal lain", raw, today, enabled = true) { raw = it }
-        if (custom != null && custom > today) InlineError("Pilih hari ini atau tanggal sebelumnya.")
-        PrimaryButton("Gunakan tanggal", onClick = { custom?.let(onPick) }, enabled = custom != null && custom <= today)
-    }
+    CalendarSheet("Tanggal transaksi", minOf(form.date, today), today, false, onPick, dismiss)
 }
 
 @Composable
@@ -220,7 +208,7 @@ internal fun PatternsSheet(
 ) {
     val data = state.snapshot
     val recent = remember(data, form.type, form.category) { LedgerQueries.recent(data, form.type, form.category) }
-    val pins = data.templates.filter { !locked || it.type == form.type && it.category == form.category }.take(10)
+    val pins = data.templates.filter { !locked || it.type == form.type && it.category == form.category }
     AureusSheet("Gunakan lagi", onDismiss = dismiss) {
         if (pins.isNotEmpty()) {
             SectionLabel("Favorit")

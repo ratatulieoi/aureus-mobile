@@ -1,5 +1,6 @@
 package com.aureus.moneytracking.domain
 
+import com.aureus.moneytracking.contract.LedgerSnapshot
 import com.aureus.moneytracking.contract.LedgerSummary
 import com.aureus.moneytracking.contract.MoneyAccount
 import com.aureus.moneytracking.contract.Transaction
@@ -12,6 +13,28 @@ import java.time.format.DateTimeFormatter
 object CsvExport {
     private val period = DateTimeFormatter.ofPattern("MMMM uuuu", INDONESIAN)
     private val date = DateTimeFormatter.ofPattern("d/M/uuuu", INDONESIAN)
+
+    private val time = DateTimeFormatter.ofPattern("HH:mm", INDONESIAN)
+
+    fun all(snapshot: LedgerSnapshot, zone: ZoneId): String = buildString {
+        val names = snapshot.accounts.associate { it.id to it.name }
+        append("\uFEFFTanggal,Waktu,Jenis,Jumlah (Rp),Kategori,Keterangan,Akun,Akun tujuan,Biaya transfer (Rp),ID")
+        for (entry in snapshot.transactions.sortedByDescending { it.date }) {
+            val local = entry.date.atZone(zone)
+            append("\r\n")
+            listOf(
+                local.toLocalDate().toString(), time.format(local), kind(entry.type), entry.amount.toString(),
+                entry.category, entry.description, names.getValue(entry.accountId),
+                entry.toAccountId?.let(names::getValue).orEmpty(), entry.fee.toString(), entry.id,
+            ).joinTo(this, separator = ",", transform = ::escape)
+        }
+    }
+
+    private fun kind(type: TransactionType) = when (type) {
+        TransactionType.INCOME -> "Pemasukan"
+        TransactionType.EXPENSE -> "Pengeluaran"
+        TransactionType.TRANSFER -> "Transfer"
+    }
 
     /** LedgerQueries supplies the rows in display order and counts each transfer fee once. */
     fun monthly(
@@ -41,14 +64,9 @@ object CsvExport {
         row("Detail Transaksi")
         row("Tanggal", "Jenis", "Jumlah", "Kategori", "Keterangan", "Akun", "Akun tujuan", "Biaya transfer")
         for (entry in rows) {
-            val kind = when (entry.type) {
-                TransactionType.INCOME -> "Pemasukan"
-                TransactionType.EXPENSE -> "Pengeluaran"
-                TransactionType.TRANSFER -> "Transfer"
-            }
             val transfer = entry.type == TransactionType.TRANSFER
             row(
-                date.format(entry.date.atZone(zone)), kind, rupiah(entry.amount), entry.category, entry.description,
+                date.format(entry.date.atZone(zone)), kind(entry.type), rupiah(entry.amount), entry.category, entry.description,
                 account(entry.accountId), if (transfer) account(requireNotNull(entry.toAccountId)) else "",
                 if (transfer) rupiah(entry.fee) else "",
             )

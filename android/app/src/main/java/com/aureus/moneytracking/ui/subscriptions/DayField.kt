@@ -1,6 +1,13 @@
 package com.aureus.moneytracking.ui.subscriptions
 
-import android.app.DatePickerDialog
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.ChevronRight
+import com.aureus.moneytracking.ui.design.*
+import java.time.YearMonth
 import android.app.TimePickerDialog
 import android.content.Context
 import android.content.DialogInterface
@@ -44,32 +51,55 @@ internal fun parseDay(text: String): LocalDate? = try {
 @Composable
 internal fun DayField(label: String, text: String, fallback: LocalDate, enabled: Boolean, change: (String) -> Unit) {
     var picking by rememberSaveable { mutableStateOf(false) }
-    val focus = LocalFocusManager.current
-    val date = remember(text) { parseDay(text) }
-    OutlinedTextField(
-        text, change, Modifier.fillMaxWidth(), enabled = enabled, singleLine = true,
-        label = { Text(label) }, isError = date == null,
-        supportingText = { Text(if (date == null) "Isi tanggal yang valid. Contoh: 17082026." else dateLabel(date)) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
-        trailingIcon = {
-            IconButton(onClick = { focus.clearFocus(); picking = true }, enabled = enabled) {
-                Icon(Icons.Outlined.CalendarMonth, "Pilih ${label.lowercase(INDONESIAN)}")
+    val date = parseDay(text) ?: fallback
+    LedgerRow(label, subtitle = dateLabel(date), art = "svc-cycle", onClick = if (enabled) ({ picking = true }) else null) {
+        Icon(Icons.Outlined.CalendarMonth, "Pilih ${label.lowercase(INDONESIAN)}")
+    }
+    if (picking) CalendarSheet(label, date, LocalDate.now(), true, { change(dayText(it)); picking = false }, { picking = false })
+}
+
+@Composable
+internal fun CalendarSheet(title: String, selected: LocalDate, today: LocalDate, future: Boolean,
+    pick: (LocalDate) -> Unit, dismiss: () -> Unit) {
+    var month by rememberSaveable { mutableStateOf(YearMonth.from(selected)) }
+    val last = if (future) YearMonth.of(9999, 12) else YearMonth.from(today)
+    AureusSheet(title, onDismiss = dismiss) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(onClick = { pick(today) }, modifier = Modifier.weight(1f)) { Text("Hari ini") }
+            FilledTonalButton(onClick = { pick(today.plusDays(if (future) 1L else -1L)) }, modifier = Modifier.weight(1f)) {
+                Text(if (future) "Besok" else "Kemarin")
             }
-        },
-    )
-    if (picking) {
-        val context = pickerContext()
-        val initial = date ?: fallback
-        DisposableEffect(context) {
-            val picker = DatePickerDialog(
-                context, { _, year, month, day -> change(dayText(LocalDate.of(year, month + 1, day))) },
-                initial.year, initial.monthValue - 1, initial.dayOfMonth,
-            )
-            picker.setOnDismissListener { picking = false }
-            picker.show()
-            picker.getButton(DialogInterface.BUTTON_POSITIVE)?.text = "Pilih tanggal"
-            onDispose { picker.setOnDismissListener(null); picker.dismiss() }
+        }
+        com.aureus.moneytracking.ui.history.MonthControl(month, YearMonth.from(today), onMonth = { month = it.coerceAtMost(last) }, latest = last)
+        Row(Modifier.fillMaxWidth()) {
+            listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min").forEach { name ->
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Text(name, style = MaterialTheme.typography.labelMedium) }
+            }
+        }
+        val first = month.atDay(1).dayOfWeek.value - 1
+        Column {
+            repeat((first + month.lengthOfMonth() + 6) / 7) { week ->
+                Row(Modifier.fillMaxWidth()) {
+                    repeat(7) { column ->
+                        val n = week * 7 + column + 1 - first
+                        if (n !in 1..month.lengthOfMonth()) Spacer(Modifier.weight(1f)) else {
+                            val date = month.atDay(n)
+                            Surface(onClick = { pick(date) }, enabled = future || date <= today,
+                                modifier = Modifier.weight(1f).padding(1.dp).semantics { contentDescription = dateLabel(date) },
+                                shape = MaterialTheme.shapes.small,
+                                color = when (date) {
+                                    selected -> MaterialTheme.colorScheme.primaryContainer
+                                    today -> MaterialTheme.colorScheme.secondaryContainer
+                                    else -> MaterialTheme.colorScheme.surface
+                                }) {
+                                Box(Modifier.heightIn(min = 42.dp), contentAlignment = Alignment.Center) {
+                                    Text(n.toString(), style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

@@ -24,11 +24,11 @@ import kotlinx.coroutines.withContext
 private const val JSON = "application/json"
 private const val MAX_BACKUP_BYTES = 16 * 1024 * 1024
 
-private fun checkBackupSize(bytes: Int) {
+internal fun checkBackupSize(bytes: Int) {
     if (bytes > MAX_BACKUP_BYTES) throw BackupValidationException("Ukuran backup melebihi batas 16 MiB.")
 }
 
-internal fun readBackupText(input: InputStream): String {
+internal fun readBackupBytes(input: InputStream): ByteArray {
     // A document provider can omit the size or report a smaller size than the stream.
     val bytes = ByteArrayOutputStream()
     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
@@ -39,8 +39,13 @@ internal fun readBackupText(input: InputStream): String {
         checkBackupSize(bytes.size() + count)
         bytes.write(buffer, 0, count)
     }
+    return bytes.toByteArray()
+}
+
+internal fun readBackupText(input: InputStream): String {
+    val bytes = readBackupBytes(input)
     val text = try {
-        bytes.toByteArray().decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
+        bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
     } catch (_: CharacterCodingException) {
         throw BackupValidationException("Berkas backup harus menggunakan UTF-8.")
     }

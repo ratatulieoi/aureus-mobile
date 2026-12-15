@@ -1,7 +1,14 @@
 package com.aureus.moneytracking.ui.dock
 
 import android.os.Build
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
+import com.aureus.moneytracking.ui.design.AwanArt
+import com.aureus.moneytracking.ui.design.PageGutter
 import androidx.compose.animation.core.animateRectAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -69,15 +76,14 @@ import com.aureus.moneytracking.ui.design.motionEnabled
 enum class DockTab(val label: String) {
     HOME("Beranda"), HISTORY("Riwayat"), SUBSCRIPTIONS("Langganan"), REPORTS("Laporan");
 
-    internal val icon get() = when (this) {
-        HOME -> Icons.Outlined.Home
-        HISTORY -> Icons.AutoMirrored.Outlined.ReceiptLong
-        SUBSCRIPTIONS -> Icons.Outlined.EventRepeat
-        REPORTS -> Icons.Outlined.BarChart
+    internal val art get() = when (this) {
+        HOME -> "home"
+        HISTORY -> "bill"
+        SUBSCRIPTIONS -> "svc-cycle"
+        REPORTS -> "chart"
     }
 }
 
-private val ButtonSize = 56.dp
 private val Gap = 8.dp
 private val Rim = 4.dp
 
@@ -96,30 +102,27 @@ fun AureusDockScaffold(
     val safe = WindowInsets.safeDrawing.asPaddingValues()
     val direction = LocalLayoutDirection.current
     val density = LocalDensity.current
-    val margin = 10.dp
-    val bottom = safe.calculateBottomPadding() + margin
+    val bottom = safe.calculateBottomPadding() + 10.dp
     val start = safe.calculateStartPadding(direction)
     val end = safe.calculateEndPadding(direction)
-    val fold = remember(selected, density, motion) { DockFold(with(density) { 48.dp.toPx() }) }
     val measurer = rememberTextMeasurer()
     val label = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold)
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val width = (maxWidth - start - end - margin * 2).coerceIn(0.dp, 540.dp)
-        val track = (width - ButtonSize - Gap - Rim * 2).coerceAtLeast(1.dp)
+        val width = (maxWidth - start - end - PageGutter * 2).coerceIn(0.dp, 540.dp)
+        val buttonSize = if (maxWidth < 365.dp) 56.dp else 64.dp
+        val track = (width - buttonSize - Gap - Rim * 2).coerceAtLeast(1.dp)
         val slots = remember(track, density, direction, label, measurer) {
             with(density) {
-                dockSlots(track.toPx(), direction == LayoutDirection.Rtl, 48.dp.toPx(), 8.dp.toPx()) { tab, sp ->
+                dockSlots(track.toPx(), direction == LayoutDirection.Rtl, 48.dp.toPx(), 4.dp.toPx()) { tab, sp ->
                     measurer.measure(tab.label, label.copy(fontSize = sp.sp), maxLines = 1).size.width.toFloat()
                 }
             }
         }
         val largeType = with(density) { (slots.fontSize * 1.35f).sp.toDp().coerceAtLeast(16.dp) - 16.dp }
-        val expanded = (if (slots.rows == 1) 60.dp else 52.dp) + largeType
-        // Keep scroll extent fixed during a fold. Changing it can move the last row mid-gesture.
+        val expanded = (if (slots.rows == 1) buttonSize - Rim * 2 else 52.dp) + largeType
         val clearance = bottom + expanded * slots.rows + Rim * 2 + 8.dp
         Box(
             Modifier.fillMaxSize()
-                .then(if (motion) Modifier.nestedScroll(fold) else Modifier)
                 .captureScreen(backdrop)
                 .background(MaterialTheme.colorScheme.surface),
         ) { content(clearance) }
@@ -132,17 +135,20 @@ fun AureusDockScaffold(
             horizontalArrangement = Arrangement.spacedBy(Gap),
         ) {
             DockTabs(
-                selected, onSelect, slots, expanded, motion, motion && fold.compact, backdrop,
+                selected, onSelect, slots, expanded, motion, backdrop,
                 Modifier.weight(1f),
             )
-            val colors = MaterialTheme.colorScheme
+            val interaction = remember { MutableInteractionSource() }
+            val pressed by interaction.collectIsPressedAsState()
+            val scale by animateFloatAsState(if (pressed && motion) .87f else 1f, spring(.44f, 520f), label = "Tambah")
+            val plusLens = remember { mutableStateOf(Rect(0f, 0f, 1f, 1f)) }
             IconButton(
-                onClick = onAdd,
-                modifier = Modifier.size(ButtonSize).shadow(7.dp, CircleShape)
-                    .background(colors.primaryContainer, CircleShape)
-                    .border(1.dp, Color.White.copy(alpha = .52f), CircleShape),
+                onClick = onAdd, interactionSource = interaction,
+                modifier = Modifier.size(if (slots.rows == 1) expanded + Rim * 2 else buttonSize)
+                    .graphicsLayer { scaleX = scale; scaleY = scale; rotationZ = (1f - scale) * 55 }
+                    .clip(CircleShape).glass(backdrop, plusLens, MaterialTheme.colorScheme, 1, 0.dp, add = true),
             ) {
-                Icon(Icons.Outlined.Add, "Tambah transaksi", Modifier.size(30.dp), colors.onPrimaryContainer)
+                Icon(Icons.Outlined.Add, "Tambah transaksi", Modifier.size(34.dp), MaterialTheme.colorScheme.onSurface)
             }
         }
     }
@@ -155,14 +161,11 @@ private fun DockTabs(
     slots: DockSlots,
     expanded: Dp,
     motion: Boolean,
-    compact: Boolean,
     backdrop: Backdrop?,
     modifier: Modifier,
 ) {
-    val rowHeight = if (compact) expanded - (if (slots.rows == 1) 12.dp else 4.dp) else expanded
-    val height = if (motion) {
-        animateDpAsState(rowHeight, spring(.88f, 460f), label = "Dock height").value.coerceAtLeast(48.dp)
-    } else rowHeight
+    val height = expanded
+    var track by remember { mutableStateOf(IntSize.Zero) }
     val haptics = LocalHapticFeedback.current
     val tick = if (Build.VERSION.SDK_INT >= 34) HapticFeedbackType.SegmentTick else HapticFeedbackType.KeyboardTap
     val select by rememberUpdatedState(onSelect)
@@ -171,7 +174,12 @@ private fun DockTabs(
     val lens = if (motion) {
         // These are fractions, not pixels. A default half-pixel threshold would skip entire tabs.
         animateRectAsState(
-            targetValue = slots.lens(active, drag),
+            targetValue = drag?.takeIf { track.width > 0 }?.let { point ->
+                val cell = slots.bounds(active)
+                val radius = (track.height.toFloat() / slots.rows / track.width / 2).coerceAtMost(.5f)
+                val x = point.x.coerceIn(radius, 1f - radius)
+                Rect(x - radius, cell.top, x + radius, cell.bottom)
+            } ?: slots.bounds(active),
             animationSpec = spring(.78f, 840f, Rect(.001f, .001f, .001f, .001f)),
             label = "Dock lens",
         )
@@ -180,9 +188,10 @@ private fun DockTabs(
     val colors = MaterialTheme.colorScheme
     Column(
         modifier.height(height * slots.rows + Rim * 2)
-            .shadow(9.dp, shape)
+            .clip(shape)
             .glass(backdrop, lens, colors, slots.rows, Rim)
             .padding(Rim)
+            .onSizeChanged { track = it }
             .selectableGroup()
             .pointerInput(slots, selected, haptics) {
                 fun scrub(position: Offset) {
@@ -217,7 +226,7 @@ private fun DockTabs(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(tab.icon, null, Modifier.size(23.dp), colors.onSurface)
+                        AwanArt(tab.art, Modifier.size(26.dp))
                         Text(
                             AnnotatedString(tab.label), color = colors.onSurface, maxLines = 1, softWrap = false,
                             style = MaterialTheme.typography.labelSmall,

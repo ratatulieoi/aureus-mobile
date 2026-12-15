@@ -15,10 +15,8 @@ import com.aureus.moneytracking.ui.design.PrimaryButton
 
 @Composable
 internal fun AddButton(onClick: () -> Unit) {
-    FilledTonalButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp)) {
-        Icon(Icons.Outlined.Add, null)
-        Spacer(Modifier.width(4.dp))
-        Text("Tambah")
+    FilledTonalIconButton(onClick = onClick) {
+        Icon(Icons.Outlined.Add, "Tambah langganan")
     }
 }
 

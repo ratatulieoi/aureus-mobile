@@ -217,7 +217,7 @@ class AtomicLedgerRepositoryTest {
         val repo = fresh()
         val valid = ledger.readText()
         val raw = archive.readText()
-        ledger.writeText(valid.replace("Utama", "Other"))
+        ledger.writeText(valid.replace("Tunai", "Other"))
         val badLedger = repository()
         badLedger.initialize()
         assertTrue(badLedger.state.value is LedgerState.Recovery)

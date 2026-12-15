@@ -8,9 +8,9 @@ import kotlinx.serialization.json.*
 private val entryFields = setOf("id", "type", "amount", "category", "description")
 private val templateFields = entryFields + setOf("accountId", "toAccountId", "fee")
 private val oldTransactionFields = entryFields + "date"
-private val transactionFields = templateFields + "date"
+private val transactionFields = templateFields + setOf("date", "recordedOn", "subscriptionId")
 private val oldSubscriptionFields = setOf("id", "name", "amount", "startDate", "cycleDays", "nextPaymentDate", "color")
-private val subscriptionFields = oldSubscriptionFields + "accountId"
+private val subscriptionFields = oldSubscriptionFields + setOf("accountId", "manual", "paused", "icon")
 private val notificationFields = setOf("id", "title", "message", "daysBefore", "time", "subscriptionIds")
 private const val defaultTitle = "Pengingat {name}"
 private const val defaultMessage = "Siapkan Rp {amount} untuk {name}."
@@ -39,7 +39,10 @@ internal class LedgerJson(private val migration: Boolean, private val zone: Zone
         if (version >= 3) fields += "subscriptions"
         if (version >= 4) fields += "categories"
         if (version >= 5) fields += setOf("notifications", "notificationPreferences")
-        if (current) fields += setOf("accounts", "templates", "budgets", "monthStartDay", "theme")
+        if (current) fields += setOf(
+            "accounts", "templates", "budgets", "monthStartDay", "theme", "checkIns", "soundEnabled",
+            "cloudMotion", "dailyReminder", "showStreak", "categoryIcons", "manualOrder",
+        )
         if (counts) {
             fields += setOf("exportDate", "transactionCount")
             if (version >= 3) fields += "subscriptionCount"
@@ -95,6 +98,20 @@ internal class LedgerJson(private val migration: Boolean, private val zone: Zone
                 row.only(setOf("category", "amount"), path)
                 CategoryBudget(row.string("category", path), row.number("amount", path, 1, MAX_AMOUNT))
             },
+            checkIns = buildSet {
+                root["checkIns"]?.array("ledger.checkIns")?.forEachIndexed { index, value ->
+                    val path = "ledger.checkIns[$index]"
+                    if (!add(CalendarDates.day(value.text(path), path))) invalid(path, "tanggal duplikat")
+                }
+            },
+            soundEnabled = root["soundEnabled"]?.boolean("ledger.soundEnabled") ?: true,
+            cloudMotion = root["cloudMotion"]?.boolean("ledger.cloudMotion") ?: true,
+            dailyReminder = root["dailyReminder"]?.boolean("ledger.dailyReminder") ?: true,
+            showStreak = root["showStreak"]?.boolean("ledger.showStreak") ?: false,
+            categoryIcons = root["categoryIcons"]?.obj("ledger.categoryIcons")?.mapValues { (key, value) ->
+                value.text("ledger.categoryIcons.$key")
+            }.orEmpty(),
+            manualOrder = root["manualOrder"]?.boolean("ledger.manualOrder") ?: false,
             monthStartDay = root.number("monthStartDay", "ledger", 1, 31).toInt(),
             theme = when (root.string("theme", "ledger")) {
                 "light" -> ThemeMode.LIGHT
@@ -161,7 +178,11 @@ internal class LedgerJson(private val migration: Boolean, private val zone: Zone
             changed("$path.date", if (raw.jsTrim().length == 10) "Tanggal tanpa jam memakai pukul 12.00 di zona $zone."
                 else "Waktu ditulis dalam UTC dengan tiga digit milidetik.")
         }
-        return Transaction(entry.id, entry.type, entry.amount, entry.category, entry.description, date, entry.accountId, entry.toAccountId, entry.fee)
+        return Transaction(
+            entry.id, entry.type, entry.amount, entry.category, entry.description, date, entry.accountId, entry.toAccountId, entry.fee,
+            recordedOn = row["recordedOn"]?.let { CalendarDates.day(it.text("$path.recordedOn"), "$path.recordedOn") },
+            subscriptionId = row["subscriptionId"]?.text("$path.subscriptionId"),
+        )
     }
 
     private fun subscription(row: JsonObject, path: String, current: Boolean): Subscription {
@@ -183,6 +204,9 @@ internal class LedgerJson(private val migration: Boolean, private val zone: Zone
             row.trimmed("id", path), row.trimmed("name", path), row.number("amount", path, 0, MAX_AMOUNT, strings = !current),
             date("startDate"), row.number("cycleDays", path, 1, 36_600, strings = !current).toInt(), date("nextPaymentDate"), color,
             if (current) row.string("accountId", path) else DEFAULT_ACCOUNT_ID,
+            manual = row["manual"]?.boolean("$path.manual") ?: false,
+            paused = row["paused"]?.boolean("$path.paused") ?: false,
+            icon = row["icon"]?.text("$path.icon"),
         )
     }
 
@@ -381,6 +405,8 @@ internal object FinancialJson {
             snapshot.transactions.forEach { tx -> addJsonObject {
                 entry(tx.id, tx.type, tx.amount, tx.category, tx.description, tx.accountId, tx.toAccountId, tx.fee)
                 put("date", wireInstant(tx.date))
+                tx.recordedOn?.let { put("recordedOn", it.toString()) }
+                tx.subscriptionId?.let { put("subscriptionId", it) }
             } }
         }
         putJsonArray("subscriptions") {
@@ -393,6 +419,9 @@ internal object FinancialJson {
                 put("nextPaymentDate", sub.nextPaymentDate.toString())
                 put("color", sub.color)
                 put("accountId", sub.accountId)
+                if (sub.manual) put("manual", true)
+                if (sub.paused) put("paused", true)
+                sub.icon?.let { put("icon", it) }
             } }
         }
         putJsonObject("categories") {
@@ -430,6 +459,16 @@ internal object FinancialJson {
         }
         put("monthStartDay", snapshot.monthStartDay)
         put("theme", snapshot.theme.name.lowercase())
+        // Omit default extensions so existing native v7 ledgers still pass exact canonical comparison.
+        if (snapshot.checkIns.isNotEmpty()) putJsonArray("checkIns") { snapshot.checkIns.forEach { add(it.toString()) } }
+        if (!snapshot.soundEnabled) put("soundEnabled", false)
+        if (!snapshot.cloudMotion) put("cloudMotion", false)
+        if (!snapshot.dailyReminder) put("dailyReminder", false)
+        if (snapshot.showStreak) put("showStreak", true)
+        if (snapshot.categoryIcons.isNotEmpty()) putJsonObject("categoryIcons") {
+            snapshot.categoryIcons.forEach { (key, icon) -> put(key, icon) }
+        }
+        if (snapshot.manualOrder) put("manualOrder", true)
     }
 
     fun validateSnapshot(snapshot: LedgerSnapshot): LedgerSnapshot = snapshot.frozen().also { validateLedger(it) }
