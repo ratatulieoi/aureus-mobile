@@ -146,7 +146,7 @@ export function assertManifestPolicy(source, { merged = false, variant = 'releas
     assert.equal(manifest.attrs.package, applicationId);
     const code = Number(manifest.attrs['android:versionCode']);
     assert.ok(Number.isInteger(code) && code > FIRST_NATIVE_CODE && code <= MAX_VERSION_CODE, 'Version code must permit a native upgrade');
-    assert.equal(manifest.attrs['android:versionName'], '0.1.0');
+    assert.equal(manifest.attrs['android:versionName'], '0.1.1');
   }
   checkPermissions(manifest, merged);
   const app = one(manifest, 'application');

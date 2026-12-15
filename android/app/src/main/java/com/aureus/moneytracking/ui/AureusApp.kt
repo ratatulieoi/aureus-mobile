@@ -151,19 +151,23 @@ private fun Screens(state: ScreenState, nav: Navigation, actions: AppActions, se
         previous = nav.stack
     }
     var previousRoute by remember { mutableStateOf(nav) }
-    val direction = remember(nav.screenKey) {
-        if (previousRoute.stack.size > nav.stack.size || previousRoute.visibleTab.ordinal > nav.visibleTab.ordinal) -1 else 1
-    }
-    SideEffect { previousRoute = nav }
     val motion = motionEnabled()
-    val progress = remember(nav.screenKey, motion) {
-        Animatable(if (!motion || previousRoute.screenKey == nav.screenKey) 1f else 0f)
+    val animatePage = remember(nav.screenKey, motion) {
+        motion && previousRoute.screenKey != nav.screenKey &&
+            (nav.current != null || previousRoute.visibleTab == nav.visibleTab)
     }
-    LaunchedEffect(progress) { if (progress.value < 1f) progress.animateTo(1f, tween(255)) }
-    val transition = Modifier.graphicsLayer {
-        translationX = direction * 18.dp.toPx() * (1f - progress.value)
-        alpha = .55f + .45f * progress.value
-    }
+    val transition = if (animatePage) {
+        val direction = remember(nav.screenKey) {
+            if (previousRoute.stack.size > nav.stack.size || previousRoute.visibleTab.ordinal > nav.visibleTab.ordinal) -1 else 1
+        }
+        val progress = remember(nav.screenKey) { Animatable(0f) }
+        LaunchedEffect(progress) { progress.animateTo(1f, tween(255)) }
+        Modifier.graphicsLayer {
+            translationX = direction * 18.dp.toPx() * (1f - progress.value)
+            alpha = .55f + .45f * progress.value
+        }
+    } else Modifier
+    SideEffect { previousRoute = nav }
     val destination = nav.current
     val entry = destination?.entry
     val page = destination?.page

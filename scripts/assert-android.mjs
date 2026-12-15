@@ -79,7 +79,7 @@ assert.doesNotMatch(appGradle, /(?:minifyEnabled|shrinkResources)\s*=\s*true/);
 assert.match(appGradle, /namespace\s*=\s*"com\.aureus\.moneytracking"/);
 assert.match(appGradle, /applicationId\s*=\s*"com\.aureus\.moneytracking"/);
 assert.doesNotMatch(appGradle, /applicationIdSuffix/);
-assert.deepEqual(properties.match(/^AUREUS_VERSION_NAME=.*$/gm), ['AUREUS_VERSION_NAME=0.1.0']);
+assert.deepEqual(properties.match(/^AUREUS_VERSION_NAME=.*$/gm), ['AUREUS_VERSION_NAME=0.1.1']);
 assert.match(appGradle, /versionName\s*=\s*providers\.gradleProperty\("AUREUS_VERSION_NAME"\)\.get\(\)/);
 const code = appGradle.match(/versionCode\s*=\s*providers\.gradleProperty\("AUREUS_VERSION_CODE"\).*getOrElse\((\d+)\)/)?.[1];
 assert.ok(Number(code) > FIRST_NATIVE_CODE && Number(code) <= MAX_VERSION_CODE, 'Local versionCode must permit an in-place upgrade');
