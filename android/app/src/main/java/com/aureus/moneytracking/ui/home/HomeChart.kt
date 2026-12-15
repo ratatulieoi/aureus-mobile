@@ -225,12 +225,10 @@ private fun ActivityMonth(month: YearMonth, today: LocalDate, records: Map<Local
                             val shape = RoundedCornerShape(9.dp)
                             val detail = "$count catatan"
                             Box(Modifier.size(cell).background(if (future) Color.Transparent else levels[level], shape)
-                                .semantics { contentDescription = dateLabel(date) + if (future) ", belum tiba" else ", $detail" + if (marked) ", sudah ditandai" else "" }
+                                .semantics { contentDescription = (if (date == today) "Hari ini, " else "") + dateLabel(date) + if (future) ", belum tiba" else ", $detail" + if (marked) ", sudah ditandai" else "" }
                                 .clickable(enabled = !future, role = Role.Button) { tip = if (tip == date) null else date }, contentAlignment = Alignment.Center) {
                                 Text(number.toString(), style = MaterialTheme.typography.titleSmall, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold,
                                     color = if (future) Color(0xFF8795A0) else levelInk[level])
-                                if (date == today) Spacer(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
-                                    .width(14.dp).height(2.dp).background(SkyInk))
                                 if (marked) Icon(Icons.Outlined.Check, null, Modifier.align(Alignment.TopEnd).offset(2.dp, (-2).dp)
                                     .size(11.dp).background(Color(0xFF155B4C), CircleShape), tint = Color.White)
                                 if (tip == date) {

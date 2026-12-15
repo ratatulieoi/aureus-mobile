@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
@@ -132,7 +133,7 @@ fun HomeScreen(state: ScreenState, actions: AppActions, bottomPadding: Dp) {
     }
     LazyColumn(
         state = position,
-        modifier = Modifier.fillMaxSize().background(background).windowInsetsPadding(
+        modifier = Modifier.fillMaxSize().testTag("home.list").background(background).windowInsetsPadding(
             WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
         ),
         contentPadding = PaddingValues(bottom = bottomPadding + 16.dp),

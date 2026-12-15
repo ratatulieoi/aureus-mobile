@@ -2,53 +2,35 @@ package com.aureus.moneytracking.ui.history
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.aureus.moneytracking.contract.CategorySummary
 import com.aureus.moneytracking.contract.HistoryQuery
 import com.aureus.moneytracking.contract.LedgerState
-import com.aureus.moneytracking.contract.TransactionType
 import com.aureus.moneytracking.contract.TransactionType.EXPENSE
 import com.aureus.moneytracking.contract.TransactionType.INCOME
 import com.aureus.moneytracking.platform.BackupFiles
 import com.aureus.moneytracking.ui.AppActions
+import com.aureus.moneytracking.ui.Page
 import com.aureus.moneytracking.ui.ScreenState
-import com.aureus.moneytracking.ui.design.InlineError
-import com.aureus.moneytracking.ui.design.LedgerRow
-import com.aureus.moneytracking.ui.design.MoneyText
-import com.aureus.moneytracking.ui.design.PrimaryButton
-import com.aureus.moneytracking.ui.design.ScreenHeader
-import com.aureus.moneytracking.ui.design.SectionLabel
-import com.aureus.moneytracking.ui.design.categoryIcon
-import com.aureus.moneytracking.ui.design.monthLabel
-import com.aureus.moneytracking.ui.design.rupiah
-import java.math.BigInteger
-import java.math.RoundingMode
+import com.aureus.moneytracking.ui.design.*
 import java.time.YearMonth
 import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
@@ -125,14 +107,31 @@ fun ReportsScreen(state: ScreenState, actions: AppActions, bottomPadding: Dp) {
         }
     }
 
+    var type by rememberSaveable { mutableStateOf(EXPENSE) }
+    var selected by rememberSaveable(month) { mutableStateOf<String?>(null) }
+    var detail by rememberSaveable(month) { mutableStateOf<String?>(null) }
+    var csv by rememberSaveable { mutableStateOf(false) }
+    fun switch() {
+        type = if (type == EXPENSE) INCOME else EXPENSE
+        selected = null
+    }
+    fun select(name: String) { selected = name.takeUnless { it == selected } }
+    fun drill(name: String) {
+        actions.showHistory(HistoryQuery(month = month, type = type, category = name))
+    }
     LedgerList(
-        state, month, bottomPadding,
+        state, month, bottomPadding, background = Color(0xFFE4F4EC),
         load = { monthReport(state.snapshot, month, state.now, state.zone) },
         header = { report ->
             Column {
-                ScreenHeader("Laporan")
+                ScreenHeader("Laporan") {
+                    IconButton(onClick = { csv = true }) { Icon(Icons.Outlined.Download, "Ekspor CSV") }
+                }
                 MonthControl(month, YearMonth.from(state.today), actions::setReportMonth)
-                if (report != null) ReportTotals(report)
+                if (report != null) {
+                    ReportChart(report, type, month, state.today, selected, ::select, ::switch)
+                    ReportTotals(report)
+                }
             }
         },
     ) { report ->
@@ -142,98 +141,94 @@ fun ReportsScreen(state: ScreenState, actions: AppActions, bottomPadding: Dp) {
                 Text("Tidak ada transaksi pada ${monthLabel(month)}. Pilih bulan lain atau ketuk + untuk mencatat transaksi.")
             }
         }
-        if (report.hasTransfers) item(key = "header:transfers") {
-            Text(
-                "Nilai transfer tidak dihitung sebagai pemasukan atau pengeluaran. Biaya transfer masuk pengeluaran.",
-                Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        report.budget?.let { budget ->
+            item(key = "header:budget") { BudgetGoal(budget) { actions.open(Page.BUDGETS) } }
         }
-        if (report.count > 0) {
-            item(key = "header:expenses") {
-                SectionLabel("Pengeluaran per kategori", Modifier.padding(top = 20.dp, bottom = 8.dp))
-                if (report.spending.isEmpty()) Text("Belum ada pengeluaran bulan ini.")
-            }
-            items(report.spending, key = { "category:expense:${it.name}" }) { category ->
-                CategoryBar(category, report.expense, EXPENSE) {
-                    actions.showHistory(HistoryQuery(month = month, type = EXPENSE, category = category.name))
+        val groups = if (type == EXPENSE) report.spending else report.earnings
+        val total = if (type == EXPENSE) report.expense else report.income
+        item(key = "header:ranking") {
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                SectionLabel("Per kategori", Modifier.weight(1f))
+                FilledTonalButton(onClick = ::switch) {
+                    Text(type.label)
+                    Icon(Icons.Outlined.SwapVert, "Ganti jenis laporan", Modifier.size(18.dp))
                 }
             }
-            item(key = "header:income") {
-                SectionLabel("Pemasukan per kategori", Modifier.padding(top = 20.dp, bottom = 8.dp))
-                if (report.earnings.isEmpty()) Text("Belum ada pemasukan bulan ini.")
-            }
-            items(report.earnings, key = { "category:income:${it.name}" }) { category ->
-                CategoryBar(category, report.income, INCOME) {
-                    actions.showHistory(HistoryQuery(month = month, type = INCOME, category = category.name))
+            if (groups.isEmpty()) Text("Belum ada ${type.label.lowercase()} bulan ini.")
+        }
+        itemsIndexed(groups, key = { _, category -> "category:$type:${category.name}" }) { index, category ->
+            val name = category.name
+            CategoryRank(index, category, total, type, selected == name, { select(name) }, { drill(name) })
+            if (selected == name) {
+                for (row in report.previews[type to name].orEmpty()) {
+                    LedgerRow(
+                        row.description.ifBlank { row.category }, subtitle = dateLabel(row.date.atZone(state.zone).toLocalDate()),
+                        art = categoryArt(state.snapshot, row.category, row.type), onClick = { detail = row.id },
+                    ) { TransactionAmount(row) }
+                }
+                TextButton(onClick = { drill(name) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Lihat ${category.count} transaksi di Riwayat")
                 }
             }
         }
         item(key = "header:export") {
-            Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionLabel("Ekspor CSV")
-                Text("Hanya transaksi dan ringkasan ${monthLabel(month)}, bukan periode tanggal gajian.")
-                Text(
-                    "CSV berisi data keuangan tanpa enkripsi. Bagikan hanya kepada orang yang Anda percaya.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                val enabled = report.count > 0 && !state.busy && !working && saving == null
-                PrimaryButton("Simpan CSV", onClick = { export(share = false) }, enabled = enabled)
-                OutlinedButton(
-                    onClick = { export(share = true) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    enabled = enabled, shape = MaterialTheme.shapes.medium,
-                ) { Text("Bagikan CSV") }
-                if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
-                error?.let { InlineError(it) }
-                status?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+            Column(Modifier.padding(top = 16.dp)) {
+                LedgerRow("Penyimpanan lokal", icon = Icons.Outlined.Folder, onClick = { actions.open(Page.STORAGE) })
+                LedgerRow("Ekspor CSV · ${monthLabel(month)}", icon = Icons.Outlined.Download, onClick = { csv = true })
             }
         }
+    }
+    SelectedTransaction(state, actions, detail) { detail = null }
+    if (csv) AureusSheet("Ekspor CSV", onDismiss = { csv = false }, guardDismissal = working) {
+        Text("Hanya transaksi dan ringkasan ${monthLabel(month)}, bukan periode tanggal gajian.")
+        Text(
+            "CSV berisi data keuangan tanpa enkripsi. Bagikan hanya kepada orang yang Anda percaya.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        val hasRows = remember(state.snapshot, month, state.zone) {
+            state.snapshot.transactions.any { YearMonth.from(it.date.atZone(state.zone)) == month }
+        }
+        if (!hasRows) Text("Belum ada transaksi bulan ini.")
+        val enabled = hasRows && !state.busy && !working && saving == null
+        PrimaryButton("Simpan CSV", onClick = { export(share = false) }, enabled = enabled)
+        OutlinedButton(
+            onClick = { export(share = true) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            enabled = enabled, shape = MaterialTheme.shapes.medium,
+        ) { Text("Bagikan CSV") }
+        if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
+        error?.let { InlineError(it) }
+        status?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
     }
 }
 
 @Composable
 private fun ReportTotals(report: MonthReport) {
-    Column(Modifier.padding(top = 12.dp)) {
-        SectionLabel("Bersih periode")
-        MoneyText(
-            report.net, Modifier.fillMaxWidth().testTag("report.net"), signed = true,
-            style = MaterialTheme.typography.headlineLarge, align = TextAlign.Start,
-        )
-        Text("${report.count} transaksi", style = MaterialTheme.typography.bodyMedium)
-        report.previousNet?.let { previous ->
-            Text(
-                "Bersih bulan sebelumnya ${rupiah(previous, signed = true)}",
-                Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp).background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.large)
+        .padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionLabel("Arus kas", Modifier.weight(1f))
+            Text("${report.count} transaksi", style = MaterialTheme.typography.bodySmall)
         }
-        LedgerRow("Pemasukan", modifier = Modifier.padding(top = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AwanArt("flow-in", Modifier.size(28.dp))
+            Text("Pemasukan", Modifier.weight(1f).padding(start = 6.dp))
             MoneyText(report.income, Modifier.testTag("report.income"), signed = true, color = MaterialTheme.colorScheme.tertiary)
         }
-        LedgerRow("Pengeluaran") { MoneyText(-report.expense, Modifier.testTag("report.expense")) }
-    }
-}
-
-@Composable
-private fun CategoryBar(category: CategorySummary, total: BigInteger, type: TransactionType, onClick: () -> Unit) {
-    val share = percentage(category.amount, total)
-    val progress = if (total.signum() == 0) 0f else category.amount.toBigDecimal()
-        .divide(total.toBigDecimal(), 6, RoundingMode.HALF_UP).toFloat().coerceIn(0f, 1f)
-    Column {
-        LedgerRow(
-            category.name, subtitle = "${category.count} transaksi · $share dari total",
-            icon = categoryIcon(category.name), onClick = onClick,
-        ) {
-            MoneyText(
-                if (type == EXPENSE) -category.amount else category.amount, signed = type == INCOME,
-                color = if (type == INCOME) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
-            )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AwanArt("flow-out", Modifier.size(28.dp))
+            Text("Pengeluaran", Modifier.weight(1f).padding(start = 6.dp))
+            MoneyText(-report.expense, Modifier.testTag("report.expense"))
         }
-        LinearProgressIndicator(
-            progress = { progress },
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp).clearAndSetSemantics {},
-            color = MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.surfaceVariant,
-        )
+        HorizontalDivider()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Bersih periode", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            MoneyText(report.net, Modifier.testTag("report.net"), signed = true, style = MaterialTheme.typography.titleLarge)
+        }
+        report.previousNet?.let { previous ->
+            Text("Bersih bulan sebelumnya ${rupiah(previous, signed = true)}", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (report.hasTransfers) Text("Hanya biaya transfer yang dihitung sebagai pengeluaran.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

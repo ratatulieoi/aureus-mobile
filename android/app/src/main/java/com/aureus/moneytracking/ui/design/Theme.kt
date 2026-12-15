@@ -23,6 +23,9 @@ import androidx.compose.ui.unit.sp
 
 val PageGutter = 20.dp
 internal val Ink = Color(0xFF132D40)
+internal val BrandInk = Color(0xFF0D110E)
+internal val BrandLime = Color(0xFFD7DF70)
+internal val BrandPaper = Color(0xFFF7F5EF)
 private val Paper = Color(0xFFFDFDF9)
 private val Day = lightColorScheme(
     background = Paper, onBackground = Ink,

@@ -46,7 +46,8 @@ internal class Feedback(val message: String, val cue: Cue, val detail: String? =
 
 internal fun feedback(before: LedgerSnapshot?, after: LedgerSnapshot, message: String): Feedback {
     val added = before != null && after.transactions.size > before.transactions.size
-    val row = if (added) after.transactions.firstOrNull { it.recordedOn != null && before!!.transactions.none { old -> old.id == it.id } } else null
+    val row = if (added) after.transactions.take(after.transactions.size - before!!.transactions.size)
+        .firstOrNull { it.recordedOn != null } else null
     val cue = when {
         row != null || (added && message == "Transaksi disimpan") -> Cue.Record
         before != null && before.checkIns != after.checkIns -> Cue.CheckIn
@@ -136,7 +137,14 @@ internal fun BoxScope.FeedbackHost(events: Flow<Feedback>, shell: ShellState) {
 @Composable
 internal fun BoxScope.DailyPrompt(state: ScreenState, actions: AppActions) {
     val today = state.today
-    var dismissed by rememberSaveable(today.toString()) { mutableStateOf(false) }
+    val context = LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("daily", Context.MODE_PRIVATE) }
+    val key = "${state.ready.generation}:$today"
+    var dismissed by rememberSaveable(key) { mutableStateOf(prefs.getString("dismissed", null) == key) }
+    fun dismiss() {
+        dismissed = true
+        prefs.edit().putString("dismissed", key).apply()
+    }
     var due by remember(today) { mutableStateOf(false) }
     LaunchedEffect(today, state.now) {
         val at = today.atTime(20, 0).atZone(state.zone).toInstant().toEpochMilli()
@@ -152,12 +160,12 @@ internal fun BoxScope.DailyPrompt(state: ScreenState, actions: AppActions) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Notifications, null, Modifier.background(Color(0xFFFFDF89), CircleShape).size(36.dp).padding(7.dp))
                 Text("Waktunya mencatat", Modifier.weight(1f).padding(horizontal = 10.dp), style = MaterialTheme.typography.titleMedium)
-                IconButton(onClick = { dismissed = true }) { Icon(Icons.Rounded.Close, "Tutup pengingat") }
+                IconButton(onClick = ::dismiss) { Icon(Icons.Rounded.Close, "Tutup pengingat") }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilledTonalButton(onClick = { actions.write("Hari ini ditandai") { setCheckIn(today, true, it) } },
                     enabled = !state.busy, modifier = Modifier.weight(1f), contentPadding = PaddingValues(6.dp)) { Text("Tidak ada transaksi") }
-                Button(onClick = { dismissed = true; actions.entry(EntryRequest.New()) }, modifier = Modifier.weight(1f),
+                Button(onClick = { dismiss(); actions.entry(EntryRequest.New()) }, modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(6.dp)) { Text("Catat sekarang") }
             }
         }

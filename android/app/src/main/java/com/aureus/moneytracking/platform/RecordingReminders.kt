@@ -54,7 +54,7 @@ internal object DailyReminder {
         val prefs = context.getSharedPreferences("daily", Context.MODE_PRIVATE)
         val key = "${ready.generation}:$today"
         val due = today.atTime(20, 0).atZone(zone)
-        val next = if (done || prefs.getString("posted", null) == key) due.plusDays(1) else due
+        val next = if (done || prefs.getString("posted", null) == key || prefs.getString("dismissed", null) == key) due.plusDays(1) else due
         val intent = Intent(context, ReminderReceiver::class.java).setAction(ReminderCoordinator.ACTION)
             .putExtra(ReminderCoordinator.KEY, KEY).putExtra(ReminderCoordinator.TOKEN, "${ready.generation}:${next.toLocalDate()}")
         val operation = PendingIntent.getBroadcast(context, ID, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -73,7 +73,7 @@ internal object DailyReminder {
         val key = "${ready.generation}:$day"
         val prefs = context.getSharedPreferences("daily", Context.MODE_PRIVATE)
         if (token == key && local.hour >= 20 && ready.snapshot.dailyReminder && !ready.snapshot.hasActivity(day) &&
-            AndroidReminderScheduler.canNotify(context) && prefs.getString("posted", null) != key) {
+            AndroidReminderScheduler.canNotify(context) && prefs.getString("posted", null) != key && prefs.getString("dismissed", null) != key) {
             ReminderCoordinator.channel(context)
             val notification = NotificationCompat.Builder(context, ReminderCoordinator.CHANNEL)
                 .setSmallIcon(R.drawable.ic_launcher_foreground).setContentTitle("Waktunya mencatat")

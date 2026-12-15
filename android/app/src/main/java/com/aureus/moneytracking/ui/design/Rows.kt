@@ -13,27 +13,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Category
-import androidx.compose.material.icons.outlined.DirectionsCar
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Payments
-import androidx.compose.material.icons.outlined.Phone
-import androidx.compose.material.icons.outlined.ReceiptLong
-import androidx.compose.material.icons.outlined.Restaurant
-import androidx.compose.material.icons.outlined.Savings
-import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.ShoppingBag
-import androidx.compose.material.icons.outlined.SportsEsports
-import androidx.compose.material.icons.outlined.Storefront
-import androidx.compose.material.icons.outlined.Subscriptions
-import androidx.compose.material.icons.outlined.SwapHoriz
-import androidx.compose.material.icons.outlined.Work
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,8 +32,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aureus.moneytracking.R
-import com.aureus.moneytracking.contract.TRANSFER_CATEGORY
-import com.aureus.moneytracking.contract.TRANSFER_FEE_CATEGORY
 
 @Composable
 fun ScreenHeader(
@@ -72,7 +51,9 @@ fun ScreenHeader(
                     Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Kembali")
                 }
             } else if (showLogo) {
-                AwanArt("aureus", Modifier.size(36.dp))
+                Box(Modifier.size(36.dp).background(BrandInk, MaterialTheme.shapes.small), contentAlignment = Alignment.Center) {
+                    Image(painterResource(R.mipmap.ic_launcher_foreground), null, Modifier.requiredSize(54.dp))
+                }
             }
             Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
         }
@@ -158,23 +139,3 @@ private fun PairedLine(
     }
 }
 
-fun categoryIcon(category: String): ImageVector = when (category) {
-    "Makanan & Minuman" -> Icons.Outlined.Restaurant
-    "Transportasi" -> Icons.Outlined.DirectionsCar
-    "Belanja" -> Icons.Outlined.ShoppingBag
-    "Tagihan" -> Icons.Outlined.ReceiptLong
-    "Kesehatan" -> Icons.Outlined.FavoriteBorder
-    "Hiburan" -> Icons.Outlined.SportsEsports
-    "Pendidikan" -> Icons.Outlined.School
-    "Rumah Tangga" -> Icons.Outlined.Home
-    "Komunikasi" -> Icons.Outlined.Phone
-    "Langganan" -> Icons.Outlined.Subscriptions
-    "Gaji" -> Icons.Outlined.AccountBalanceWallet
-    "Bonus" -> Icons.Outlined.AutoAwesome
-    "Penjualan" -> Icons.Outlined.Storefront
-    "Investasi" -> Icons.Outlined.Savings
-    "Freelance" -> Icons.Outlined.Work
-    TRANSFER_CATEGORY -> Icons.Outlined.SwapHoriz
-    TRANSFER_FEE_CATEGORY -> Icons.Outlined.Payments
-    else -> Icons.Outlined.Category
-}

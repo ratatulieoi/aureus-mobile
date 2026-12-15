@@ -62,7 +62,7 @@ class AureusRuntimeTest {
 
     @Test
     fun coreFlows() {
-        scroll(hasText("Belum ada transaksi hari ini."))
+        ui.onNodeWithTag("home.list").performScrollToNode(hasText("Belum ada transaksi hari ini."))
         scroll(hasText("Pengeluaran") and hasText("Rp0"))
         visible(hasText("Pemasukan") and hasText("Rp0"))
 
@@ -136,6 +136,7 @@ class AureusRuntimeTest {
             readable(hasText(label) and hasAnyAncestor(isSelectable()))
         }
         val favorite = hasText(TRIP) and hasText("Rp18.000") and hasClickAction()
+        ui.onNodeWithTag("home.list").performScrollToNode(hasText("Catat cepat"))
         scroll(favorite)
         ui.touchAboveDock(favorite)
         visible(hasText("Transaksi baru") and isHeading())
@@ -234,8 +235,8 @@ class AureusRuntimeTest {
 
     private fun checkSettings() {
         scroll(hasText("Efek suara")).performClick()
-        visible(hasText("Efek suara")).assertIsOff().performClick()
-        visible(hasText("Efek suara")).assertIsOn()
+        visible(hasText("Efek suara") and isOff()).assertIsOff().performClick()
+        visible(hasText("Efek suara") and isOn()).assertIsOn()
         scroll(hasText("Pembaruan")).performClick()
         scroll(hasText("Periksa pembaruan")).assertHasClickAction()
         visible(hasText("Pembaruan Aureus"))

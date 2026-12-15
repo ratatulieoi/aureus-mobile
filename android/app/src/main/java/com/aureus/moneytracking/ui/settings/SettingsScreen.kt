@@ -125,7 +125,15 @@ internal fun About(version: String, onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         ScreenHeader("Tentang Aureus", onBack = onBack)
-        Text("Versi $version", style = MaterialTheme.typography.titleMedium)
+        Surface(shape = MaterialTheme.shapes.large, color = BrandInk) {
+            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                AwanArt("aureus", Modifier.size(52.dp))
+                Column(Modifier.padding(start = 10.dp)) {
+                    Text("Aureus", color = BrandLime, style = MaterialTheme.typography.headlineSmall)
+                    Text("Versi $version", color = BrandPaper, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
         SupportingText("Aureus adalah aplikasi sumber terbuka untuk mencatat keuangan pribadi.")
 
         SectionLabel("Data dan privasi", Modifier.padding(top = 12.dp))
