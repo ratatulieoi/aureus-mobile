@@ -66,7 +66,7 @@ fun SettingsScreen(state: ScreenState, actions: AppActions) {
 
 @Composable
 private fun PreferenceSwitch(label: String, checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(checked, enabled, Role.Switch, change),
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(checked, enabled, Role.Switch, onValueChange = change),
         verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
         Switch(checked, onCheckedChange = null, enabled = enabled)

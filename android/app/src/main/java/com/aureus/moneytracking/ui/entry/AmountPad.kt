@@ -27,8 +27,8 @@ import com.aureus.moneytracking.ui.design.rupiah
 private const val ERASE = "erase"
 private const val CLEAR = "clear"
 private val rows = listOf(
-    listOf("7", "8", "9", "÷"), listOf("4", "5", "6", "×"),
-    listOf("1", "2", "3", "−"), listOf("000", "0", ERASE, "+"),
+    listOf("1", "2", "3", "÷"), listOf("4", "5", "6", "×"),
+    listOf("7", "8", "9", "−"), listOf("000", "0", ERASE, "+"),
 )
 
 internal fun KeyEvent.amountKey(): String? {

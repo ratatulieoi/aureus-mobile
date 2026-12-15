@@ -83,7 +83,7 @@ internal class ReminderStateFile(context: Context) {
                     notificationId = entry.getString("notificationId"),
                     subscriptionId = entry.getString("subscriptionId"),
                 ),
-                // The prototype used Android JSON, which can escape slashes in zone IDs.
+                // Schema 1 used Android JSON, which can escape slashes in zone IDs.
                 if (json.has("generation")) entry.getString("signature")
                 else kotlinx.serialization.json.Json.parseToJsonElement(entry.getString("signature")).toString(),
             )

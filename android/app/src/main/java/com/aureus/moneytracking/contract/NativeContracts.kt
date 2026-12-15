@@ -162,6 +162,7 @@ interface LedgerRepository {
     suspend fun saveCategory(type: TransactionType, oldName: String?, name: String, icon: String, generation: String): WriteResult
     suspend fun removeCategory(type: TransactionType, name: String, generation: String): WriteResult
     suspend fun pinTransaction(id: String, generation: String): WriteResult
+    suspend fun pinDraft(draft: TransactionDraft, generation: String): WriteResult
     suspend fun deleteTemplate(id: String, generation: String): WriteResult
 
     suspend fun addAccount(name: String, openingBalance: Long, generation: String): WriteResult

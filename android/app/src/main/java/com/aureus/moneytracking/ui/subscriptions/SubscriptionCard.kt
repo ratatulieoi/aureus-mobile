@@ -200,7 +200,7 @@ private fun SubscriptionActions(
                     dismissButton = { TextButton(onClick = { renewing = false }, enabled = enabled) { Text("Batal") } },
                     confirmButton = {
                         TextButton(enabled = enabled, onClick = {
-                            actions.write("Tagihan diperbarui", onCommitted = { renewing = false; changed(next) }) { generation ->
+                            actions.write(if (existing || item.amount == 0L) "Tagihan diperbarui" else "Pembayaran dicatat", onCommitted = { renewing = false; changed(next) }) { generation ->
                                 renewSubscription(item.id, generation)
                             }
                         }) { Text("Konfirmasi") }

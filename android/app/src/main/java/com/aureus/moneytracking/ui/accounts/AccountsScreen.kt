@@ -159,6 +159,7 @@ internal fun AccountForm(
     actions: AppActions,
     original: MoneyAccount?,
     onDismiss: () -> Unit,
+    onCreated: ((String) -> Unit)? = null,
 ) {
     var name by rememberSaveable { mutableStateOf(original?.name.orEmpty()) }
     val initialAmount = (original?.openingBalance ?: 0L).toBigInteger().abs().toString()
@@ -182,8 +183,17 @@ internal fun AccountForm(
             val openingBalance = magnitude?.let { if (negative) -it else it }
             if (openingBalance != null && normalized.isNotEmpty()) {
                 val updated = original?.copy(name = normalized, openingBalance = openingBalance)
-                actions.write(if (original == null) "Akun ditambahkan" else "Akun disimpan", onCommitted = onDismiss) { generation ->
-                    if (updated == null) addAccount(normalized, openingBalance, generation)
+                var created: String? = null
+                actions.write(if (original == null) "Akun ditambahkan" else "Akun disimpan", onCommitted = {
+                    onDismiss()
+                    created?.let { onCreated?.invoke(it) }
+                }) { generation ->
+                    if (updated == null) addAccount(normalized, openingBalance, generation).also { result ->
+                        if (result is com.aureus.moneytracking.contract.WriteResult.Committed) {
+                            val latest = this.state.value as? com.aureus.moneytracking.contract.LedgerState.Ready
+                            created = latest?.snapshot?.accounts?.find { it.name == normalized }?.id
+                        }
+                    }
                     else updateAccount(updated, generation)
                 }
             }

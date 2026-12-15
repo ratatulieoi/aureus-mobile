@@ -67,7 +67,7 @@ internal class LedgerFiles(
     private fun read(file: File): ByteArray? {
         val names = entries()
         val backup = File(directory, "${file.name}.bak")
-        // AtomicFile.openRead can discard one side when old prototype generations compete.
+        // AtomicFile.openRead can discard one side when older ledger generations compete.
         if ("${file.name}.new" in names || (file.name in names && backup.name in names)) throw IOException()
         if (backup.name in names) {
             if (file == archive) return backup.readBytes()

@@ -21,7 +21,6 @@ import androidx.compose.ui.unit.dp
 import com.aureus.moneytracking.contract.HistoryQuery
 import com.aureus.moneytracking.contract.TransactionType
 import com.aureus.moneytracking.contract.TransactionType.*
-import com.aureus.moneytracking.domain.LedgerQueries
 import com.aureus.moneytracking.ui.ScreenState
 import com.aureus.moneytracking.ui.design.*
 import com.aureus.moneytracking.ui.home.HomeChoice
@@ -49,7 +48,7 @@ internal fun HistoryFilter(
     }
     val count = remember(snapshot, draft, state.zone) { mutableStateOf<Int?>(null) }
     LaunchedEffect(count) {
-        count.value = withContext(Dispatchers.Default) { LedgerQueries.history(snapshot, draft, state.zone).size }
+        count.value = withContext(Dispatchers.Default) { historyRows(snapshot, draft, state.zone).size }
     }
     AureusSheet("Filter transaksi", onDismiss, footer = {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -97,7 +96,7 @@ internal fun HistoryFilter(
                         .toggleable(active, role = Role.Checkbox) { picked = if (it) picked + name else picked - name }) {
                         Row(Modifier.heightIn(min = 54.dp).padding(8.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                             AwanArt(categoryArt(snapshot, name, kind), Modifier.size(32.dp))
-                            Text(name, style = MaterialTheme.typography.labelMedium)
+                            Text(if (name == "Transfer") "Kategori transfer" else name, style = MaterialTheme.typography.labelMedium)
                         }
                         if (active) Icon(Icons.Outlined.Check, null, Modifier.align(Alignment.TopEnd)
                             .background(colors.primary, CircleShape).size(18.dp).padding(2.dp), tint = colors.onPrimary)

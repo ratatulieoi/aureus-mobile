@@ -72,6 +72,7 @@ internal fun EntryDetails(
     form: EntryForm,
     original: Transaction?,
     onCategory: (String) -> Unit,
+    onSwap: () -> Unit,
     onPick: (Picker) -> Unit,
     onManage: (Page) -> Unit,
 ) {
@@ -111,6 +112,10 @@ internal fun EntryDetails(
         LedgerRow(source?.name ?: "Pilih akun asal", subtitle = "Dari", art = "account-wallet",
             onClick = if (state.busy) null else ({ onPick(Picker.Source) })) {
             Icon(Icons.Outlined.ExpandMore, "Akun asal")
+        }
+        if (destination != null) TextButton(onClick = onSwap, enabled = !state.busy) {
+            AwanArt("transfer", Modifier.size(22.dp))
+            Text("Tukar akun", Modifier.padding(start = 6.dp))
         }
         val needsAccount = accounts.size < 2
         LedgerRow(
@@ -202,13 +207,12 @@ internal fun DateSheet(form: EntryForm, today: LocalDate, onPick: (LocalDate) ->
 internal fun PatternsSheet(
     state: ScreenState,
     form: EntryForm,
-    locked: Boolean,
     onChange: (EntryForm) -> Unit,
     dismiss: () -> Unit,
 ) {
     val data = state.snapshot
     val recent = remember(data, form.type, form.category) { LedgerQueries.recent(data, form.type, form.category) }
-    val pins = data.templates.filter { !locked || it.type == form.type && it.category == form.category }
+    val pins = data.templates
     AureusSheet("Gunakan lagi", onDismiss = dismiss) {
         if (pins.isNotEmpty()) {
             SectionLabel("Favorit")

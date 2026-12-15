@@ -174,12 +174,12 @@ fun ReportsScreen(state: ScreenState, actions: AppActions, bottomPadding: Dp) {
         item(key = "header:export") {
             Column(Modifier.padding(top = 16.dp)) {
                 LedgerRow("Penyimpanan lokal", icon = Icons.Outlined.Folder, onClick = { actions.open(Page.STORAGE) })
-                LedgerRow("Ekspor CSV · ${monthLabel(month)}", icon = Icons.Outlined.Download, onClick = { csv = true })
+                LedgerRow("Ekspor CSV", subtitle = monthLabel(month), icon = Icons.Outlined.Download, onClick = { csv = true })
             }
         }
     }
     SelectedTransaction(state, actions, detail) { detail = null }
-    if (csv) AureusSheet("Ekspor CSV", onDismiss = { csv = false }, guardDismissal = working) {
+    if (csv) AureusSheet("Ekspor CSV", onDismiss = { if (!working) csv = false }, guardDismissal = working) {
         Text("Hanya transaksi dan ringkasan ${monthLabel(month)}, bukan periode tanggal gajian.")
         Text(
             "CSV berisi data keuangan tanpa enkripsi. Bagikan hanya kepada orang yang Anda percaya.",
@@ -201,6 +201,7 @@ fun ReportsScreen(state: ScreenState, actions: AppActions, bottomPadding: Dp) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReportTotals(report: MonthReport) {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp).background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.large)
@@ -209,19 +210,21 @@ private fun ReportTotals(report: MonthReport) {
             SectionLabel("Arus kas", Modifier.weight(1f))
             Text("${report.count} transaksi", style = MaterialTheme.typography.bodySmall)
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AwanArt("flow-in", Modifier.size(28.dp))
-            Text("Pemasukan", Modifier.weight(1f).padding(start = 6.dp))
-            MoneyText(report.income, Modifier.testTag("report.income"), signed = true, color = MaterialTheme.colorScheme.tertiary)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AwanArt("flow-out", Modifier.size(28.dp))
-            Text("Pengeluaran", Modifier.weight(1f).padding(start = 6.dp))
-            MoneyText(-report.expense, Modifier.testTag("report.expense"))
+        for (type in listOf(INCOME, EXPENSE)) {
+            val income = type == INCOME
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AwanArt(if (income) "flow-in" else "flow-out", Modifier.size(28.dp))
+                    Text(type.label, Modifier.padding(horizontal = 6.dp))
+                }
+                MoneyText(if (income) report.income else -report.expense,
+                    Modifier.testTag(if (income) "report.income" else "report.expense"), signed = income,
+                    color = if (income) MaterialTheme.colorScheme.tertiary else Ink)
+            }
         }
         HorizontalDivider()
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Bersih periode", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Bersih periode", style = MaterialTheme.typography.titleSmall)
             MoneyText(report.net, Modifier.testTag("report.net"), signed = true, style = MaterialTheme.typography.titleLarge)
         }
         report.previousNet?.let { previous ->

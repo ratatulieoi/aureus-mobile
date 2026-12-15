@@ -76,7 +76,7 @@ internal class AtomicLedgerRepository(
                 return
             }
             if (allowLegacyMigration) {
-                upgradePrototype(saved, archive)
+                upgradeFirstSchema(saved, archive)
                 return
             }
         } else if (allowLegacyMigration) {
@@ -110,12 +110,12 @@ internal class AtomicLedgerRepository(
         return archive
     }
 
-    private suspend fun upgradePrototype(saved: NativeLedger, archive: LegacyArchive?) {
+    private suspend fun upgradeFirstSchema(saved: NativeLedger, archive: LegacyArchive?) {
         val live = probe()
         fun ledgerData(values: Map<String, String>) = values.filterKeys {
             it.startsWith("aureusLedgerV") || it == "transactions" || it == "subscriptions"
         }
-        // The prototype kept editing its native file after it archived the WebView once.
+        // Schema 1 accepted native edits after archiving the web data.
         // A changed web ledger can therefore be a second, independent history.
         val webLedger = ledgerData(live)
         if (webLedger.isNotEmpty() && webLedger != ledgerData(archive?.values.orEmpty())) {
@@ -220,12 +220,18 @@ internal class AtomicLedgerRepository(
 
     override suspend fun pinTransaction(id: String, generation: String) = mutate(generation) { snapshot ->
         val row = snapshot.findTransaction(id)
-        val pin = TransactionTemplate(
-            freshId("pin") { key -> snapshot.templates.any { it.id == key } },
-            row.type, row.amount, row.category, row.description, row.accountId, row.toAccountId, row.fee,
-        )
-        if (snapshot.templates.any { it.copy(id = pin.id) == pin }) invalid("template", "transaksi sudah ada di favorit")
-        snapshot.copy(templates = snapshot.templates + pin)
+        snapshot.pin(TransactionTemplate("", row.type, row.amount, row.category, row.description, row.accountId, row.toAccountId, row.fee))
+    }
+
+    override suspend fun pinDraft(draft: TransactionDraft, generation: String) = mutate(generation) { snapshot ->
+        Categories.validateDraft(draft, snapshot.categories, null)
+        snapshot.pin(TransactionTemplate("", draft.type, draft.amount, draft.category, draft.description, draft.accountId, draft.toAccountId, draft.fee))
+    }
+
+    private fun LedgerSnapshot.pin(draft: TransactionTemplate): LedgerSnapshot {
+        if (templates.any { it.copy(id = "") == draft }) invalid("template", "transaksi sudah ada di favorit")
+        val pin = draft.copy(id = freshId("pin") { key -> templates.any { it.id == key } })
+        return copy(templates = templates + pin)
     }
 
     override suspend fun deleteTemplate(id: String, generation: String) = mutate(generation) { snapshot ->

@@ -10,6 +10,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -51,7 +53,9 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
         is EntryRequest.New -> EntryForm.new(request, state.today)
         is EntryRequest.Edit -> original?.let { it.form(it.date.atZone(state.zone).toLocalDate()) }
         is EntryRequest.Repeat -> source?.form(state.today)
-        is EntryRequest.Favorite -> snapshot.templates.find { it.id == request.id }?.form(state.today)
+        is EntryRequest.Favorite -> rememberSaveable(request.id, stateSaver = EntryForm.Saver) {
+            mutableStateOf(snapshot.templates.find { it.id == request.id }?.form(state.today) ?: EntryForm.new(EntryRequest.New(), state.today))
+        }.value
     }
     val originalInstant = rememberSaveable { original?.date?.toString().orEmpty() }
     if (seed == null || generation != state.ready.generation) {
@@ -152,7 +156,9 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
                 if (original != null) updateTransaction(original.id, draft, generation) else addTransaction(draft, generation)
             }
         }
-        val canSave = draft() != null
+        val currentDraft = draft()
+        val canSave = currentDraft != null
+        val pinned = currentDraft?.let { ready -> snapshot.templates.find { it.draft(ready.date) == ready } }
         val compact = LocalDensity.current.fontScale > 1.3f
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = PageGutter)
@@ -203,6 +209,8 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
                 }
                 EntryDetails(state, displayed, original, { name ->
                     manual(); form = form.copy(category = name); focusAmount()
+                }, {
+                    form.toAccountId?.let { target -> form = form.copy(accountId = target, toAccountId = form.accountId) }
                 }, ::pick, ::manage)
                 if (amountRejected || form.transfer && feeRejected) {
                     InlineError(if (amountRejected) "Jumlah atau perhitungan terlalu panjang. Koreksi jumlah."
@@ -219,16 +227,28 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
                     },
                     label = { Text(if (original == null) "Deskripsi opsional" else "Deskripsi") },
                     placeholder = { Text(if (form.transfer) "Contoh: Isi saldo" else "Contoh: Makan siang") },
+                    trailingIcon = {
+                        Row {
+                            IconButton(onClick = { pick(Picker.Patterns) }, enabled = enabled) {
+                                Icon(Icons.Outlined.History, "Gunakan lagi")
+                            }
+                            IconButton(onClick = {
+                                if (pinned != null) actions.write("Favorit dilepas") { deleteTemplate(pinned.id, it) }
+                                else if (currentDraft != null) actions.write("Ditambahkan ke favorit") {
+                                    if (original != null && initial == form) pinTransaction(original.id, it) else pinDraft(currentDraft, it)
+                                }
+                            }, enabled = canSave) {
+                                Icon(if (pinned == null) Icons.Outlined.StarOutline else Icons.Outlined.Star,
+                                    if (pinned == null) "Tambahkan ke favorit" else "Lepas dari favorit")
+                            }
+                        }
+                    },
                     enabled = enabled, isError = required, maxLines = 4,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
                 )
                 if (required) InlineError("Isi deskripsi transaksi.")
-                TextButton(onClick = { pick(Picker.Patterns) }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Icon(Icons.Outlined.History, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Gunakan lagi")
-                }
+                Spacer(Modifier.height(10.dp))
                 AmountPad(enabled, ::changeAmount)
                 if (original != null) {
                     TextButton(onClick = { pick(Picker.Delete) }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -254,7 +274,7 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
                 form = form.copy(date = if (datePicked) it else initial.date)
                 dismiss()
             }, ::dismiss)
-            Picker.Patterns -> PatternsSheet(state, form, false, {
+            Picker.Patterns -> PatternsSheet(state, form, {
                 form = it
                 amountRejected = false
                 feeRejected = false

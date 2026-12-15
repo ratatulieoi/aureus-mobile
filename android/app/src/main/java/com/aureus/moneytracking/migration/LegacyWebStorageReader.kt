@@ -90,7 +90,7 @@ internal suspend fun readOrCaptureLegacyArchive(
     return existing ?: archivePayload(archive, payload, values)
 }
 
-/** Probe the current default profile for the repository's prototype upgrade check. Never opens the archive. */
+/** Probe the current default profile for the schema 1 upgrade check. Never opens the archive. */
 suspend fun readCurrentLegacyValues(context: Context): Map<String, String> = captureMutex.withLock {
     withContext(Dispatchers.IO) {
         val app = context.applicationContext

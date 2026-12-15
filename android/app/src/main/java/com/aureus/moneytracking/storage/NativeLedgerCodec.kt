@@ -9,7 +9,7 @@ import kotlinx.serialization.json.*
 
 internal data class MigrationMetadata(val sourceKey: String, val archiveSha256: String?)
 
-/** A missing generation is only valid while opening the schema 1 prototype. */
+/** A missing generation is only valid while opening schema 1. */
 internal data class NativeLedger(
     val snapshot: LedgerSnapshot,
     val migration: MigrationMetadata,

@@ -13,6 +13,8 @@ import com.aureus.moneytracking.contract.TransactionType.INCOME
 import com.aureus.moneytracking.contract.TransactionType.TRANSFER
 import com.aureus.moneytracking.domain.Categories
 import com.aureus.moneytracking.domain.LedgerQueries
+import com.aureus.moneytracking.domain.folded
+import com.aureus.moneytracking.domain.jsTrim
 import java.math.BigInteger
 import java.math.RoundingMode
 import java.time.Instant
@@ -55,9 +57,20 @@ internal fun categoryChoices(snapshot: LedgerSnapshot, type: TransactionType?): 
     return categories.toList()
 }
 
+// Account names are searchable in Riwayat, but must not change the ledger's stored descriptions.
+internal fun historyRows(snapshot: LedgerSnapshot, query: HistoryQuery, zone: ZoneId): List<Transaction> {
+    val search = query.text.jsTrim().folded()
+    if (search.isEmpty()) return LedgerQueries.history(snapshot, query, zone)
+    val accounts = snapshot.accounts.filter { search in it.name.folded() }.mapTo(mutableSetOf()) { it.id }
+    if (accounts.isEmpty()) return LedgerQueries.history(snapshot, query, zone)
+    val rows = LedgerQueries.history(snapshot, query.copy(text = ""), zone)
+    val matches = LedgerQueries.history(snapshot, query, zone).mapTo(mutableSetOf()) { it.id }
+    return rows.filter { it.id in matches || it.accountId in accounts || it.toAccountId in accounts }
+}
+
 internal fun historyView(snapshot: LedgerSnapshot, query: HistoryQuery, now: Instant, zone: ZoneId): HistoryView {
-    val rows = LedgerQueries.history(snapshot, query, zone)
-    val scope = LedgerQueries.history(snapshot, query.copy(type = null), zone)
+    val rows = historyRows(snapshot, query, zone)
+    val scope = if (query.type == null) rows else historyRows(snapshot, query.copy(type = null), zone)
     var income = BigInteger.ZERO
     var expense = BigInteger.ZERO
     for ((month, entries) in scope.groupBy { YearMonth.from(it.date.atZone(zone)) }) {

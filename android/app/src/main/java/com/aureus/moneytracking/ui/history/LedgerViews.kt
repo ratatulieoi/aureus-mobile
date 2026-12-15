@@ -2,7 +2,7 @@ package com.aureus.moneytracking.ui.history
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -49,12 +49,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.aureus.moneytracking.ui.ScreenState
 import com.aureus.moneytracking.ui.design.InlineError
-import com.aureus.moneytracking.ui.home.HomeChoice
-import com.aureus.moneytracking.ui.home.Indonesian
-import java.time.format.TextStyle
 import com.aureus.moneytracking.ui.design.PageGutter
 import com.aureus.moneytracking.ui.design.monthLabel
+import com.aureus.moneytracking.ui.home.HomeChoice
+import com.aureus.moneytracking.ui.home.Indonesian
 import java.time.YearMonth
+import java.time.format.TextStyle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -183,7 +183,7 @@ internal fun MonthControl(
                                 if (value <= latest) HomeChoice(
                                     value.month.getDisplayName(TextStyle.SHORT, Indonesian), month == value, Modifier.weight(1f),
                                 ) { pick(value) }
-                                else androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                                else Spacer(Modifier.weight(1f))
                             }
                         }
                     }

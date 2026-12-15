@@ -61,6 +61,7 @@ internal fun SubscriptionEditor(
     var chosenDue by rememberSaveable { mutableStateOf<String?>(null) }
     var accountId by rememberSaveable { mutableStateOf(original?.accountId ?: DEFAULT_ACCOUNT_ID) }
     var firstPayment by rememberSaveable { mutableStateOf(true) }
+    var addingAccount by rememberSaveable { mutableStateOf(false) }
     var pickingAccount by rememberSaveable { mutableStateOf(false) }
     var pickingIcon by rememberSaveable { mutableStateOf(false) }
     val start = parseDay(startText)
@@ -204,7 +205,11 @@ internal fun SubscriptionEditor(
     }) {
         ArtChooser(icon) { icon = it; pickingIcon = false }
     }
+    if (addingAccount) com.aureus.moneytracking.ui.accounts.AccountForm(state, actions, null, { addingAccount = false }) { id ->
+        addingAccount = false; accountId = id
+    }
     if (pickingAccount) AureusSheet("Akun pembayaran", onDismiss = { pickingAccount = false }) {
+        TextButton(onClick = { pickingAccount = false; addingAccount = true }) { Text("Tambah akun") }
         Column(Modifier.selectableGroup()) {
             state.snapshot.accounts.forEach { item ->
                 val selected = accountId == item.id
@@ -235,7 +240,7 @@ private fun RowScope.Choice(label: String, selected: Boolean, enabled: Boolean, 
     }
     Row(Modifier.weight(1f).clip(shape).background(if (selected) fill else colors.surfaceContainer)
         .border(1.5.dp, if (selected) edge else colors.outlineVariant, shape)
-        .selectable(selected, enabled, Role.RadioButton, select).heightIn(min = 48.dp).padding(3.dp),
+        .selectable(selected, enabled, Role.RadioButton, onClick = select).heightIn(min = 48.dp).padding(3.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
         if (manual != null) AwanArt(modeArt(manual), Modifier.size(24.dp))
         Text(label, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
