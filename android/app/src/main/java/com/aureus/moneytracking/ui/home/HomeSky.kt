@@ -1,0 +1,141 @@
+package com.aureus.moneytracking.ui.home
+
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.BaselineShift
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import com.aureus.moneytracking.ui.AppActions
+import com.aureus.moneytracking.ui.Page
+import com.aureus.moneytracking.ui.ScreenState
+import com.aureus.moneytracking.ui.design.*
+import kotlin.random.Random
+
+@Composable
+internal fun HomeSky(state: ScreenState, actions: AppActions, data: HomeData, seed: Int, hidden: Boolean, onHide: () -> Unit) {
+    val compact = LocalConfiguration.current.screenHeightDp <= 805
+    val animate = state.snapshot.cloudMotion && motionEnabled()
+    CompositionLocalProvider(LocalContentColor provides SkyInk) {
+        BoxWithConstraints(Modifier.fillMaxWidth().background(SkyBlue).windowInsetsPadding(
+            WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).clipToBounds()) {
+            val unit = maxWidth / 390
+            val narrow = maxWidth < 365.dp
+            val fit = maxWidth.value * .126f
+            AwanArt("sky-sun", Modifier.offset(unit * 316, unit * 58).size(unit * 62, unit * 38))
+            AwanArt("sky-ridge", Modifier.offset(unit * 270.8f, unit * 72).size(unit * 124.2f, unit * 40.8f)
+                .graphicsLayer { scaleX = -1f })
+            AwanArt("sky-ridge", Modifier.offset(unit * -6, unit * 82).size(unit * 113.4f, unit * 37.4f))
+            CloudStrip(seed, "pwp", 60, 28000, animate, Modifier.offset(y = 8.dp))
+            CloudStrip(seed + 1, "wpp", 78, 36000, animate, Modifier.align(Alignment.BottomStart).offset(y = (-137).dp))
+            AwanArt("bank", Modifier.align(Alignment.BottomStart).offset(y = 1.dp).fillMaxWidth().height(156.dp))
+            Column(Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth().padding(start = PageGutter, end = PageGutter - 9.dp, top = if (compact) 8.dp else 13.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    AwanArt("aureus", Modifier.size(if (narrow) 30.dp else 34.dp))
+                    Text("Aureus", Modifier.padding(start = 7.dp).weight(1f), style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold, letterSpacing = (-.057).em, fontSize = if (narrow) 21.sp else 23.sp)
+                    IconButton(onClick = { actions.open(Page.STORAGE) }, modifier = Modifier.size(44.dp)) {
+                        Icon(Icons.Outlined.Folder, "Penyimpanan lokal", Modifier.size(22.dp))
+                    }
+                    val update = state.update.available != null
+                    IconButton(onClick = { actions.open(Page.SETTINGS) }, modifier = Modifier.size(44.dp)) {
+                        Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Outlined.Settings, if (update) "Pengaturan, pembaruan tersedia" else "Pengaturan", Modifier.size(22.dp))
+                            if (update) Box(Modifier.align(Alignment.TopEnd).size(10.dp).background(Color.White, CircleShape)
+                                .padding(1.dp).background(Color(0xFFDC2638), CircleShape))
+                        }
+                    }
+                }
+                Spacer(Modifier.height(if (compact) 3.dp else 10.dp))
+                HomePeriodControl(state.period, state.today, hidden, onHide, actions::setPeriod)
+                val net = data.summary.income - data.summary.expense
+                val formatted = rupiah(net, signed = true)
+                val digits = formatted.substringAfter("Rp")
+                val amount = buildAnnotatedString {
+                    if (hidden) append("••••••••") else {
+                        withStyle(SpanStyle(fontSize = .58.em, baselineShift = BaselineShift(.4f), letterSpacing = (-.045).em)) {
+                            append(formatted.substringBefore("Rp") + "Rp ")
+                        }
+                        append(digits)
+                    }
+                }
+                Box(Modifier.fillMaxWidth().zIndex(1f).clickable(role = Role.Button, onClickLabel = "Lihat saldo akun") { actions.open(Page.ACCOUNTS) }
+                    .semantics { contentDescription = "Selisih ${homePeriodLabel(state.period)}" }
+                    .heightIn(min = 44.dp).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                    val maxSize = minOf(if (!hidden && digits.length > 13) 36f else 58f, fit).coerceAtLeast(16f)
+                    BasicText(amount, style = MaterialTheme.typography.displayLarge.copy(color = SkyInk, fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-.057).em, textAlign = TextAlign.Center, lineHeight = 1.18.em), maxLines = 1,
+                        autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = maxSize.sp))
+                }
+                Box(Modifier.fillMaxWidth().height(4.dp)) {
+                    CloudStrip(seed + 2, "wwww", 42, 43000, animate, Modifier.offset(y = (-27).dp).wrapContentHeight(Alignment.Top, unbounded = true))
+                }
+                SummaryChart(state, actions, data, hidden)
+            }
+        }
+    }
+}
+
+private data class Cloud(val art: String, val x: Float, val y: Float, val width: Float, val height: Float, val flip: Boolean)
+
+private fun clouds(seed: Int, shapes: String, height: Int): List<Cloud> {
+    val random = Random(seed)
+    val offset = random.nextInt(390)
+    val slot = 390f / shapes.length
+    return shapes.mapIndexed { index, shape ->
+        val puff = shape == 'p'
+        val scale = (if (puff) .55f else .38f) + random.nextFloat() * .27f
+        val width = (if (puff) 106 else 83) * scale
+        val h = (if (puff) 37 else 18) * scale
+        val x = index * slot + 9 + random.nextFloat() * (slot - width - 18)
+        val y = 2 + random.nextFloat() * (height - h - 4)
+        Cloud(if (puff) "sky-puff" else "sky-wisp", (x + offset) % 390, y, width, h, random.nextBoolean())
+    }
+}
+
+@Composable
+private fun CloudStrip(seed: Int, shapes: String, height: Int, duration: Int, animate: Boolean, modifier: Modifier) {
+    val layer = remember(seed) { clouds(seed, shapes, height) }
+    val phase = if (animate) rememberInfiniteTransition(label = shapes).animateFloat(0f, 1f,
+        infiniteRepeatable(tween(duration, easing = LinearEasing)), label = "Cloud drift") else null
+    BoxWithConstraints(modifier.fillMaxWidth().height(height.dp).clipToBounds()) {
+        val unit = maxWidth / 390
+        // A second copy on the left keeps a cloud crossing the loop seam visible.
+        for (cloud in layer) {
+            for (copy in -1..0) {
+                AwanArt(cloud.art, Modifier.offset(y = cloud.y.dp).size(unit * cloud.width, cloud.height.dp)
+                    .graphicsLayer {
+                        val x = (cloud.x + 390 * (phase?.value ?: 0f)) % 390
+                        translationX = unit.toPx() * (x + copy * 390)
+                        scaleX = if (cloud.flip) -1f else 1f
+                    })
+            }
+        }
+    }
+}

@@ -1,30 +1,35 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
-import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import test from 'node:test';
+import { deriveVersion } from './derive-version.mjs';
 
-const script = path.resolve('scripts/derive-version.mjs');
+const properties = 'AUREUS_VERSION_NAME=0.1.0\n';
 
-function run(env) {
-  return execFileSync(process.execPath, [script], { env: { ...process.env, ...env }, encoding: 'utf8' });
-}
-
-test('derives a sortable code from a strict semver tag', () => {
-  assert.match(run({ EVENT_NAME: 'push', TAG_NAME: 'v2.15.9' }), /version_code=2015009/);
+test('the first run upgrades v2.5.6 and reruns keep the same code and tag', () => {
+  const first = deriveVersion('1', properties);
+  assert.deepEqual(first, { versionName: '0.1.0', versionCode: 2_005_008, tag: 'v0.1.0-2005008' });
+  assert.deepEqual(deriveVersion('1', properties), first);
+  assert.equal(deriveVersion('2', 'AUREUS_VERSION_NAME=0.0.1').versionCode, first.versionCode + 1);
 });
 
-test('accepts an explicit positive manual version code', () => {
-  const output = run({ EVENT_NAME: 'workflow_dispatch', INPUT_VERSION_NAME: '3.0.0', INPUT_VERSION_CODE: '3000000' });
-  assert.match(output, /version_name=3.0.0/);
-  assert.match(output, /version_code=3000000/);
-  assert.doesNotMatch(output, /signing=/);
+test('the CLI uses the checked-in display version and ignores tag, attempt and manual inputs', () => {
+  const output = execFileSync(process.execPath, ['scripts/derive-version.mjs'], {
+    env: { GITHUB_RUN_NUMBER: '42', GITHUB_RUN_ATTEMPT: '3', TAG_NAME: 'v99.8.7', INPUT_VERSION_CODE: '1' },
+    encoding: 'utf8',
+  });
+  const { versionName } = deriveVersion('42');
+  assert.equal(output, `version_name=${versionName}\nversion_code=2005049\ntag=v${versionName}-2005049\n`);
 });
 
-test('rejects malformed tags and invalid manual codes', () => {
-  for (const env of [
-    { EVENT_NAME: 'push', TAG_NAME: 'release-1.0.0' },
-    { EVENT_NAME: 'workflow_dispatch', INPUT_VERSION_NAME: '1.0.0', INPUT_VERSION_CODE: '0' },
-  ]) {
-    assert.notEqual(spawnSync(process.execPath, [script], { env: { ...process.env, ...env } }).status, 0);
+test('only canonical positive runs within the Android limit are valid', () => {
+  assert.equal(deriveVersion('2097994993', properties).versionCode, 2_100_000_000);
+  for (const run of [undefined, '', '0', '-1', '01', '1.0', '1e2', '1\n', '2097994994', '99999999999999999999']) {
+    assert.throws(() => deriveVersion(run, properties));
+  }
+});
+
+test('a missing, ambiguous or invalid display version cannot create a tag', () => {
+  for (const config of ['', properties.repeat(2), 'AUREUS_VERSION_NAME=01.0.0', 'AUREUS_VERSION_NAME=1.1.1-rc', `AUREUS_VERSION_NAME=0.1.${'1'.repeat(61)}`]) {
+    assert.throws(() => deriveVersion('1', config));
   }
 });

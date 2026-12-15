@@ -1,27 +1,34 @@
 name: Android quality gates
 
 on:
-  pull_request:
   push:
-    branches:
-      - main
+    branches: ['**']
+    paths-ignore:
+      - 'docs/**'
+      - 'PROJECT.md'
+      - 'behavior.md'
+      - 'liquidglasseffect-refrence.md'
+      - 'README.md'
+      - 'CHANGELOG.md'
+      - 'README'
+      - 'CHANGELOG'
 
 permissions:
   contents: read
 
-concurrency:
-  group: android-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  validate:
-    name: Web and Android gates
+  quality:
+    name: Native Android gates
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 45
     env:
       CI: 'true'
       TZ: Asia/Jakarta
-
+    outputs:
+      version_name: ${{ steps.version.outputs.version_name }}
+      version_code: ${{ steps.version.outputs.version_code }}
+      artifact_id: ${{ steps.unsigned.outputs.artifact-id }}
+      sha256: ${{ steps.verify.outputs.sha256 }}
     steps:
       - name: Checkout source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -53,22 +60,23 @@ jobs:
           cmdline-tools-version: '12266719'
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
 
-      - name: Install exact npm graph
+      - name: Derive Android version from the display version and run number
+        id: version
+        run: node scripts/derive-version.mjs >> "$GITHUB_OUTPUT"
+
+      - name: Install exact tooling graph
         run: npm ci
 
-      - name: Run aggregate application gate
+      - name: Check native policies, reference cases, and release helpers
         run: npm run check
 
-      - name: Enforce dependency audit policy
+      - name: Audit retained npm tooling, not APK dependencies
         run: |
           npm run audit:prod
           npm run audit:all
 
-      - name: Generate deterministic npm SBOM
+      - name: Generate tooling-only npm SBOM
         run: npm run sbom
-
-      - name: Sync Capacitor Android
-        run: npx cap sync android
 
       - name: Check npm lockfile drift
         run: |
@@ -76,28 +84,265 @@ jobs:
           npm install --package-lock-only --ignore-scripts
           after="$(sha256sum package-lock.json)"
           test "$before" = "$after"
+          git diff --exit-code -- package.json package-lock.json
 
-      - name: Run Android unit tests, lint, and debug assembly
+      - name: Test, lint, and build debug APK
         working-directory: android
+        env:
+          ORG_GRADLE_PROJECT_AUREUS_VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          ORG_GRADLE_PROJECT_AUREUS_VERSION_CODE: ${{ steps.version.outputs.version_code }}
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug processDebugMainManifest
 
-      - name: Assert merged manifest security policy
-        run: node scripts/assert-merged-manifest.mjs android/app/build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml
+      - name: Assert merged debug manifest security policy
+        run: node scripts/assert-merged-manifest.mjs android/app/build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml debug
 
-      - name: Verify diagnostic APK
+      - name: Test, lint, and build unsigned release APK
+        working-directory: android
+        env:
+          ORG_GRADLE_PROJECT_AUREUS_VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          ORG_GRADLE_PROJECT_AUREUS_VERSION_CODE: ${{ steps.version.outputs.version_code }}
+        run: ./gradlew --no-daemon testReleaseUnitTest lintRelease assembleRelease processReleaseMainManifest
+
+      - name: Assert merged release manifest security policy
+        run: node scripts/assert-merged-manifest.mjs android/app/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml release
+
+      - name: Inspect both native APKs and record hashes
+        id: verify
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
         run: |
-          test -s android/app/build/outputs/apk/debug/app-debug.apk
-          sha256sum android/app/build/outputs/apk/debug/app-debug.apk > app-debug.apk.sha256
+          debug=android/app/build/outputs/apk/debug/app-debug.apk
+          release=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          bash scripts/release/verify-apk.sh debug "$debug"
+          bash scripts/release/verify-apk.sh unsigned "$release"
+          sha256sum "$debug" > app-debug.apk.sha256
+          test -s aureus-tooling-sbom.cdx.json
+          echo "sha256=$(sha256sum "$release" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
 
-      - name: Upload diagnostic APK and SBOM
+      - name: Upload diagnostic APK and tooling-only SBOM
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: aureus-debug-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
           path: |
             android/app/build/outputs/apk/debug/app-debug.apk
             app-debug.apk.sha256
-            aureus-sbom.cdx.json
+            aureus-tooling-sbom.cdx.json
           if-no-files-found: error
           retention-days: 7
+
+      - name: Hand off only the tested unsigned APK
+        id: unsigned
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'ratatulieoi/aureus-mobile' && !github.event.deleted
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: aureus-unsigned-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  emulator:
+    needs: quality
+    permissions:
+      contents: read
+    uses: ./.github/workflows/emulator.yml
+
+  sign:
+    name: Sign the tested main APK
+    needs: [quality, emulator]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'ratatulieoi/aureus-mobile' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: android-signing
+      deployment: false
+    outputs:
+      artifact_id: ${{ steps.signed.outputs.artifact-id }}
+      sha256: ${{ steps.verify.outputs.sha256 }}
+      version_name: ${{ needs.quality.outputs.version_name }}
+      version_code: ${{ needs.quality.outputs.version_code }}
+    steps:
+      - name: Download the exact unsigned artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.quality.outputs.artifact_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/unsigned
+
+      - name: Confirm the current main commit and APK hash before signing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UNSIGNED_SHA256: ${{ needs.quality.outputs.sha256 }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_REPOSITORY" = ratatulieoi/aureus-mobile
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          apk="$RUNNER_TEMP/unsigned/app-release-unsigned.apk"
+          test -s "$apk"
+          test "$(sha256sum "$apk" | cut -d ' ' -f 1)" = "$UNSIGNED_SHA256"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
+
+      # No checkout, dependency cache, or project code on this runner until the key is gone.
+      - name: Sign offline with the runner's Android SDK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.AUREUS_ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.AUREUS_ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.AUREUS_ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.AUREUS_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_BASE64"
+          test -n "$KEYSTORE_PASSWORD"
+          test -n "$KEY_ALIAS"
+          test -n "$KEY_PASSWORD"
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          umask 077
+          keystore=$(mktemp "$RUNNER_TEMP/aureus-XXXXXXXX.p12")
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          unset KEYSTORE_BASE64
+          test -s "$keystore"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign \
+            --ks "$keystore" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
+            --v4-signing-enabled false --out "$RUNNER_TEMP/aureus.apk" \
+            "$RUNNER_TEMP/unsigned/app-release-unsigned.apk" > /dev/null 2>&1 || {
+              echo 'Android APK signing failed' >&2
+              exit 1
+            }
+
+      - name: Checkout signed APK verification policy
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/release/verify-apk.sh
+            /android/app/src/main/assets/migration/legacy-webstorage.html
+
+      - name: Verify production signer, package, version, and assets
+        id: verify
+        env:
+          VERSION_NAME: ${{ needs.quality.outputs.version_name }}
+          VERSION_CODE: ${{ needs.quality.outputs.version_code }}
+        run: |
+          bash scripts/release/verify-apk.sh signed "$RUNNER_TEMP/aureus.apk"
+          echo "sha256=$(sha256sum "$RUNNER_TEMP/aureus.apk" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+
+      - name: Hand off the verified signed APK
+        id: signed
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: aureus-signed-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          path: ${{ runner.temp }}/aureus.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  upgrade:
+    name: Prove signed upgrades from v2.5.6 and the previous native release
+    needs: sign
+    outputs:
+      baseline: ${{ steps.upgrade.outputs.baseline }}
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'ratatulieoi/aureus-mobile' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      ANDROID_SERIAL: emulator-5554
+      TZ: Asia/Jakarta
+    steps:
+      - name: Checkout upgrade checks
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Java 21
+        uses: actions/setup-java@d7793b545071e98d581d3bf084a51c3213318a07 # v4.9.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Android SDK and API 36 emulator
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          cmdline-tools-version: '12266719'
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 emulator system-images;android-36;google_apis;x86_64'
+
+      - name: Download the exact signed artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.sign.outputs.artifact_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/signed
+
+      - name: Start a fresh emulator for synthetic upgrade data
+        run: |
+          export EVIDENCE="$RUNNER_TEMP/emulator-evidence"
+          echo "EVIDENCE=$EVIDENCE" >> "$GITHUB_ENV"
+          bash scripts/emulator/boot.sh
+
+      - name: Verify signed APKs and retained data for each upgrade path
+        id: upgrade
+        env:
+          SIGNED_SHA256: ${{ needs.sign.outputs.sha256 }}
+          VERSION_NAME: ${{ needs.sign.outputs.version_name }}
+          VERSION_CODE: ${{ needs.sign.outputs.version_code }}
+        run: bash scripts/release/upgrade.sh
+
+      - name: Collect upgrade diagnostics
+        if: always()
+        run: bash scripts/emulator/collect.sh
+
+      - name: Upload signed upgrade evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: aureus-signed-upgrade-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          path: ${{ runner.temp }}/emulator-evidence
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish the verified main release
+    needs: [sign, upgrade]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'ratatulieoi/aureus-mobile' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: aureus-android-publication
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - name: Checkout only reviewed release code and display version
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /android/gradle.properties
+            /scripts/derive-version.mjs
+            /scripts/release/publish.mjs
+
+      - name: Setup Node.js for the dependency-free publisher
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22.22.3'
+
+      - name: Download the APK that passed the signed upgrade
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.sign.outputs.artifact_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/signed
+
+      - name: Verify hashes and publish the release with update.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TESTED_BASELINE: ${{ needs.upgrade.outputs.baseline }}
+          SIGNED_SHA256: ${{ needs.sign.outputs.sha256 }}
+          VERSION_NAME: ${{ needs.sign.outputs.version_name }}
+          VERSION_CODE: ${{ needs.sign.outputs.version_code }}
+        run: node scripts/release/publish.mjs

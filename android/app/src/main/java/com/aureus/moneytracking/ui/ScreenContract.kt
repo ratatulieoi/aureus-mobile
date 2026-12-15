@@ -1,0 +1,71 @@
+package com.aureus.moneytracking.ui
+
+import com.aureus.moneytracking.contract.BackupPreview
+import com.aureus.moneytracking.contract.DEFAULT_ACCOUNT_ID
+import com.aureus.moneytracking.contract.HistoryQuery
+import com.aureus.moneytracking.contract.LedgerPeriod
+import com.aureus.moneytracking.contract.LedgerRepository
+import com.aureus.moneytracking.contract.LedgerSnapshot
+import com.aureus.moneytracking.contract.LedgerState
+import com.aureus.moneytracking.contract.TransactionType
+import com.aureus.moneytracking.contract.WriteResult
+import com.aureus.moneytracking.update.UpdateState
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+
+/** All visible totals and rows use the same verified snapshot and local date. */
+data class ScreenState(
+    val ready: LedgerState.Ready,
+    val now: Instant,
+    val zone: ZoneId,
+    val activeType: TransactionType,
+    val period: LedgerPeriod,
+    val history: HistoryQuery,
+    val reportMonth: YearMonth,
+    val update: UpdateState,
+    val busy: Boolean,
+    val blockedSubscriptionIds: List<String>,
+) {
+    val snapshot: LedgerSnapshot get() = ready.snapshot
+    val today: LocalDate = now.atZone(zone).toLocalDate()
+}
+
+enum class Page { SETTINGS, CATEGORIES, REMINDERS, ACCOUNTS, BUDGETS, STORAGE, UPDATES, ABOUT, FAVORITES }
+
+sealed interface EntryRequest : java.io.Serializable {
+    data class New(
+        val type: TransactionType = TransactionType.EXPENSE,
+        val category: String? = null,
+        val accountId: String = DEFAULT_ACCOUNT_ID,
+        val voice: Boolean = false,
+    ) : EntryRequest
+
+    data class Edit(val id: String) : EntryRequest
+    data class Repeat(val id: String) : EntryRequest
+    data class Favorite(val id: String) : EntryRequest
+}
+
+interface AppActions {
+    fun back()
+    fun open(page: Page)
+    fun entry(request: EntryRequest)
+    fun showHistory(query: HistoryQuery)
+    fun setHistory(query: HistoryQuery)
+    fun setReportMonth(month: YearMonth)
+    fun setPeriod(period: LedgerPeriod)
+    fun setActiveType(type: TransactionType)
+
+    /** The shell binds the displayed generation, reports errors and calls onCommitted on the main thread. */
+    fun write(
+        success: String,
+        onCommitted: () -> Unit = {},
+        change: suspend LedgerRepository.(generation: String) -> WriteResult,
+    )
+
+    fun acceptMigration(expected: LedgerState.MigrationReview)
+    fun restore(preview: BackupPreview, expected: LedgerState)
+    suspend fun readLegacyArchive(): String?
+    fun retry()
+}

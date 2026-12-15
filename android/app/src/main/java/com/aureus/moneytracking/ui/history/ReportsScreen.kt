@@ -1,0 +1,237 @@
+package com.aureus.moneytracking.ui.history
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.aureus.moneytracking.contract.HistoryQuery
+import com.aureus.moneytracking.contract.LedgerState
+import com.aureus.moneytracking.contract.TransactionType.EXPENSE
+import com.aureus.moneytracking.contract.TransactionType.INCOME
+import com.aureus.moneytracking.platform.BackupFiles
+import com.aureus.moneytracking.ui.AppActions
+import com.aureus.moneytracking.ui.Page
+import com.aureus.moneytracking.ui.ScreenState
+import com.aureus.moneytracking.ui.design.*
+import java.time.YearMonth
+import java.time.ZoneId
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+private class CsvRequest(val ready: LedgerState.Ready, val month: YearMonth, val zone: ZoneId)
+
+@Composable
+fun ReportsScreen(state: ScreenState, actions: AppActions, bottomPadding: Dp) {
+    val month = state.reportMonth
+    val context = LocalContext.current
+    val files = remember(context) { BackupFiles(context) }
+    val scope = rememberCoroutineScope()
+    val generation by rememberUpdatedState(state.ready.generation)
+    // Keep the requested snapshot out of the Bundle. A recreated picker must not export different data.
+    var saving by remember { mutableStateOf<CsvRequest?>(null) }
+    var working by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var status by remember { mutableStateOf<String?>(null) }
+
+    fun runFile(failure: String, block: suspend () -> Unit) {
+        if (working) return
+        error = null
+        status = null
+        working = true
+        scope.launch {
+            try {
+                block()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: SecurityException) {
+                error = "Akses berkas ditolak. Pilih lokasi lain atau coba simpan CSV."
+            } catch (_: Exception) {
+                error = failure
+            } finally {
+                working = false
+            }
+        }
+    }
+
+    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        val request = saving
+        saving = null
+        if (uri == null) return@rememberLauncherForActivityResult
+        when {
+            request == null -> error = "Proses terputus. Ulangi penyimpanan CSV."
+            request.ready.generation != generation -> error = "Data telah diganti. Ekspor kembali laporan yang ditampilkan."
+            else -> runFile("CSV gagal disimpan. Periksa ruang penyimpanan atau pilih lokasi lain.") {
+                files.saveCsv(uri, request.ready.snapshot, request.month, request.zone)
+                status = "CSV ${monthLabel(request.month)} tersimpan."
+            }
+        }
+    }
+
+    fun export(share: Boolean) {
+        if (state.busy || working || saving != null) return
+        val request = CsvRequest(state.ready, month, state.zone)
+        error = null
+        status = null
+        if (share) {
+            runFile("CSV tidak bisa dibagikan. Coba simpan berkasnya.") {
+                val intent = files.shareCsv(request.ready.snapshot, request.month, request.zone)
+                if (request.ready.generation == generation) context.startActivity(intent)
+                else error = "Data telah diganti. Ekspor kembali laporan yang ditampilkan."
+            }
+        } else {
+            saving = request
+            try {
+                saver.launch("laporan-$month.csv")
+            } catch (_: Exception) {
+                saving = null
+                error = "Pemilih berkas tidak bisa dibuka. Periksa aplikasi berkas di perangkat ini."
+            }
+        }
+    }
+
+    var type by rememberSaveable { mutableStateOf(EXPENSE) }
+    var selected by rememberSaveable(month) { mutableStateOf<String?>(null) }
+    var detail by rememberSaveable(month) { mutableStateOf<String?>(null) }
+    var csv by rememberSaveable { mutableStateOf(false) }
+    fun switch() {
+        type = if (type == EXPENSE) INCOME else EXPENSE
+        selected = null
+    }
+    fun select(name: String) { selected = name.takeUnless { it == selected } }
+    fun drill(name: String) {
+        actions.showHistory(HistoryQuery(month = month, type = type, category = name))
+    }
+    LedgerList(
+        state, month, bottomPadding, background = Color(0xFFE4F4EC),
+        load = { monthReport(state.snapshot, month, state.now, state.zone) },
+        header = { report ->
+            Column {
+                ScreenHeader("Laporan") {
+                    IconButton(onClick = { csv = true }) { Icon(Icons.Outlined.Download, "Ekspor CSV") }
+                }
+                MonthControl(month, YearMonth.from(state.today), actions::setReportMonth)
+                if (report != null) {
+                    ReportChart(report, type, month, state.today, selected, ::select, ::switch)
+                    ReportTotals(report)
+                }
+            }
+        },
+    ) { report ->
+        if (report.count == 0) item(key = "header:empty") {
+            Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel("Belum ada transaksi bulan ini")
+                Text("Tidak ada transaksi pada ${monthLabel(month)}. Pilih bulan lain atau ketuk + untuk mencatat transaksi.")
+            }
+        }
+        report.budget?.let { budget ->
+            item(key = "header:budget") { BudgetGoal(budget) { actions.open(Page.BUDGETS) } }
+        }
+        val groups = if (type == EXPENSE) report.spending else report.earnings
+        val total = if (type == EXPENSE) report.expense else report.income
+        item(key = "header:ranking") {
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                SectionLabel("Per kategori", Modifier.weight(1f))
+                FilledTonalButton(onClick = ::switch) {
+                    Text(type.label)
+                    Icon(Icons.Outlined.SwapVert, "Ganti jenis laporan", Modifier.size(18.dp))
+                }
+            }
+            if (groups.isEmpty()) Text("Belum ada ${type.label.lowercase()} bulan ini.")
+        }
+        itemsIndexed(groups, key = { _, category -> "category:$type:${category.name}" }) { index, category ->
+            val name = category.name
+            CategoryRank(index, category, total, type, selected == name, { select(name) }, { drill(name) })
+            if (selected == name) {
+                for (row in report.previews[type to name].orEmpty()) {
+                    LedgerRow(
+                        row.description.ifBlank { row.category }, subtitle = dateLabel(row.date.atZone(state.zone).toLocalDate()),
+                        art = categoryArt(state.snapshot, row.category, row.type), onClick = { detail = row.id },
+                    ) { TransactionAmount(row) }
+                }
+                TextButton(onClick = { drill(name) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Lihat ${category.count} transaksi di Riwayat")
+                }
+            }
+        }
+        item(key = "header:export") {
+            Column(Modifier.padding(top = 16.dp)) {
+                LedgerRow("Penyimpanan lokal", icon = Icons.Outlined.Folder, onClick = { actions.open(Page.STORAGE) })
+                LedgerRow("Ekspor CSV", subtitle = monthLabel(month), icon = Icons.Outlined.Download, onClick = { csv = true })
+            }
+        }
+    }
+    SelectedTransaction(state, actions, detail) { detail = null }
+    if (csv) AureusSheet("Ekspor CSV", onDismiss = { if (!working) csv = false }, guardDismissal = working) {
+        Text("Hanya transaksi dan ringkasan ${monthLabel(month)}, bukan periode tanggal gajian.")
+        Text(
+            "CSV berisi data keuangan tanpa enkripsi. Bagikan hanya kepada orang yang Anda percaya.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        val hasRows = remember(state.snapshot, month, state.zone) {
+            state.snapshot.transactions.any { YearMonth.from(it.date.atZone(state.zone)) == month }
+        }
+        if (!hasRows) Text("Belum ada transaksi bulan ini.")
+        val enabled = hasRows && !state.busy && !working && saving == null
+        PrimaryButton("Simpan CSV", onClick = { export(share = false) }, enabled = enabled)
+        OutlinedButton(
+            onClick = { export(share = true) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            enabled = enabled, shape = MaterialTheme.shapes.medium,
+        ) { Text("Bagikan CSV") }
+        if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
+        error?.let { InlineError(it) }
+        status?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReportTotals(report: MonthReport) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp).background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.large)
+        .padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionLabel("Arus kas", Modifier.weight(1f))
+            Text("${report.count} transaksi", style = MaterialTheme.typography.bodySmall)
+        }
+        for (type in listOf(INCOME, EXPENSE)) {
+            val income = type == INCOME
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AwanArt(if (income) "flow-in" else "flow-out", Modifier.size(28.dp))
+                    Text(type.label, Modifier.padding(horizontal = 6.dp))
+                }
+                MoneyText(if (income) report.income else -report.expense,
+                    Modifier.testTag(if (income) "report.income" else "report.expense"), signed = income,
+                    color = if (income) MaterialTheme.colorScheme.tertiary else Ink)
+            }
+        }
+        HorizontalDivider()
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Bersih periode", style = MaterialTheme.typography.titleSmall)
+            MoneyText(report.net, Modifier.testTag("report.net"), signed = true, style = MaterialTheme.typography.titleLarge)
+        }
+        report.previousNet?.let { previous ->
+            Text("Bersih bulan sebelumnya ${rupiah(previous, signed = true)}", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (report.hasTransfers) Text("Hanya biaya transfer yang dihitung sebagai pengeluaran.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}

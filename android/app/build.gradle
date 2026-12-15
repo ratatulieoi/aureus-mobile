@@ -1,65 +1,100 @@
-apply plugin: 'com.android.application'
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+    id 'org.jetbrains.kotlin.plugin.compose'
+    id 'org.jetbrains.kotlin.plugin.serialization'
+}
+
+// A former web build may leave ignored files in both assets/ and res/xml/.
+def nativeMain = layout.buildDirectory.dir('generated/nativeMain').get()
+def stageNativeMain = tasks.register('stageNativeMain', Sync) {
+    from('src/main') {
+        include 'res/**', 'assets/migration/legacy-webstorage.html'
+        exclude 'res/xml/config.xml'
+    }
+    into nativeMain
+}
 
 android {
     namespace = "com.aureus.moneytracking"
     compileSdk = rootProject.ext.compileSdkVersion
+    buildToolsVersion = rootProject.ext.buildToolsVersion
+
     defaultConfig {
         applicationId = "com.aureus.moneytracking"
         minSdkVersion = rootProject.ext.minSdkVersion
         targetSdkVersion = rootProject.ext.targetSdkVersion
-        versionCode = providers.gradleProperty("AUREUS_VERSION_CODE").map { it.toInteger() }.getOrElse(2005006)
-        versionName = providers.gradleProperty("AUREUS_VERSION_NAME").getOrElse("2.5.6")
+        versionCode = providers.gradleProperty("AUREUS_VERSION_CODE").map { it.toInteger() }.getOrElse(2005007)
+        versionName = providers.gradleProperty("AUREUS_VERSION_NAME").get()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        aaptOptions {
-             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
-             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
-            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+    }
+
+    buildFeatures {
+        compose = true
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+        coreLibraryDesugaringEnabled = true
+    }
+
+    sourceSets {
+        main {
+            res.setSrcDirs([nativeMain.dir('res')])
+            assets.setSrcDirs([nativeMain.dir('assets')])
         }
     }
 
-    signingConfigs {
-        if (providers.gradleProperty("AUREUS_KEYSTORE_FILE").isPresent()) {
-            release {
-                storeFile = file(providers.gradleProperty("AUREUS_KEYSTORE_FILE").get())
-                storePassword = providers.gradleProperty("AUREUS_KEYSTORE_PASSWORD").get()
-                keyAlias = providers.gradleProperty("AUREUS_KEY_ALIAS").get()
-                keyPassword = providers.gradleProperty("AUREUS_KEY_PASSWORD").get()
-            }
-        }
+    androidResources {
+        ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:public:capacitor.config.json:capacitor.plugins.json'
     }
 
     buildTypes {
         release {
-            // Capacitor plugins expose permission entry points through runtime
-            // annotations and reflection. Keep release bytecode intact so
-            // permission requests behave the same as diagnostic builds.
             minifyEnabled = false
             shrinkResources = false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            if (signingConfigs.findByName("release") != null) {
-                signingConfig = signingConfigs.release
-            }
         }
     }
 }
 
-repositories {
-    flatDir {
-        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.lifecycleTasks.registerPreBuild(stageNativeMain)
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
 }
 
 dependencies {
-    implementation fileTree(include: ['*.jar'], dir: 'libs')
-    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
-    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation platform("androidx.compose:compose-bom:$composeBomVersion")
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.compose.foundation:foundation'
+    implementation 'androidx.compose.animation:animation'
+    implementation 'androidx.compose.material3:material3'
+    implementation "androidx.compose.material:material-icons-extended:$materialIconsVersion"
+    implementation "androidx.activity:activity-compose:$androidxActivityVersion"
+    implementation "androidx.lifecycle:lifecycle-runtime-ktx:$androidxLifecycleVersion"
+    implementation "androidx.lifecycle:lifecycle-runtime-compose:$androidxLifecycleVersion"
+    implementation "androidx.lifecycle:lifecycle-viewmodel-compose:$androidxLifecycleVersion"
+    implementation "androidx.core:core-ktx:$androidxCoreVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
-    implementation project(':capacitor-android')
+    implementation "androidx.work:work-runtime:$workManagerVersion"
+    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:$coroutinesVersion"
+    implementation "org.jetbrains.kotlinx:kotlinx-serialization-json:$serializationJsonVersion"
+    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:$desugarJdkLibsVersion"
+
     testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation platform("androidx.compose:compose-bom:$composeBomVersion")
+    androidTestImplementation 'androidx.compose.ui:ui-test-junit4'
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test:core:$androidxTestCoreVersion"
+    androidTestImplementation "androidx.test:runner:$androidxTestRunnerVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
-    implementation project(':capacitor-cordova-android-plugins')
+    androidTestImplementation "androidx.test.uiautomator:uiautomator:$uiAutomatorVersion"
 }
-
-apply from: 'capacitor.build.gradle'

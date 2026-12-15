@@ -1,40 +1,23 @@
 #!/usr/bin/env node
-const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
-const MAX_VERSION_CODE = 2_100_000_000;
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
-const eventName = process.env.EVENT_NAME;
-let versionName;
-let versionCode;
+export const MAX_VERSION_CODE = 2_100_000_000;
+export const VERSION_OFFSET = 2_005_007; // Reserve the first code after v2.5.6 for local builds.
 
-if (eventName === 'push') {
-  const tag = process.env.TAG_NAME ?? '';
-  versionName = tag.startsWith('v') ? tag.slice(1) : '';
-  const match = versionName.match(SEMVER);
-  if (!match) fail(`Tag must use vMAJOR.MINOR.PATCH, received ${tag || '(empty)'}`);
-  versionCode = encodeVersionCode(match.slice(1).map(Number));
-} else if (eventName === 'workflow_dispatch') {
-  versionName = process.env.INPUT_VERSION_NAME ?? '';
-  const match = versionName.match(SEMVER);
-  if (!match) fail(`version_name must be MAJOR.MINOR.PATCH, received ${versionName || '(empty)'}`);
-  versionCode = Number(process.env.INPUT_VERSION_CODE);
-  if (!Number.isSafeInteger(versionCode) || versionCode <= 0 || versionCode > MAX_VERSION_CODE) {
-    fail(`version_code must be an integer from 1 through ${MAX_VERSION_CODE}`);
-  }
-} else {
-  fail(`Unsupported event: ${eventName || '(empty)'}`);
+export function deriveVersion(runNumber, properties = readFileSync(new URL('../android/gradle.properties', import.meta.url), 'utf8')) {
+  assert.match(runNumber, /^[1-9]\d*$/, 'Expected a positive GITHUB_RUN_NUMBER');
+  const versionCode = VERSION_OFFSET + Number(runNumber);
+  assert.ok(Number.isSafeInteger(versionCode) && versionCode <= MAX_VERSION_CODE, 'Android versionCode limit exceeded');
+
+  const entries = properties.split(/\r?\n/).filter((line) => /^\s*AUREUS_VERSION_NAME\b/.test(line));
+  assert.equal(entries.length, 1, 'Set AUREUS_VERSION_NAME once in android/gradle.properties');
+  const versionName = entries[0].match(/^AUREUS_VERSION_NAME=((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))$/)?.[1];
+  assert.ok(versionName && versionName.length <= 64, 'Expected a numeric MAJOR.MINOR.PATCH display version of at most 64 characters');
+  return { versionName, versionCode, tag: `v${versionName}-${versionCode}` };
 }
 
-console.log(`version_name=${versionName}`);
-console.log(`version_code=${versionCode}`);
-
-function encodeVersionCode([major, minor, patch]) {
-  if (minor > 999 || patch > 999) fail('Tag minor and patch components must be <= 999');
-  const code = major * 1_000_000 + minor * 1_000 + patch;
-  if (code <= 0 || code > MAX_VERSION_CODE) fail(`Tag-derived versionCode ${code} is outside Android limits`);
-  return code;
-}
-
-function fail(message) {
-  console.error(message);
-  process.exit(1);
+if (import.meta.main) {
+  const { versionName, versionCode, tag } = deriveVersion(process.env.GITHUB_RUN_NUMBER);
+  console.log(`version_name=${versionName}\nversion_code=${versionCode}\ntag=${tag}`);
 }
