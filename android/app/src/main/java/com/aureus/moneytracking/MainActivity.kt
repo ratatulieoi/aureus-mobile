@@ -9,7 +9,6 @@ import android.graphics.Color
 import android.media.AudioManager
 import android.os.Bundle
 import android.provider.Settings
-import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -85,11 +84,6 @@ class MainActivity : ComponentActivity() {
             isAppearanceLightStatusBars = lightBars
             isAppearanceLightNavigationBars = lightBars
         }
-    }
-
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (intro != null && (!event.isSystem || event.keyCode == KeyEvent.KEYCODE_BACK)) return true
-        return super.dispatchKeyEvent(event)
     }
 
     override fun onStart() {

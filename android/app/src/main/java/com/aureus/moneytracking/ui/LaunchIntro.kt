@@ -5,12 +5,15 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationEndReason
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.focusable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.pointerInput
 import com.aureus.moneytracking.ui.launch.COIN_TOSS_DURATION_MS
 import com.aureus.moneytracking.ui.launch.COIN_TOSS_REVERSE_START_MS
@@ -31,7 +34,10 @@ internal fun LaunchIntro(splashExit: Deferred<Unit>, contentReady: Boolean, onFi
         ready.complete(Unit)
     }
     val finish = rememberUpdatedState(onFinished)
+    val focus = remember { FocusRequester() }
     LaunchedEffect(splashExit) {
+        // Route keys through the root preview handler even before any screen control has focus.
+        focus.requestFocus()
         // Some launches have no starting window and never deliver a splash exit callback.
         withTimeoutOrNull(500L) { splashExit.await() }
         val toss = progress.animateTo(1f, tween(COIN_TOSS_DURATION_MS, easing = LinearEasing))
@@ -46,7 +52,7 @@ internal fun LaunchIntro(splashExit: Deferred<Unit>, contentReady: Boolean, onFi
     BackHandler { }
     CoinTossFrame(
         progress = { progress.value },
-        modifier = Modifier.pointerInput(Unit) {
+        modifier = Modifier.focusRequester(focus).focusable().pointerInput(Unit) {
             awaitPointerEventScope {
                 while (true) awaitPointerEvent().changes.forEach { it.consume() }
             }

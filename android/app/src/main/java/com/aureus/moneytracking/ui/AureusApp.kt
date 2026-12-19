@@ -1,5 +1,6 @@
 package com.aureus.moneytracking.ui
 
+import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -16,6 +17,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -88,7 +90,10 @@ internal fun AureusApp(
         }
         if (!covered) SideEffect { showApp(light) }
         val content = if (covered) Modifier.clearAndSetSemantics { hideFromAccessibility() } else Modifier
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().onPreviewKeyEvent { event ->
+            val key = event.nativeKeyEvent
+            covered && (!key.isSystem || key.keyCode == KeyEvent.KEYCODE_BACK)
+        }) {
             Column(content.fillMaxSize()) {
                 if (shell.frame.warning != null && ledger is LedgerState.Ready) {
                     InlineError(
