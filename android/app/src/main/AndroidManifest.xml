@@ -42,12 +42,6 @@
             </intent-filter>
         </activity>
 
-        <!-- This marker removes Room's unused direct-boot service, so lint need not resolve its class. -->
-        <service
-            android:name="androidx.room.MultiInstanceInvalidationService"
-            tools:ignore="MissingClass"
-            tools:node="remove" />
-
         <receiver
             android:name="com.aureus.moneytracking.platform.ReminderReceiver"
             android:exported="false" />

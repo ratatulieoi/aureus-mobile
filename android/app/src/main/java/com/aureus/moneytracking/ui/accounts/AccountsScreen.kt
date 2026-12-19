@@ -48,6 +48,7 @@ fun AccountsScreen(state: ScreenState, actions: AppActions, hidden: Boolean) {
         var editing by rememberSaveable { mutableStateOf<String?>(null) }
         var adding by rememberSaveable { mutableStateOf(false) }
         var deleting by rememberSaveable { mutableStateOf<String?>(null) }
+        val tap = rememberTapSound()
         val snapshot = state.snapshot
         val balances = remember(snapshot, state.now, state.zone) {
             LedgerQueries.balances(snapshot, state.now, state.zone)
@@ -58,7 +59,7 @@ fun AccountsScreen(state: ScreenState, actions: AppActions, hidden: Boolean) {
             contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = 24.dp),
         ) {
             item {
-                PreferenceHeader("Akun", actions::back, "Tambah akun", if (state.busy) null else ({ adding = true }))
+                PreferenceHeader("Akun", actions::back, "Tambah akun", if (state.busy) null else ({ tap(); adding = true }))
                 Column(Modifier.fillMaxWidth().background(Color(0xFFD5ECFF), RoundedCornerShape(21.dp)).padding(16.dp)) {
                     Text("Total saldo per ${dateLabel(state.today)}", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -75,7 +76,7 @@ fun AccountsScreen(state: ScreenState, actions: AppActions, hidden: Boolean) {
                     onTransfer = {
                         actions.entry(EntryRequest.New(TransactionType.TRANSFER, accountId = account.id))
                     },
-                    onEdit = { editing = account.id },
+                    onEdit = { tap(); editing = account.id },
                 )
             }
             item {
@@ -102,9 +103,9 @@ fun AccountsScreen(state: ScreenState, actions: AppActions, hidden: Boolean) {
                         Text(if (hidden) "Saldo awal juga akan dihapus." else "Saldo awal ${rupiah(account.openingBalance)} juga akan dihapus.")
                     }
                 },
-                dismissButton = { TextButton(onClick = dismiss, enabled = !state.busy) { Text("Batal") } },
+                dismissButton = { MotionTextButton(onClick = { tap(); dismiss() }, enabled = !state.busy) { Text("Batal") } },
                 confirmButton = {
-                    TextButton(
+                    MotionTextButton(
                         enabled = !state.busy && account.id != DEFAULT_ACCOUNT_ID,
                         onClick = {
                             val id = account.id
@@ -145,7 +146,7 @@ private fun AccountRow(
                     if (account.id == DEFAULT_ACCOUNT_ID) Text("Akun bawaan", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                IconButton(onClick = onEdit, enabled = !busy,
+                MotionIconButton(onClick = onEdit, enabled = !busy,
                     modifier = Modifier.size(44.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)) {
                     Icon(painterResource(R.drawable.glyph_edit), "Edit akun ${account.name}", Modifier.size(18.dp))
                 }
@@ -154,12 +155,12 @@ private fun AccountRow(
         }
         HorizontalDivider()
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = onHistory, modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+            MotionTextButton(onClick = onHistory, modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                 .semantics { contentDescription = "Riwayat akun ${account.name}" }) {
                 Icon(painterResource(R.drawable.glyph_clock), null, Modifier.size(17.dp))
                 Text("Riwayat", Modifier.padding(start = 6.dp))
             }
-            TextButton(onClick = onTransfer, enabled = !busy, modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+            MotionTextButton(onClick = onTransfer, enabled = !busy, modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                 .semantics { contentDescription = "Transfer dari ${account.name}" }) {
                 Icon(painterResource(R.drawable.glyph_transfer), null, Modifier.size(17.dp))
                 Text("Transfer", Modifier.padding(start = 6.dp))
@@ -230,7 +231,8 @@ internal fun AccountForm(
             keyboardActions = KeyboardActions(onNext = { focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }),
         )
         RupiahField("Saldo awal", amount, { amount = it }, enabled = !state.busy, allowZero = true)
-        PreferenceSwitch("Saldo awal negatif", negative, !state.busy) { negative = it }
+        val tap = rememberTapSound()
+        PreferenceSwitch("Saldo awal negatif", negative, !state.busy) { tap(); negative = it }
         Text(
             if (original == null) "Saldo awal boleh Rp0. Ini bukan transaksi baru."
             else "Mengubah saldo awal akan mengubah saldo akun, tanpa menambah atau menghapus transaksi.",

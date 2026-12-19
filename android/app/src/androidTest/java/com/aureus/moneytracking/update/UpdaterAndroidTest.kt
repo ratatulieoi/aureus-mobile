@@ -108,8 +108,10 @@ class UpdaterAndroidTest {
             val state = updater.state
             assertFalse(state.value.automatic)
             assertNotNull(state.value.available)
-            if (Build.VERSION.SDK_INT >= 33) assertFalse(state.value.notificationsEnabled)
-            updater.onIntent(Intent(OPEN_UPDATE))
+            if (Build.VERSION.SDK_INT >= 33) {
+                assertEquals(PackageManager.PERMISSION_DENIED, app.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS))
+            }
+            assertFalse(state.value.showNotice)
             assertFalse(state.value.showPrompt)
             updater.open()
             assertTrue(state.value.showPrompt)

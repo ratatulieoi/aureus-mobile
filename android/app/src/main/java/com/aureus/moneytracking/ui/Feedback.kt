@@ -9,13 +9,14 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -38,21 +39,22 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
-import java.time.LocalDateTime
 
 internal enum class Cue(val resource: Int) {
     Record(R.raw.cue_record), Page(R.raw.cue_page), Back(R.raw.cue_back), Remove(R.raw.cue_remove),
     Favorite(R.raw.cue_favorite), CheckIn(R.raw.cue_checkin), Save(R.raw.cue_save), Switch(R.raw.cue_switch),
+    Dock(R.raw.cue_dock), Transaction(R.raw.cue_transaction),
 }
 
 internal class Feedback(val message: String, val cue: Cue, val detail: String? = null)
 
-internal fun feedback(before: LedgerSnapshot?, after: LedgerSnapshot, message: String): Feedback {
+internal fun feedback(before: LedgerSnapshot?, after: LedgerSnapshot, message: String, transactionSave: Boolean): Feedback {
     val added = before != null && after.transactions.size > before.transactions.size
     val row = if (added) after.transactions.take(after.transactions.size - before.transactions.size)
         .firstOrNull { it.recordedOn != null } else null
     val cue = when {
-        row != null || (added && message == "Transaksi disimpan") -> Cue.Record
+        transactionSave -> Cue.Transaction
+        row != null -> Cue.Record
         before != null && before.checkIns != after.checkIns -> Cue.CheckIn
         before != null && before.templates != after.templates -> Cue.Favorite
         before != null && !before.soundEnabled && after.soundEnabled -> Cue.Record
@@ -84,6 +86,17 @@ private class Sounds(context: Context) {
     }
     private var last = 0L
     private var recorded = 0L
+    private var lastTap = 0L
+
+    fun tap(state: StateFlow<ShellState>) {
+        if ((state.value.frame.ledger as? LedgerState.Ready)?.snapshot?.soundEnabled != true) return
+        val now = SystemClock.elapsedRealtime()
+        val id = ids.getValue(Cue.Dock)
+        if (now - lastTap < 50 || loaded[id]?.isCompleted != true) return
+        // Don't queue delayed clicks or let a tap displace a confirmation or navigation sound.
+        if (pool.play(id, .38f, .38f, 0, 0, 1.35f) != 0) lastTap = now
+    }
+
     suspend fun play(cue: Cue, state: StateFlow<ShellState>) {
         val id = ids.getValue(cue)
         if (withTimeoutOrNull(500) { loaded[id]?.await() } != true) return
@@ -104,7 +117,14 @@ internal fun BoxScope.FeedbackHost(events: Flow<Feedback>, state: StateFlow<Shel
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val sounds = remember(context) { Sounds(context) }
+    val tap = LocalTapSound.current
     DisposableEffect(sounds) { onDispose { sounds.release() } }
+    DisposableEffect(tap, sounds, state, lifecycle) {
+        tap?.play = {
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) sounds.tap(state)
+        }
+        onDispose { tap?.play = null }
+    }
     var event by remember { mutableStateOf<Feedback?>(null) }
     LaunchedEffect(events, lifecycle, sounds, state) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -142,46 +162,22 @@ internal fun BoxScope.FeedbackHost(events: Flow<Feedback>, state: StateFlow<Shel
                     Text(item.message, style = MaterialTheme.typography.titleSmall)
                     item.detail?.let { Text(it, color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.labelMedium) }
                 }
-                IconButton(onClick = { event = null }) { Icon(Icons.Rounded.Close, "Tutup notifikasi", Modifier.size(18.dp)) }
+                MotionIconButton(onClick = { event = null }, tapSound = true) {
+                    Icon(Icons.Rounded.Close, "Tutup notifikasi", Modifier.size(18.dp))
+                }
             }
         }
     }
 }
 
 @Composable
-internal fun BoxScope.DailyPrompt(state: ScreenState, actions: AppActions) {
-    val today = state.today
-    val context = LocalContext.current
-    val prefs = remember(context) { context.getSharedPreferences("daily", Context.MODE_PRIVATE) }
-    val key = "${state.ready.generation}:$today"
-    var dismissed by rememberSaveable(key) { mutableStateOf(prefs.getString("dismissed", null) == key) }
-    fun dismiss() {
-        dismissed = true
-        prefs.edit().putString("dismissed", key).apply()
-    }
-    var due by remember(today) { mutableStateOf(false) }
-    LaunchedEffect(today, state.now) {
-        val at = today.atTime(20, 0).atZone(state.zone).toInstant().toEpochMilli()
-        delay((at - System.currentTimeMillis()).coerceAtLeast(0))
-        due = LocalDateTime.now(state.zone).hour >= 20
-    }
-    AnimatedVisibility(due && !dismissed && state.snapshot.dailyReminder && !state.snapshot.hasActivity(today),
-        Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(12.dp),
+internal fun BoxScope.PromptCard(visible: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    AnimatedVisibility(visible, Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(12.dp),
         enter = fadeIn() + slideInVertically { -it / 3 }, exit = fadeOut() + slideOutVertically { -it / 3 }) {
         val shape = RoundedCornerShape(21.dp)
-        Column(Modifier.widthIn(max = 370.dp).background(Ink, shape).padding(bottom = 3.dp)
-            .background(MaterialTheme.colorScheme.surface, shape).border(1.5.dp, Ink, shape).padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Notifications, null, Modifier.background(Color(0xFFFFDF89), CircleShape).size(36.dp).padding(7.dp))
-                Text("Waktunya mencatat", Modifier.weight(1f).padding(horizontal = 10.dp), style = MaterialTheme.typography.titleMedium)
-                IconButton(onClick = ::dismiss) { Icon(Icons.Rounded.Close, "Tutup pengingat") }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilledTonalButton(onClick = { actions.write("Hari ini ditandai") { setCheckIn(today, true, it) } },
-                    enabled = !state.busy, modifier = Modifier.weight(1f), contentPadding = PaddingValues(6.dp)) { Text("Tidak ada transaksi") }
-                Button(onClick = { dismiss(); actions.entry(EntryRequest.New()) }, modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(6.dp)) { Text("Catat sekarang") }
-            }
+        Surface(Modifier.widthIn(max = 370.dp).background(Ink, shape).padding(bottom = 3.dp)
+            .border(1.5.dp, Ink, shape), shape = shape) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp), content = content)
         }
     }
 }

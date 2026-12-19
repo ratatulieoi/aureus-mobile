@@ -22,7 +22,10 @@ internal fun LazyListScope.gate(state: LedgerState.Recovery, actions: AppActions
         InlineError(state.message, Modifier.padding(vertical = 8.dp))
         SupportingText("Jangan hapus aplikasi atau datanya. Coba buka kembali data di perangkat ini sebelum memilih cadangan lain.")
     }
-    item { PrimaryButton("Coba lagi", actions::retry, enabled = enabled) }
+    item {
+        val tap = rememberTapSound()
+        PrimaryButton("Coba lagi", { tap(); actions.retry() }, enabled = enabled)
+    }
 }
 
 @Composable
@@ -48,8 +51,9 @@ internal fun PreviewPage(
     val preview = review.preview
     val expected = review.expected
     var confirming by remember(review) { mutableStateOf(false) }
-    val cancel = { if (!busy) onCancel() }
-    BackHandler(onBack = cancel)
+    val tap = rememberTapSound()
+    val cancel = { if (!busy) { tap(); onCancel() } }
+    BackHandler { if (!busy) onCancel() }
     LazyColumn(
         modifier = Modifier.fillMaxSize().safeDrawingPadding(),
         contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = 24.dp),
@@ -79,8 +83,8 @@ internal fun PreviewPage(
             )
         }
         item {
-            PrimaryButton(if (openFolder == null) "Pulihkan cadangan" else "Buka data ini", { confirming = true }, Modifier.padding(top = 12.dp), enabled = !busy)
-            TextButton(onClick = cancel, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Text("Batal") }
+            PrimaryButton(if (openFolder == null) "Pulihkan cadangan" else "Buka data ini", { tap(); confirming = true }, Modifier.padding(top = 12.dp), enabled = !busy)
+            MotionTextButton(onClick = cancel, modifier = Modifier.fillMaxWidth(), enabled = !busy) { Text("Batal") }
         }
     }
     if (confirming) {
@@ -93,9 +97,9 @@ internal fun PreviewPage(
                     Modifier.verticalScroll(rememberScrollState()),
                 )
             },
-            dismissButton = { TextButton(onClick = { confirming = false }) { Text("Batal") } },
+            dismissButton = { MotionTextButton(onClick = { tap(); confirming = false }) { Text("Batal") } },
             confirmButton = {
-                TextButton(
+                MotionTextButton(
                     enabled = !busy,
                     onClick = {
                         confirming = false

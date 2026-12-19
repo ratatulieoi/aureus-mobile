@@ -1,6 +1,11 @@
 package com.aureus.moneytracking.ui.history
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
@@ -8,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.*
@@ -16,6 +22,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -33,11 +40,14 @@ import kotlinx.coroutines.withContext
 
 @Composable
 private fun HistoryChoice(label: String, active: Boolean, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Box(Modifier.clip(RoundedCornerShape(14.dp)).background(if (active) Ink else Color(0xFFEDF2F4))
-        .selectable(active, role = Role.RadioButton, onClick = onClick)
+    val tap = rememberTapSound()
+    val source = remember { MutableInteractionSource() }
+    val fill by animateColorAsState(if (active) Ink else Color(0xFFEDF2F4), tween(165), label = "Pilihan")
+    val text by animateColorAsState(if (active) MaterialTheme.colorScheme.surface else Ink, tween(165), label = "Label")
+    Box(Modifier.pressMotion(source).clip(RoundedCornerShape(14.dp)).background(fill)
+        .selectable(active, source, LocalIndication.current, role = Role.RadioButton) { tap(); onClick() }
         .heightIn(min = 44.dp).padding(horizontal = 10.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = if (active) colors.surface else Ink)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = text)
     }
 }
 
@@ -49,6 +59,7 @@ internal val HistoryQuery.selectedCategories: Set<String>
 internal fun HistoryFilter(
     state: ScreenState, data: HistoryView?, onDismiss: () -> Unit, onApply: (HistoryQuery) -> Unit,
 ) {
+    val tap = rememberTapSound()
     val query = state.history
     val snapshot = state.snapshot
     var type by rememberSaveable { mutableStateOf(query.type) }
@@ -66,13 +77,13 @@ internal fun HistoryFilter(
     }
     AureusSheet("Filter transaksi", onDismiss, footer = {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            TextButton(onClick = { type = null; account = null; picked = emptyList(); search = "" }) { Text("Atur ulang") }
+            MotionTextButton(tapSound = true, onClick = { type = null; account = null; picked = emptyList(); search = "" }) { Text("Atur ulang") }
             val label = when (val result = count.value) {
                 null -> "Terapkan"
                 0 -> "Terapkan · 0 hasil"
                 else -> "Lihat $result transaksi"
             }
-            PrimaryButton(label, { onApply(draft) }, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
+            PrimaryButton(label, { tap(); onApply(draft) }, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
         }
     }) {
         SectionLabel("Jenis")
@@ -91,7 +102,7 @@ internal fun HistoryFilter(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(if (picked.isEmpty()) "Bisa pilih lebih dari satu" else "${picked.size} dipilih",
                 Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-            if (picked.isNotEmpty()) TextButton(onClick = { picked = emptyList() }) { Text("Hapus pilihan") }
+            if (picked.isNotEmpty()) MotionTextButton(tapSound = true, onClick = { picked = emptyList() }) { Text("Hapus pilihan") }
         }
         if (names.size > 12) OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(),
             label = { Text("Cari kategori") }, singleLine = true, shape = MaterialTheme.shapes.medium)
@@ -100,19 +111,26 @@ internal fun HistoryFilter(
         val colors = MaterialTheme.colorScheme
         for (line in matches.chunked(2)) {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
-                for (name in line) {
+                for (name in line) key(name) {
                     val active = name in picked
                     val kind = if (name in snapshot.categories.income && name !in snapshot.categories.expense) INCOME else EXPENSE
                     val shape = MaterialTheme.shapes.medium
-                    Box(Modifier.weight(1f).fillMaxHeight().clip(shape)
-                        .background(if (active) Color(0xFFDEEFFF) else colors.surface)
+                    val source = remember { MutableInteractionSource() }
+                    val fill = animateColorAsState(if (active) Color(0xFFDEEFFF) else colors.surface, tween(170), label = "Kategori")
+                    val check = animateFloatAsState(if (active) 1f else 0f, tween(180), label = "Dipilih")
+                    Box(Modifier.weight(1f).fillMaxHeight().pressMotion(source).clip(shape)
+                        .drawBehind { drawRect(fill.value) }
                         .border(if (active) 2.dp else 1.dp, if (active) Color(0xFF236CA5) else Color(0xFFD8E1E5), shape)
-                        .toggleable(active, role = Role.Checkbox) { picked = if (it) picked + name else picked - name }) {
+                        .toggleable(active, source, LocalIndication.current, role = Role.Checkbox) {
+                            tap()
+                            picked = if (it) picked + name else picked - name
+                        }) {
                         Row(Modifier.heightIn(min = 54.dp).padding(8.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                             AwanArt(categoryArt(snapshot, name, kind), Modifier.size(32.dp))
                             Text(if (name == "Transfer") "Kategori transfer" else name.categoryLabel, style = MaterialTheme.typography.labelMedium)
                         }
-                        if (active) Icon(Icons.Outlined.Check, null, Modifier.align(Alignment.TopEnd)
+                        Icon(Icons.Outlined.Check, null, Modifier.align(Alignment.TopEnd)
+                            .graphicsLayer { alpha = check.value; scaleX = .7f + .3f * alpha; scaleY = scaleX }
                             .background(Color(0xFF236CA5), CircleShape).size(18.dp).padding(2.dp), tint = colors.onPrimary)
                     }
                 }

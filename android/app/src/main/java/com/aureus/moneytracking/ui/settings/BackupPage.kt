@@ -4,6 +4,7 @@ import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -38,6 +39,7 @@ private const val INVALID_BACKUP = "Cadangan tidak valid. Pilih Data.aureus yang
 @Composable
 internal fun BackupPage(state: LedgerState, actions: AppActions, busy: Boolean, onBack: (() -> Unit)? = null) {
     val context = LocalContext.current
+    val tap = rememberTapSound()
     val files = remember(context) { BackupFiles(context) }
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
@@ -108,7 +110,7 @@ internal fun BackupPage(state: LedgerState, actions: AppActions, busy: Boolean, 
                 Column(Modifier.weight(1f).heightIn(max = 160.dp).verticalScroll(rememberScrollState())) {
                     error?.let { InlineError(it) }
                 }
-                IconButton(onClick = { error = null }) { Icon(Icons.Outlined.Close, "Tutup pesan") }
+                MotionIconButton(onClick = { tap(); error = null }) { Icon(Icons.Outlined.Close, "Tutup pesan") }
             }
         }
         LazyColumn(
@@ -119,7 +121,7 @@ internal fun BackupPage(state: LedgerState, actions: AppActions, busy: Boolean, 
         ) {
             if (state is LedgerState.Ready) {
                 item {
-                    ScreenHeader("Pemulihan data", onBack = { if (!working) onBack?.invoke() })
+                    ScreenHeader("Pemulihan data", onBack = { if (!working && onBack != null) { tap(); onBack() } })
                     SectionLabel("Data saat ini", Modifier.padding(top = 20.dp, bottom = 8.dp))
                     SnapshotSummary(state.snapshot)
                 }
@@ -150,7 +152,10 @@ internal fun BackupPage(state: LedgerState, actions: AppActions, busy: Boolean, 
 
 @Composable
 internal fun FileButton(label: String, enabled: Boolean, onClick: () -> Unit) {
-    OutlinedButton(onClick, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = enabled, shape = MaterialTheme.shapes.medium) {
+    val source = remember { MutableInteractionSource() }
+    val tap = rememberTapSound()
+    OutlinedButton(onClick = { tap(); onClick() }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).pressMotion(source, enabled),
+        enabled = enabled, interactionSource = source, shape = MaterialTheme.shapes.medium) {
         Text(label)
     }
 }

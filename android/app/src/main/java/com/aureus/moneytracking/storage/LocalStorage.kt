@@ -9,6 +9,7 @@ import com.aureus.moneytracking.contract.*
 import com.aureus.moneytracking.domain.BackupCodec
 import com.aureus.moneytracking.domain.CsvExport
 import com.aureus.moneytracking.domain.emptyLedger
+import com.aureus.moneytracking.platform.BackupFiles
 import com.aureus.moneytracking.platform.checkBackupSize
 import java.io.File
 import java.io.IOException
@@ -88,14 +89,14 @@ internal class LocalStorage private constructor(private val context: Context) {
         if (tree != null) try { resolver.releasePersistableUriPermission(tree, access) } catch (_: Exception) { /* Already revoked. */ }
     }
 
-    private fun select(link: Link) {
+    private fun select(link: Link, saving: Boolean = link.tree != null) {
         val old = try { read()?.tree } catch (failure: Exception) {
             if (link.tree != null) throw failure
             null
         }
         save(link)
         if (old != link.tree) release(old)
-        mutable.value = StorageStatus(folder = link.dir?.let(DocumentsContract::getDocumentId), saving = link.tree != null)
+        mutable.value = StorageStatus(folder = link.dir?.let(DocumentsContract::getDocumentId), saving = saving)
     }
 
     private fun requireGrant(tree: Uri) {
@@ -128,6 +129,53 @@ internal class LocalStorage private constructor(private val context: Context) {
         select(Link(expected.generation))
     }
 
+    suspend fun openCsv(expected: LedgerState.Ready, view: (Uri) -> Unit) = locked {
+        val status = mutable.value
+        if (status?.folder == null || status.saving || status.issue != null || repository.state.value !== expected) {
+            throw FolderProblem("Transaksi.csv belum siap. Tunggu sampai data dan CSV tersimpan.")
+        }
+        val report = try {
+            val link = read()
+            val tree = link?.tree
+            val dir = link?.dir
+            if (link == null || tree == null || dir == null || link.generation != expected.generation ||
+                DocumentsContract.getDocumentId(dir) != status.folder || link.pendingData != null || link.pendingCsv != null ||
+                link.data == null || link.csv == null || link.csv != reportBytes(expected, ZoneId.systemDefault()).sha256()
+            ) throw FolderProblem("Transaksi.csv belum diperbarui. Pilih Coba lagi.")
+            requireGrant(tree)
+            LedgerFolder(resolver, tree).report(dir, link.csv)
+        } catch (error: Exception) {
+            val message = when (error) {
+                is CancellationException -> throw error
+                is FolderProblem, is SecurityException -> problem(error)
+                else -> "Transaksi.csv tidak dapat dibaca. Periksa berkas dan izin folder, lalu pilih Coba lagi."
+            }
+            failed(message)
+            return@locked
+        }
+        val uri = try {
+            BackupFiles(context).csvPreview(report, REPORT)
+        } catch (_: IOException) {
+            throw FolderProblem("Salinan sementara CSV tidak dapat dibuat. Periksa ruang penyimpanan perangkat.")
+        }
+        withContext(Dispatchers.Main.immediate) {
+            if (repository.state.value !== expected) throw FolderProblem("Data berubah. Tunggu sampai CSV diperbarui.")
+            view(uri)
+        }
+    }
+
+    private fun reportBytes(ready: LedgerState.Ready, zone: ZoneId): ByteArray {
+        val bytes = CsvExport.all(ready.snapshot, zone).encodeToByteArray(throwOnInvalidSequence = true)
+        checkBackupSize(bytes.size)
+        return bytes
+    }
+
+    private fun backupBytes(ready: LedgerState.Ready): ByteArray {
+        val bytes = BackupCodec.encode(ready.snapshot, Instant.now()).encodeToByteArray(throwOnInvalidSequence = true)
+        checkBackupSize(bytes.size)
+        return bytes
+    }
+
     suspend fun pick(tree: Uri, expected: LedgerState.Ready, open: Boolean): FolderReview? = locked {
         checkCurrent(expected)
         if (tree.scheme != "content" || !DocumentsContract.isTreeUri(tree)) throw SecurityException()
@@ -141,12 +189,27 @@ internal class LocalStorage private constructor(private val context: Context) {
         try {
             requireGrant(tree)
             checkCurrent(expected)
-            select(if (reconnect) checkNotNull(active) else Link(expected.generation, tree, dir))
+            if (reconnect) {
+                select(checkNotNull(active))
+                schedule(expected, ZoneId.systemDefault())
+            } else {
+                // The active link remains the retry queue until both new files pass readback.
+                val data = backupBytes(expected)
+                val report = reportBytes(expected, ZoneId.systemDefault())
+                val revision = data.sha256()
+                val csv = report.sha256()
+                val job = currentCoroutineContext()
+                folder.publishNew(dir, data, revision, report, csv) {
+                    requireGrant(tree)
+                    job.ensureActive()
+                    checkCurrent(expected)
+                }
+                select(Link(expected.generation, tree, dir, revision, csv), saving = false)
+            }
         } catch (failure: Throwable) {
             if (active?.tree != tree) release(tree)
             throw failure
         }
-        schedule(expected, ZoneId.systemDefault())
         null
     }
 
@@ -236,16 +299,14 @@ internal class LocalStorage private constructor(private val context: Context) {
         val disk = folder.current(dir)
         if (disk?.revision != link.data) throw FolderProblem("Data di folder berubah. Pilih Buka data dari folder untuk memeriksanya atau simpan data perangkat ke folder lain.")
         if (disk?.preview?.snapshot != snapshot) {
-            val data = BackupCodec.encode(snapshot, Instant.now()).encodeToByteArray(throwOnInvalidSequence = true)
-            checkBackupSize(data.size)
+            val data = backupBytes(ready)
             val digest = data.sha256()
             link = save(link.copy(pendingData = digest))
             folder.publish(dir, DATA, link.data, digest, data)
             link = save(link.copy(data = digest, pendingData = null))
         }
         try {
-            val report = CsvExport.all(snapshot, zone).encodeToByteArray(throwOnInvalidSequence = true)
-            checkBackupSize(report.size)
+            val report = reportBytes(ready, zone)
             val target = report.sha256()
             val pendingCsv = link.pendingCsv
             if (pendingCsv != null) {

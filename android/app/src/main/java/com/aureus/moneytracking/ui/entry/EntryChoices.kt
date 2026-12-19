@@ -3,6 +3,8 @@ package com.aureus.moneytracking.ui.entry
 import androidx.compose.ui.res.painterResource
 import com.aureus.moneytracking.R
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -50,6 +52,13 @@ internal val TransactionType.label: String
     }
 
 @Composable
+private fun Modifier.choice(active: Boolean, enabled: Boolean, fill: Color, onClick: () -> Unit): Modifier {
+    val source = remember { MutableInteractionSource() }
+    return pressMotion(source, enabled).background(selectionColor(fill))
+        .selectable(active, source, LocalIndication.current, enabled, Role.RadioButton, onClick)
+}
+
+@Composable
 internal fun TypeSelector(selected: TransactionType, enabled: Boolean, onSelect: (TransactionType) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val stack = LocalDensity.current.fontScale > 1.25f
@@ -65,13 +74,12 @@ internal fun TypeSelector(selected: TransactionType, enabled: Boolean, onSelect:
             Box(
                 modifier
                     .clip(RoundedCornerShape(32.dp))
-                    .background(if (active) tint.first else Color.Transparent)
-                    .selectable(active, enabled = enabled, role = Role.RadioButton, onClick = { onSelect(type) })
+                    .choice(active, enabled, if (active) tint.first else tint.first.copy(alpha = 0f)) { onSelect(type) }
                     .heightIn(min = 48.dp).padding(vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(type.label, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = if (active) tint.second else colors.onSurfaceVariant)
+                    color = selectionColor(if (active) tint.second else colors.onSurfaceVariant))
             }
     }
     if (stack) Column(container) { types.forEach { option(it, Modifier.fillMaxWidth()) } }
@@ -107,20 +115,20 @@ internal fun EntryDetails(
         val stack = LocalDensity.current.fontScale > 1.3f
         val accountButtons: @Composable RowScope.() -> Unit = {
             EntryTool(source?.name ?: "Pilih akun", "Akun asal", Modifier.weight(1f), !state.busy, { onPick(Picker.Source) })
-            IconButton(onClick = onSwap, enabled = !state.busy && destination != null) {
+            MotionIconButton(onClick = onSwap, enabled = !state.busy && destination != null) {
                 AwanArt("transfer", Modifier.size(24.dp).semantics { contentDescription = "Tukar akun" })
             }
             EntryTool(destination?.name ?: if (accounts.size < 2) "Tambah akun tujuan" else "Pilih tujuan", "Akun tujuan", Modifier.weight(1f), !state.busy, { onPick(Picker.Destination) })
         }
-        if (stack) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (stack) Column(Modifier.revealPanel(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             EntryTool(source?.name ?: "Pilih akun", "Akun asal", Modifier.fillMaxWidth(), !state.busy, { onPick(Picker.Source) })
-            TextButton(onClick = onSwap, enabled = !state.busy && destination != null) { Text("Tukar akun") }
+            MotionTextButton(onClick = onSwap, enabled = !state.busy && destination != null) { Text("Tukar akun") }
             EntryTool(destination?.name ?: if (accounts.size < 2) "Tambah akun tujuan" else "Pilih tujuan", "Akun tujuan", Modifier.fillMaxWidth(), !state.busy, { onPick(Picker.Destination) })
-        } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, content = accountButtons)
+        } else Row(Modifier.fillMaxWidth().revealPanel(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, content = accountButtons)
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (!form.transfer) {
-            TextButton(
+            MotionTextButton(
                 onClick = { onPick(Picker.Source) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 colors = ButtonDefaults.textButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface),
                 shape = RoundedCornerShape(15.dp),
@@ -140,7 +148,7 @@ internal fun EntryDetails(
             }
             Spacer(Modifier.width(6.dp))
         }
-        TextButton(
+        MotionTextButton(
             colors = ButtonDefaults.textButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface),
             shape = RoundedCornerShape(15.dp),
             onClick = { onPick(Picker.Date) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
@@ -157,7 +165,7 @@ internal fun EntryDetails(
     if (!form.transfer) {
         val names = listOfNotNull(form.category.takeIf { retained && !available }) + categories
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            BoxWithConstraints(Modifier.weight(1f)) {
+            BoxWithConstraints(Modifier.weight(1f).revealPanel()) {
                 val tileWidth = if (LocalConfiguration.current.screenWidthDp <= 359) (maxWidth - 7.dp) / 2.4f else (maxWidth - 12.dp) / 3
                 val stripScroll = rememberScrollState()
                 val offset = (tileWidth + 6.dp) * names.indexOf(form.category).coerceAtLeast(0) - (maxWidth - tileWidth) / 2
@@ -168,9 +176,8 @@ internal fun EntryDetails(
                         val active = name == form.category
                         val shape = RoundedCornerShape(15.dp)
                         Column(Modifier.width(tileWidth).clip(shape)
-                            .background(if (active) Color(0xFFDBEDFF) else MaterialTheme.colorScheme.surfaceVariant)
-                            .then(if (active) Modifier.border(2.dp, Color(0xFF256CA6), shape) else Modifier)
-                            .selectable(active, enabled = !state.busy, role = Role.RadioButton, onClick = { onCategory(name) })
+                            .choice(active, !state.busy, if (active) Color(0xFFDBEDFF) else MaterialTheme.colorScheme.surfaceVariant) { onCategory(name) }
+                            .border(2.dp, selectionColor(if (active) Color(0xFF256CA6) else Color(0x00256CA6)), shape)
                             .semantics { contentDescription = name }
                             .heightIn(min = 72.dp)
                             .padding(horizontal = 4.dp, vertical = 7.dp),
@@ -182,7 +189,10 @@ internal fun EntryDetails(
                     }
                 }
             }
-            Surface(onClick = { onPick(Picker.Category) }, enabled = !state.busy, shape = RoundedCornerShape(15.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+            val all = remember { MutableInteractionSource() }
+            Surface(onClick = { onPick(Picker.Category) }, enabled = !state.busy,
+                modifier = Modifier.pressMotion(all, !state.busy), interactionSource = all,
+                shape = RoundedCornerShape(15.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                 Column(Modifier.width(56.dp).heightIn(min = 72.dp).padding(4.dp).semantics { contentDescription = "Semua kategori" }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     if (names.isEmpty()) Icon(painterResource(R.drawable.glyph_plus), null, Modifier.size(30.dp))
                     else Icon(painterResource(R.drawable.glyph_more), null, Modifier.size(30.dp))
@@ -205,7 +215,7 @@ internal fun EntryDetails(
 
 @Composable
 private fun EntryTool(text: String, label: String, modifier: Modifier, enabled: Boolean, onClick: () -> Unit) {
-    TextButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), enabled = enabled,
+    MotionTextButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), enabled = enabled,
         shape = RoundedCornerShape(15.dp), contentPadding = PaddingValues(horizontal = 8.dp),
         colors = ButtonDefaults.textButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface)) {
         Icon(painterResource(R.drawable.awan_account_wallet), label, Modifier.size(20.dp), Color.Unspecified)
@@ -226,6 +236,7 @@ internal fun ChoiceSheet(
     onManage: (Page) -> Unit,
     dismiss: () -> Unit,
 ) {
+    val tap = rememberTapSound()
     val category = picker == Picker.Category
     val destination = picker == Picker.Destination
     var creating by rememberSaveable { mutableStateOf(destination && state.snapshot.accounts.size == 1) }
@@ -246,7 +257,7 @@ internal fun ChoiceSheet(
     AureusSheet(
         title, onDismiss = dismiss,
         footer = {
-            TextButton(onClick = { onManage(if (category) Page.CATEGORIES else Page.ACCOUNTS) }) {
+            MotionTextButton(onClick = { onManage(if (category) Page.CATEGORIES else Page.ACCOUNTS) }) {
                 Text(if (category) "Kelola kategori" else "Kelola akun")
             }
         },
@@ -256,15 +267,22 @@ internal fun ChoiceSheet(
             val retained = original?.takeIf { it.type == form.type }?.category?.takeUnless { it in names }
             (listOfNotNull(retained) + names).forEach { name ->
                 LedgerRow(if (name == retained) "$name (sebelumnya)" else name, art = categoryArt(state.snapshot, name, form.type),
-                    onClick = if (state.busy) null else ({ onChange(form.copy(category = name)) })) {
+                    onClick = if (state.busy) null else ({
+                        if (name != form.category) tap()
+                        onChange(form.copy(category = name))
+                    })) {
                     if (name == form.category) Icon(Icons.Outlined.Check, "Dipilih")
                 }
             }
         } else {
-            TextButton(onClick = { creating = true }) { Text("Tambah akun") }
+            MotionTextButton(onClick = { tap(); creating = true }) { Text("Tambah akun") }
             state.snapshot.accounts.filterNot { destination && it.id == form.accountId }.forEach { account ->
-                LedgerRow(account.name, art = "account-wallet", onClick = { applyAccount(account.id) }) {
-                    if (account.id == (if (destination) form.toAccountId else form.accountId)) Icon(Icons.Outlined.Check, "Dipilih")
+                val selected = account.id == (if (destination) form.toAccountId else form.accountId)
+                LedgerRow(account.name, art = "account-wallet", onClick = {
+                    if (!selected) tap()
+                    applyAccount(account.id)
+                }) {
+                    if (selected) Icon(Icons.Outlined.Check, "Dipilih")
                 }
             }
         }

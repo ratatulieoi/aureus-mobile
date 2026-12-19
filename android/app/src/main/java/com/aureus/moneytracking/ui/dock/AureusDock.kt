@@ -1,6 +1,7 @@
 package com.aureus.moneytracking.ui.dock
 
 import android.os.Build
+import android.os.SystemClock
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -153,16 +154,64 @@ private fun DockTabs(
         val x = point.x.coerceIn(radius, 1f - radius)
         Rect(x - radius, cell.top, x + radius, cell.bottom)
     } else cell
-    val lens = if (motion) animateRectAsState(target, spring(if (held) .84f else .66f, if (held) 2500f else 600f,
-        Rect(.001f, .001f, .001f, .001f)), label = "Lensa") else rememberUpdatedState(cell)
+    val tapStretch = remember(motion) { Animatable(0f) }
+    val lens = if (motion) {
+        // Sample the moving lens once per destination. A hold clears the glide origin so
+        // release always uses its spring, even when it also changes the selected tab.
+        var glideOrigin by remember { mutableStateOf<Pair<State<Rect>, Rect>?>(null) }
+        val origin = remember(target, held) {
+            if (held) null else glideOrigin?.let { (lens, destination) -> lens.value to destination }
+        }
+        val distance = origin?.let { (cell.center - it.first.center).getDistance().coerceAtMost(.82f) } ?: 0f
+        val duration = 110 + (230 * distance).toInt()
+        val threshold = Rect(.001f, .001f, .001f, .001f)
+        val spec = when {
+            origin == null -> spring(if (held) .80f else .72f, if (held) 1600f else 420f, threshold)
+            origin.first == origin.second -> tween<Rect>(duration, easing = EaseInOut)
+            else -> {
+                // Carry velocity through a retarget. Critical damping covers ~98% in six time constants.
+                val frequency = 6000f / duration
+                spring(1f, frequency * frequency, threshold)
+            }
+        }
+        LaunchedEffect(selected, held) {
+            if (distance == 0f) {
+                tapStretch.snapTo(0f)
+            } else {
+                // Start from the current shape on retaps, then squash and rebound as the lens lands.
+                val peak = minOf(.10f + .30f * distance, distance)
+                tapStretch.animateTo(0f, keyframes {
+                    durationMillis = duration + 180
+                    tapStretch.value at 0 using EaseInOut
+                    peak at duration * 2 / 5 using EaseInOut
+                    -peak * .28f at duration using EaseInOut
+                    peak * .15f at duration + 90 using EaseInOut
+                })
+            }
+        }
+        val animated = animateRectAsState(target, spec, label = "Lensa")
+        SideEffect { glideOrigin = if (held) null else animated to target }
+        animated
+    } else rememberUpdatedState(cell)
     LaunchedEffect(point) { if (speed != 0f) { delay(32); speed = 0f } }
-    val stretch = animateFloatAsState(if (held) speed * .34f else 0f, spring(.31f, 1150f), label = "Regang")
+    val stretch = animateFloatAsState(if (held) speed * .46f else 0f, spring(.28f, 930f), label = "Regang")
     val lift = animateFloatAsState(if (held) 1f else 0f, tween(if (held) 125 else 235), label = "Kaca")
     val rim = with(LocalDensity.current) { Rim.toPx() }
     // Keep lens frames out of both the page capture and the static icon and label layer.
     Column(modifier.graphicsLayer().glass(backdrop, slots.rows) {
         val box = lens.value
-        val scale = if (motion) 1f + stretch.value else 1f
+        val wobble = if (motion && !held) tapStretch.value else 0f
+        val scale = when {
+            !motion -> 1f
+            wobble == 0f -> 1f + stretch.value
+            else -> {
+                // Keep half the rim free on each side, including during the landing rebound.
+                val room = minOf(box.left, 1f - box.right).coerceAtLeast(0f) * track.width
+                val widen = (2f * room + rim) / (box.width * track.width)
+                val squash = rim / (box.height * track.height + rim)
+                1f + stretch.value + wobble.coerceIn(-squash, widen)
+            }
+        }
         val halfWidth = box.width * track.width * scale / 2f
         val halfHeight = box.height * track.height / scale / 2f
         val x = rim + box.center.x * track.width
@@ -173,12 +222,22 @@ private fun DockTabs(
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 fun position(p: Offset) = Offset(p.x / size.width.coerceAtLeast(1), p.y / size.height.coerceAtLeast(1))
-                finger = position(down.position)
+                val start = position(down.position)
+                // A tap on another tab must never start the fast finger-following spring.
+                if (slots.tabAt(start) == selected && slots.tabAt(lens.value.center) == selected) finger = start
+                val holdAt = down.uptimeMillis + viewConfiguration.longPressTimeoutMillis
                 var scrubbing = false
                 var last = down
                 try {
                     while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val event = if (finger == null) {
+                            val remaining = holdAt - SystemClock.uptimeMillis()
+                            withTimeoutOrNull(remaining) { awaitPointerEvent(PointerEventPass.Initial) }
+                        } else awaitPointerEvent(PointerEventPass.Initial)
+                        if (event == null) {
+                            finger = start
+                            continue
+                        }
                         val change = event.changes.singleOrNull { it.id == down.id } ?: break
                         if (change.isConsumed || event.changes.size > 1) break
                         if (!change.pressed) {
@@ -197,7 +256,7 @@ private fun DockTabs(
                         scrubbing = true
                         change.consume()
                         val next = position(change.position)
-                        if (slots.tabAt(next) != finger?.let(slots::tabAt)) haptics.performHapticFeedback(tick)
+                        if (slots.tabAt(next) != slots.tabAt(finger ?: start)) haptics.performHapticFeedback(tick)
                         val dt = (change.uptimeMillis - last.uptimeMillis).coerceIn(4L, 32L)
                         speed = (abs(change.position.x - last.position.x) / this.density / (dt * 1.45f)).coerceAtMost(1f)
                         finger = next

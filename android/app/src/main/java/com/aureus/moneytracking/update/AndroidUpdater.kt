@@ -25,7 +25,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -42,7 +41,6 @@ class AndroidUpdater private constructor(private val app: Context) {
     }
 
     private val prefs = app.getSharedPreferences("aureus-updates", Context.MODE_PRIVATE)
-    private val notices = UpdateNotices(app, prefs)
     private val connectivity = requireNotNull(app.getSystemService(ConnectivityManager::class.java))
     private val files = UpdateFiles(app)
     private val fileLock = Mutex()
@@ -59,7 +57,7 @@ class AndroidUpdater private constructor(private val app: Context) {
     private var retryInstall = false
     private var settingsReturned = false
     private var continueInForeground = false
-    private var lastAttempt = 0L
+    private var inForeground = false
 
     private fun initialState(): UpdateState {
         val installed = app.installedPackage()
@@ -68,13 +66,10 @@ class AndroidUpdater private constructor(private val app: Context) {
             runCatching { parseRelease(it).newerThan(code) }.getOrNull()
         }
         val lastChecked = if (prefs.getLong("installed", 0L) == code) prefs.getLong("checked", 0) else 0L
-        if (available == null) {
-            notices.clear()
-            prefs.edit().remove("release").remove("pending").apply()
-        }
+        if (available == null) prefs.edit().remove("release").apply()
         return UpdateState(
             installedVersion = installed.versionName.orEmpty(), installedCode = code,
-            automatic = prefs.getBoolean("automatic", true), notificationsEnabled = notices.enabled(),
+            automatic = prefs.getBoolean("automatic", true),
             available = available, phase = if (available != null) AVAILABLE else IDLE, lastCheckedAt = lastChecked,
         )
     }
@@ -91,11 +86,23 @@ class AndroidUpdater private constructor(private val app: Context) {
             }
         }
         activity.lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) {
+                if (inForeground) return
+                inForeground = true
+                if (current.automatic && !current.showPrompt) {
+                    automaticCheck = scope.launch { runCheck(manual = false) }
+                }
+            }
+
+            override fun onStop(owner: LifecycleOwner) {
+                if (activity.isChangingConfigurations) return
+                inForeground = false
+                dismissNotice()
+            }
+
             override fun onResume(owner: LifecycleOwner) {
                 launcher = result
-                refreshNotifications()
                 continueSettings()
-                scope.launch { runCheck(manual = false) }
             }
 
             override fun onPause(owner: LifecycleOwner) {
@@ -105,37 +112,31 @@ class AndroidUpdater private constructor(private val app: Context) {
                 }
             }
         })
-        scheduleChecks(app, current.automatic)
-        onIntent(activity.intent)
         val keep = current.available
         scope.launch(Dispatchers.IO) { fileLock.withLock { files.clean(keep) } }
-    }
-
-    fun onIntent(intent: Intent) {
-        val release = current.available ?: return
-        if (current.automatic && notices.isPending(intent, release)) open()
-    }
-
-    fun refreshNotifications() {
-        current = current.copy(notificationsEnabled = notices.enabled())
     }
 
     fun setAutomatic(enabled: Boolean) {
         if (enabled == current.automatic) return
         prefs.edit().putBoolean("automatic", enabled).apply()
         current = current.copy(automatic = enabled)
-        scheduleChecks(app, enabled)
-        if (enabled) {
-            scope.launch { runCheck(manual = false) }
-        } else {
-            automaticCheck?.cancel()
-            notices.clear()
-            prefs.edit().remove("pending").apply()
-        }
+        if (!enabled) dismissNotice()
+    }
+
+    fun dismissNotice() {
+        automaticCheck?.cancel()
+        automaticCheck = null
+        current = current.copy(showNotice = false)
+    }
+
+    fun downloadNow() {
+        if (!current.showNotice || launcher == null) return
+        open()
+        update()
     }
 
     fun open() {
-        current.available?.let(notices::seen)
+        dismissNotice()
         current = current.copy(showPrompt = true)
     }
 
@@ -152,48 +153,28 @@ class AndroidUpdater private constructor(private val app: Context) {
     }
 
     fun check() {
+        dismissNotice()
         scope.launch { runCheck(manual = true) }
     }
 
-    internal suspend fun periodicCheck(): Boolean = runCheck(manual = false, periodic = true)
-
-    private suspend fun runCheck(manual: Boolean, periodic: Boolean = false): Boolean {
-        if (current.busy || current.phase == METERED) return true
-        val now = System.currentTimeMillis()
-        if (!manual) {
-            if (!current.automatic || current.showPrompt) return true
-            if (now - current.lastCheckedAt in 0L until TimeUnit.HOURS.toMillis(6)) {
-                current.available?.let(notices::post)
-                return true
-            }
-            if (!periodic && now - lastAttempt in 0L until TimeUnit.MINUTES.toMillis(10)) return true
-            automaticCheck = currentCoroutineContext().job
-        }
-        val previous = current
-        lastAttempt = now
-        current = current.copy(phase = CHECKING, message = null)
+    private suspend fun runCheck(manual: Boolean) {
+        if (current.busy || current.phase == METERED) return
+        if (manual) current = current.copy(phase = CHECKING, message = null)
         try {
-            val network = network()
             val (text, latest) = withContext(Dispatchers.IO) {
-                val text = withTimeoutOrNull(45_000) { ReleaseSource.metadata(network) } ?: throw IOException()
+                val text = withTimeoutOrNull(45_000) { ReleaseSource.metadata(network()) } ?: throw IOException()
                 text to parseRelease(text)
             }
-            if (!manual && !current.automatic) return true
             val available = latest.newerThan(current.installedCode)
             val checked = System.currentTimeMillis()
             prefs.edit().putLong("installed", current.installedCode).putLong("checked", checked)
                 .putString("release", text.takeIf { available != null }).apply()
             retryInstall = false
             current = current.copy(
-                available = available, lastCheckedAt = checked, downloadedBytes = 0,
+                available = available, lastCheckedAt = checked, downloadedBytes = 0, message = null,
                 phase = if (available == null) CURRENT else AVAILABLE,
+                showNotice = !manual && available != null,
             )
-            when {
-                available == null -> notices.clear()
-                manual || current.showPrompt -> notices.seen(available)
-                else -> notices.post(available)
-            }
-            return true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -202,10 +183,6 @@ class AndroidUpdater private constructor(private val app: Context) {
                 error(if (e is IOException) "Tidak dapat menghubungi GitHub. Periksa koneksi internet lalu coba lagi."
                     else "Informasi pembaruan tidak valid. Coba lagi nanti.")
             }
-            return false
-        } finally {
-            if (current.phase == CHECKING) current = current.copy(phase = previous.phase, message = previous.message)
-            if (!manual) automaticCheck = null
         }
     }
 

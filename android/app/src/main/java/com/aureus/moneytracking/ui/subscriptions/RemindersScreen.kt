@@ -1,6 +1,8 @@
 package com.aureus.moneytracking.ui.subscriptions
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -34,6 +36,7 @@ import com.aureus.moneytracking.ui.settings.PreferencePanel
 @Composable
 fun RemindersScreen(state: ScreenState, actions: AppActions) = key(state.ready.generation) {
     val rules = state.snapshot.notifications
+    val tap = rememberTapSound()
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     LazyColumn(
@@ -53,12 +56,12 @@ fun RemindersScreen(state: ScreenState, actions: AppActions) = key(state.ready.g
             LedgerRow(
                 title = "H-${rule.daysBefore} · ${rule.time}",
                 subtitle = "${rule.title}\n" + if (count == 0) "Pilih langganan" else "$count langganan",
-                onClick = { editing = rule.id },
+                onClick = { tap(); editing = rule.id },
                 modifier = Modifier.padding(top = 4.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { editing = rule.id }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Ubah") }
-                    IconButton(onClick = { deleting = rule.id }, enabled = !state.busy) {
+                    MotionTextButton(tapSound = true, onClick = { editing = rule.id }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Ubah") }
+                    MotionIconButton(tapSound = true, onClick = { deleting = rule.id }, enabled = !state.busy) {
                         Icon(Icons.Outlined.DeleteOutline, "Hapus pengingat ${rule.title}, H-${rule.daysBefore} pukul ${rule.time}", tint = MaterialTheme.colorScheme.error)
                     }
                 }
@@ -117,6 +120,7 @@ private fun ReminderEditor(state: ScreenState, actions: AppActions, original: Ap
         },
     ) {
         val focus = LocalFocusManager.current
+        val tap = rememberTapSound()
         if (state.snapshot.subscriptions.isEmpty()) {
             SectionLabel("Belum ada langganan")
             Note("Simpan jadwal ini dulu. Setelah menambah langganan, buka lagi pengingat ini untuk memilihnya.")
@@ -125,7 +129,7 @@ private fun ReminderEditor(state: ScreenState, actions: AppActions, original: Ap
                 "Pilih langganan",
                 subtitle = if (selected.isEmpty()) "Belum ada yang dipilih. Pengingat belum akan dikirim."
                     else "${selected.size} langganan dipilih",
-                onClick = if (enabled) ({ focus.clearFocus(); assigning = true }) else null,
+                onClick = if (enabled) ({ tap(); focus.clearFocus(); assigning = true }) else null,
             ) { Icon(Icons.Outlined.ChevronRight, null) }
         }
         OutlinedTextField(
@@ -182,6 +186,7 @@ private fun AssignmentPicker(
     var draft by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
     val selected = draft ?: initial
     val ids = remember(selected) { selected.toSet() }
+    val tap = rememberTapSound()
     AlertDialog(
         onDismissRequest = close,
         title = { Text("Pilih langganan") },
@@ -189,10 +194,12 @@ private fun AssignmentPicker(
             LazyColumn(Modifier.fillMaxWidth()) {
                 items(subscriptions, key = { it.id }) { item ->
                     val checked = item.id in ids
+                    val source = remember { MutableInteractionSource() }
                     Row(
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(
-                            value = checked, role = Role.Checkbox,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).pressMotion(source).toggleable(
+                            value = checked, interactionSource = source, indication = LocalIndication.current, role = Role.Checkbox,
                             onValueChange = { checkedNow ->
+                                tap()
                                 draft = ArrayList(draft ?: initial).apply {
                                     if (checkedNow) add(item.id) else remove(item.id)
                                 }
@@ -209,7 +216,7 @@ private fun AssignmentPicker(
                 }
             }
         },
-        dismissButton = { TextButton(onClick = close) { Text("Batal") } },
-        confirmButton = { TextButton(onClick = { apply(ArrayList(selected)) }) { Text("Terapkan") } },
+        dismissButton = { MotionTextButton(tapSound = true, onClick = close) { Text("Batal") } },
+        confirmButton = { MotionTextButton(tapSound = true, onClick = { apply(ArrayList(selected)) }) { Text("Terapkan") } },
     )
 }

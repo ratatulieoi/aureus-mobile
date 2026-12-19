@@ -10,6 +10,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
@@ -100,7 +102,9 @@ private val LedgerShapes = Shapes(
 @Composable
 fun AureusTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = Day, typography = LedgerType, shapes = LedgerShapes) {
-        Surface(modifier = Modifier.fillMaxSize(), content = content)
+        CompositionLocalProvider(LocalTapSound provides remember { TapSound() }) {
+            Surface(modifier = Modifier.fillMaxSize(), content = content)
+        }
     }
 }
 

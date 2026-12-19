@@ -1,7 +1,12 @@
 package com.aureus.moneytracking.ui.entry
 
 import android.view.KeyEvent as AndroidKey
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.remember
+import com.aureus.moneytracking.ui.design.MotionIconButton
+import com.aureus.moneytracking.ui.design.motionClick
+import com.aureus.moneytracking.ui.design.selectionColor
+import com.aureus.moneytracking.ui.design.pressMotion
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -23,7 +28,6 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -84,7 +88,7 @@ internal fun AmountLine(
             Spacer(Modifier.width(if (fee) 6.dp else 48.dp))
             Column(
                 modifier.weight(1f).semantics { selected = active; contentDescription = label }
-                    .clickable(enabled = enabled, role = Role.Button, onClickLabel = "Ubah ${label.lowercase()}", onClick = onSelect)
+                    .motionClick(enabled = enabled, onClickLabel = "Ubah ${label.lowercase()}", onClick = onSelect)
                     .heightIn(min = 48.dp).padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -110,13 +114,13 @@ internal fun AmountLine(
                             letterSpacing = preferred.letterSpacing * scale,
                         ),
                         maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
-                        color = if (fee && active) colors.primary else colors.onSurface,
+                        color = selectionColor(if (fee && active) colors.primary else colors.onSurface),
                     )
                 }
                 if (expression) Text(AmountExpression.format(raw), Modifier.horizontalScroll(rememberScrollState()),
                     maxLines = 1, softWrap = false, style = type.bodySmall, color = colors.onSurfaceVariant)
             }
-            if (raw.isNotEmpty()) IconButton(onClick = onClear, enabled = enabled && raw.isNotEmpty(), modifier = Modifier.size(48.dp)) {
+            if (raw.isNotEmpty()) MotionIconButton(onClick = onClear, enabled = enabled, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Outlined.Clear, "Kosongkan ${label.lowercase()}")
             } else Spacer(Modifier.width(if (fee) 6.dp else 48.dp))
         }
@@ -139,9 +143,11 @@ internal fun AmountPad(enabled: Boolean, onKey: (String) -> Unit) {
             Row(Modifier.fillMaxWidth().weight(1f).heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { key ->
                     val operator = key == row.last()
+                    val source = remember { MutableInteractionSource() }
                     Surface(
-                        onClick = { onKey(key) }, enabled = enabled,
-                        modifier = Modifier.weight(if (operator) .8f else 1f), shape = RoundedCornerShape(15.dp),
+                        onClick = { onKey(key) }, enabled = enabled, interactionSource = source,
+                        modifier = Modifier.weight(if (operator) .8f else 1f).pressMotion(source, enabled),
+                        shape = RoundedCornerShape(15.dp),
                         border = if (operator) BorderStroke(1.dp, colors.outlineVariant) else null,
                         color = if (operator) colors.surfaceBright else colors.surfaceVariant,
                         contentColor = if (operator) colors.primary else colors.onSurface,

@@ -1,9 +1,14 @@
 package com.aureus.moneytracking.ui.settings
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -67,12 +72,24 @@ internal fun LocalStoragePanel(state: ScreenState, actions: AppActions) {
     status?.let { StorageOptions(state, actions, storage, it) }
 }
 
+private fun Context.viewCsv(uri: Uri) {
+    fun view(type: String) = startActivity(
+        Intent(Intent.ACTION_VIEW).setDataAndType(uri, type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+    )
+    try {
+        try { view("text/csv") } catch (_: ActivityNotFoundException) { view("text/plain") }
+    } catch (_: ActivityNotFoundException) {
+        throw FolderProblem("Tidak ada aplikasi untuk membuka CSV. Pasang aplikasi lembar kerja atau pembaca teks.")
+    } catch (_: Exception) {
+        throw FolderProblem("Android tidak dapat membuka Transaksi.csv. Periksa izin aplikasi pembaca.")
+    }
+}
+
 @Composable
 private fun StorageOptions(state: ScreenState, actions: AppActions, storage: LocalStorage, status: StorageStatus) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var advanced by rememberSaveable { mutableStateOf(false) }
-    var disconnect by remember { mutableStateOf(false) }
     var waiting by remember { mutableStateOf<Pair<Boolean, LedgerState.Ready>?>(null) }
     var review by remember { mutableStateOf<FolderReview?>(null) }
     var rescue by remember { mutableStateOf<LedgerState.Ready?>(null) }
@@ -134,13 +151,7 @@ private fun StorageOptions(state: ScreenState, actions: AppActions, storage: Loc
         return
     }
     BackHandler(enabled = working) {}
-    if (disconnect) AlertDialog(
-        onDismissRequest = { disconnect = false },
-        title = { Text("Tutup folder?") },
-        text = { Text("Data perangkat tetap ada. Aureus tidak akan memperbarui berkas di folder ini lagi.") },
-        dismissButton = { TextButton({ disconnect = false }) { Text("Batal") } },
-        confirmButton = { TextButton({ disconnect = false; work { storage.device(state.ready) } }) { Text("Tutup folder") } },
-    )
+    val tap = rememberTapSound()
     val welcome = status.welcome
     val background = if (welcome) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerHigh
     Column(Modifier.fillMaxSize().background(background).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
@@ -180,14 +191,23 @@ private fun StorageOptions(state: ScreenState, actions: AppActions, storage: Loc
                     }
                 }
             }
-            if (status.folder == null || status.issue != null) {
-                PrimaryButton(if (welcome) "Mulai baru" else "Simpan ke folder", { pick(false) }, enabled = enabled)
+            if (status.folder == null) {
+                PrimaryButton(if (welcome) "Mulai baru" else "Simpan ke folder", { tap(); pick(false) }, enabled = enabled)
+            } else {
+                if (status.saving) SupportingText("Aureus sedang menyimpan data dan memperbarui CSV.")
+                FileButton("Buka CSV", enabled && !status.saving && status.issue == null) {
+                    work { storage.openCsv(state.ready, context::viewCsv) }
+                }
+                FileButton("Pindah folder", enabled && !status.saving) { pick(false) }
+                SupportingText("Salinan lama tetap ada. Setelah pindah, Aureus hanya memperbarui berkas di folder baru secara otomatis.")
             }
-            Button(onClick = { pick(true) }, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            val source = remember { MutableInteractionSource() }
+            Button(onClick = { tap(); pick(true) }, enabled = enabled, interactionSource = source,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).pressMotion(source, enabled),
                 shape = MaterialTheme.shapes.medium, colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = Ink)) { Text("Buka data dari folder") }
             if (status.folder == null) {
-                if (welcome) TextButton(onClick = { work { storage.device(state.ready) } },
+                if (welcome) MotionTextButton(onClick = { tap(); work { storage.device(state.ready) } },
                     modifier = Modifier.fillMaxWidth(), enabled = enabled) { Text("Hanya di perangkat ini") }
                 Text("Berkas di folder tidak terenkripsi. Tanpa folder, data akan hilang jika Anda menghapus aplikasi atau data aplikasi.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -200,9 +220,8 @@ private fun StorageOptions(state: ScreenState, actions: AppActions, storage: Loc
                     SupportingText("Laporan semua bulan. Perubahan di CSV tidak masuk ke Aureus. Aplikasi memperbarui berkas ini secara otomatis.")
                 }
                 SupportingText("Kedua berkas tidak terenkripsi. Simpan di folder pribadi.")
-                FileButton("Tutup folder", enabled) { disconnect = true }
             }
-            TextButton({ advanced = true }, Modifier.fillMaxWidth(), enabled = enabled) { Text("Pemulihan data") }
+            MotionTextButton({ tap(); advanced = true }, Modifier.fillMaxWidth(), enabled = enabled) { Text("Pemulihan data") }
         }
     }
 }

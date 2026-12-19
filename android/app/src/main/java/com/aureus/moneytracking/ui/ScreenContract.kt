@@ -50,6 +50,7 @@ sealed interface EntryRequest : java.io.Serializable {
 
 interface AppActions {
     fun back()
+    fun closeSavedTransaction()
     fun open(page: Page)
     fun entry(request: EntryRequest)
     fun showHistory(query: HistoryQuery)
@@ -63,6 +64,7 @@ interface AppActions {
     fun write(
         success: String,
         onCommitted: () -> Unit = {},
+        transactionSave: Boolean = false,
         change: suspend LedgerRepository.(generation: String) -> WriteResult,
     )
 

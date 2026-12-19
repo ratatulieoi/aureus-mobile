@@ -9,12 +9,15 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import com.aureus.moneytracking.R
 import com.aureus.moneytracking.contract.*
+import com.aureus.moneytracking.domain.CalendarDates
 import com.aureus.moneytracking.storage.LedgerRepositoryFactory
+import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
-import com.aureus.moneytracking.domain.CalendarDates
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 
@@ -62,46 +65,67 @@ internal object DailyReminder {
     const val KEY = "daily"
     private const val ID = 20400
 
-    fun sync(context: Context, ready: LedgerState.Ready, now: Instant, zone: ZoneId) {
-        val alarms = requireNotNull(context.getSystemService(AlarmManager::class.java))
-        val manager = requireNotNull(context.getSystemService(NotificationManager::class.java))
-        val today = now.atZone(zone).toLocalDate()
-        val enabled = ready.snapshot.dailyReminder && AndroidReminderScheduler.canNotify(context)
-        val done = ready.snapshot.hasActivity(today)
-        val prefs = context.getSharedPreferences("daily", Context.MODE_PRIVATE)
-        val key = "${ready.generation}:$today"
-        val due = today.atTime(20, 0).atZone(zone)
-        val next = if (done || prefs.getString("posted", null) == key || prefs.getString("dismissed", null) == key) due.plusDays(1) else due
-        val intent = Intent(context, ReminderReceiver::class.java).setAction(ReminderCoordinator.ACTION)
-            .putExtra(ReminderCoordinator.KEY, KEY).putExtra(ReminderCoordinator.TOKEN, "${ready.generation}:${next.toLocalDate()}")
-        val operation = PendingIntent.getBroadcast(context, ID, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        if (!enabled || done || now < due.toInstant()) manager.cancel(KEY, ID)
-        if (!enabled) alarms.cancel(operation)
-        else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.toInstant().toEpochMilli(), operation)
+    suspend fun deliver(context: Context, token: String?) {
+        if (token == null) return
+        var ready = ReminderCoordinator.readyLedger(context) ?: return
+        val repository = LedgerRepositoryFactory.create(context)
+        // A display-only edit can replace Ready without scheduling another sync.
+        // Keep the original alarm token so a restore cannot authorize a stale delivery.
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            sync(context, ready, token)
+            val current = repository.state.value as? LedgerState.Ready ?: return
+            if (current === ready) return
+            ready = current
+        }
     }
 
-    @SuppressLint("MissingPermission")
-    suspend fun deliver(context: Context, token: String?) {
-        val ready = ReminderCoordinator.readyLedger(context) ?: return
-        val now = Instant.now()
-        val zone = ZoneId.systemDefault()
-        val local = now.atZone(zone)
-        val day = local.toLocalDate()
-        val key = "${ready.generation}:$day"
-        val prefs = context.getSharedPreferences("daily", Context.MODE_PRIVATE)
-        if (token == key && local.hour >= 20 && ready.snapshot.dailyReminder && !ready.snapshot.hasActivity(day) &&
-            AndroidReminderScheduler.canNotify(context) && prefs.getString("posted", null) != key && prefs.getString("dismissed", null) != key) {
-            ReminderCoordinator.channel(context)
-            val notification = NotificationCompat.Builder(context, ReminderCoordinator.CHANNEL)
-                .setSmallIcon(R.drawable.ic_launcher_foreground).setContentTitle("Waktunya mencatat")
-                .setContentText("Catat transaksi hari ini atau tandai hari tanpa transaksi.")
-                .setAutoCancel(true).setContentIntent(ReminderCoordinator.launchIntent(context, ID)).build()
-            if (LedgerRepositoryFactory.create(context).state.value === ready) {
-                requireNotNull(context.getSystemService(NotificationManager::class.java)).notify(KEY, ID, notification)
-                prefs.edit().putString("posted", key).apply()
-            }
+    @SuppressLint("MissingPermission") // canNotify checks POST_NOTIFICATIONS.
+    suspend fun sync(context: Context, ready: LedgerState.Ready, alarmToken: String? = null) {
+        val alarms = requireNotNull(context.getSystemService(AlarmManager::class.java))
+        val manager = requireNotNull(context.getSystemService(NotificationManager::class.java))
+        val intent = Intent(context, ReminderReceiver::class.java).setAction(ReminderCoordinator.ACTION)
+        val enabled = ready.snapshot.dailyReminder
+        if (enabled) ReminderCoordinator.channel(context)
+        val allowed = enabled && AndroidReminderScheduler.canNotify(context)
+        currentCoroutineContext().ensureActive()
+        if (LedgerRepositoryFactory.create(context).state.value !== ready) return
+        if (!allowed) {
+            manager.cancel(KEY, ID)
+            PendingIntent.getBroadcast(context, ID, intent, PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
+                ?.let { alarms.cancel(it) }
+            return
         }
-        val current = LedgerRepositoryFactory.create(context).state.value as? LedgerState.Ready ?: return
-        sync(context, current, now, zone)
+
+        // Read the wall clock under the alarm mutex, not before foreground reconciliation.
+        val zone = ZoneId.systemDefault()
+        val now = Instant.now()
+        val today = now.atZone(zone).toLocalDate()
+        val key = "${ready.generation}:$today"
+        val prefs = context.getSharedPreferences(KEY, Context.MODE_PRIVATE)
+        val done = ready.snapshot.hasActivity(today)
+        val due = today.atTime(20, 0).atZone(zone).toInstant()
+        val pending = !done && prefs.getString("posted", null) != key
+        // A normal sync can catch up today directly. A stale broadcast can only re-arm the current slot.
+        val post = pending && now >= due && (alarmToken == null || alarmToken == key)
+        val next = if (pending && !post) today else today.plusDays(1)
+        intent.putExtra(ReminderCoordinator.KEY, KEY).putExtra(ReminderCoordinator.TOKEN, "${ready.generation}:$next")
+        currentCoroutineContext().ensureActive()
+        if (LedgerRepositoryFactory.create(context).state.value !== ready) return
+        val operation = PendingIntent.getBroadcast(context, ID, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        // Re-arm before posting: a failed notification must not break the one-shot alarm chain.
+        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.atTime(20, 0).atZone(zone).toInstant().toEpochMilli(), operation)
+        if (done || now < due) manager.cancel(KEY, ID)
+        if (!post) return
+
+        val notification = NotificationCompat.Builder(context, ReminderCoordinator.CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher_foreground).setContentTitle("Waktunya mencatat")
+            .setContentText("Catat transaksi hari ini atau tandai hari tanpa transaksi.")
+            .setAutoCancel(true).setContentIntent(ReminderCoordinator.launchIntent(context, ID)).build()
+        currentCoroutineContext().ensureActive()
+        if (!AndroidReminderScheduler.canNotify(context) || LedgerRepositoryFactory.create(context).state.value !== ready) return
+        manager.notify(KEY, ID, notification)
+        // Finish the write before goAsync() releases the background process.
+        if (!prefs.edit().putString("posted", key).commit()) throw IOException("Status pengingat harian tidak tersimpan.")
     }
 }

@@ -5,7 +5,10 @@ import com.aureus.moneytracking.R
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.*
@@ -49,6 +52,7 @@ private class CsvRequest(val ready: LedgerState.Ready, val month: YearMonth, val
 internal fun ReportsScreen(
     state: ScreenState, actions: AppActions, bottomPadding: Dp, result: MutableState<Result<MonthReport>?>,
 ) {
+    val tap = rememberTapSound()
     val month = state.reportMonth
     val context = LocalContext.current
     val files = remember(context) { BackupFiles(context) }
@@ -96,6 +100,7 @@ internal fun ReportsScreen(
 
     fun export(share: Boolean) {
         if (state.busy || working || saving != null) return
+        tap()
         val request = CsvRequest(state.ready, month, state.zone)
         error = null
         status = null
@@ -121,10 +126,14 @@ internal fun ReportsScreen(
     var detail by rememberSaveable(month) { mutableStateOf<String?>(null) }
     var csv by rememberSaveable { mutableStateOf(false) }
     fun switch() {
+        tap()
         type = if (type == EXPENSE) INCOME else EXPENSE
         selected = null
     }
-    fun select(name: String) { selected = name.takeUnless { it == selected } }
+    fun select(name: String) {
+        tap()
+        selected = name.takeUnless { it == selected }
+    }
     fun drill(name: String) {
         actions.showHistory(HistoryQuery(month = month, type = type, category = name))
     }
@@ -135,7 +144,7 @@ internal fun ReportsScreen(
         header = { report ->
             Column {
                 LedgerHeader("Laporan", month, YearMonth.from(state.today), actions::setReportMonth) {
-                    IconButton(onClick = { csv = true }, modifier = Modifier.size(40.dp)
+                    MotionIconButton(tapSound = true, onClick = { csv = true }, modifier = Modifier.size(40.dp)
                         .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(20.dp))) {
                         Icon(painterResource(R.drawable.glyph_download), "Ekspor CSV", Modifier.size(20.dp))
                     }
@@ -160,11 +169,13 @@ internal fun ReportsScreen(
         item(key = "header:ranking") {
             Row(Modifier.fillMaxWidth().padding(bottom = 10.dp),  verticalAlignment = Alignment.CenterVertically) {
                 SectionLabel("Per kategori", Modifier.weight(1f))
+                val source = remember { MutableInteractionSource() }
                 FilledTonalButton(onClick = ::switch, shape = RoundedCornerShape(14.dp),
+                    interactionSource = source, modifier = Modifier.pressMotion(source),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xFFEDF2F4), contentColor = Ink)) {
                     Text(type.label)
-                    Icon(Icons.Outlined.SwapVert, "Ganti jenis laporan", Modifier.size(18.dp))
+                    Icon(Icons.Outlined.SwapVert, "Ganti jenis laporan", Modifier.size(18.dp).flipWhen(type == INCOME))
                 }
             }
             if (groups.isEmpty()) Text("Belum ada ${type.label.lowercase()}.")
@@ -177,18 +188,24 @@ internal fun ReportsScreen(
                 bottomStart = if (index == groups.lastIndex) 20.dp else 0.dp,
                 bottomEnd = if (index == groups.lastIndex) 20.dp else 0.dp,
             )
-            Column(Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surface)
+                .animateContentSize(tween(200))) {
                 if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 15.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 CategoryRank(index, category, total, selected == name, { select(name) }, { drill(name) })
                 if (selected == name) {
-                    for (row in report.previews[type to name].orEmpty()) {
-                        LedgerEntry(
-                            row.description, subtitle = row.categoryKey.categoryLabel,
-                            art = categoryArt(state.snapshot, row.categoryKey, row.type), onClick = { detail = row.id },
-                        ) { TransactionAmount(row) }
-                    }
-                    TextButton(onClick = { drill(name) }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Lihat ${category.count} transaksi di Riwayat")
+                    Column(Modifier.revealPanel(name)) {
+                        for (row in report.previews[type to name].orEmpty()) {
+                            LedgerEntry(
+                                row.description, subtitle = row.categoryKey.categoryLabel,
+                                art = categoryArt(state.snapshot, row.categoryKey, row.type),
+                                onClick = { tap(); detail = row.id },
+                            ) { TransactionAmount(row) }
+                        }
+                        val source = remember { MutableInteractionSource() }
+                        TextButton(onClick = { drill(name) }, interactionSource = source,
+                            modifier = Modifier.fillMaxWidth().pressMotion(source)) {
+                            Text("Lihat ${category.count} transaksi di Riwayat")
+                        }
                     }
                 }
             }
@@ -197,7 +214,7 @@ internal fun ReportsScreen(
         item(key = "header:export") {
             Column(Modifier.padding(top = 16.dp)) {
                 LedgerRow("Penyimpanan lokal", icon = Icons.Outlined.Folder, onClick = { actions.open(Page.STORAGE) })
-                LedgerRow("Ekspor CSV · ${monthLabel(month)}", icon = Icons.Outlined.Download, onClick = { csv = true })
+                LedgerRow("Ekspor CSV · ${monthLabel(month)}", icon = Icons.Outlined.Download, onClick = { tap(); csv = true })
             }
         }
     }
@@ -216,8 +233,10 @@ internal fun ReportsScreen(
         if (!hasRows) Text("Belum ada transaksi bulan ini.")
         val enabled = hasRows && !state.busy && !working && saving == null
         PrimaryButton("Simpan CSV", onClick = { export(share = false) }, enabled = enabled)
+        val source = remember { MutableInteractionSource() }
         OutlinedButton(
-            onClick = { export(share = true) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            onClick = { export(share = true) }, interactionSource = source,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).pressMotion(source, enabled),
             enabled = enabled, shape = MaterialTheme.shapes.medium,
         ) { Text("Bagikan CSV") }
         if (working) LinearProgressIndicator(Modifier.fillMaxWidth())

@@ -8,6 +8,7 @@ import com.aureus.moneytracking.contract.BackupPreview
 import com.aureus.moneytracking.domain.BackupCodec
 import com.aureus.moneytracking.platform.readBackupBytes
 import java.io.IOException
+import java.util.UUID
 
 internal const val DATA = "Data.aureus"
 internal const val REPORT = "Transaksi.csv"
@@ -19,6 +20,7 @@ internal class LedgerFolder(private val resolver: ContentResolver, val tree: Uri
     private val root = Documents.buildDocumentUriUsingTree(tree, Documents.getTreeDocumentId(tree))
     private val pending = Regex("Data-(new|[a-f0-9]{64})-([a-f0-9]{64})\\.aureus")
     private val previous = Regex("Data-([a-f0-9]{64})\\.previous\\.aureus")
+    private val csvStage = Regex("Transaksi-(?:(?:new|[a-f0-9]{64})-[a-f0-9]{64}|[a-f0-9]{64}\\.previous)\\.csv")
 
     private fun name(uri: Uri): String = resolver.query(uri, arrayOf(Document.COLUMN_DISPLAY_NAME), null, null, null)?.use {
         if (!it.moveToFirst()) throw IOException()
@@ -98,19 +100,69 @@ internal class LedgerFolder(private val resolver: ContentResolver, val tree: Uri
         }
     }
 
+    fun report(dir: Uri, digest: String): ByteArray {
+        val uri = children(dir)[REPORT] ?: throw FolderProblem("Transaksi.csv tidak ditemukan. Pilih Coba lagi untuk membuatnya kembali.")
+        val bytes = read(uri)
+        if (uri == dir || uri == root || bytes.sha256() != digest || children(dir)[REPORT] != uri) {
+            throw FolderProblem("Transaksi.csv berubah. Pindahkan berkas yang berbeda, lalu pilih Coba lagi.")
+        }
+        return bytes
+    }
+
     fun ensureNew(dir: Uri) {
         val names = children(dir).keys
-        if (names.any { it.equals(DATA, true) || it.equals(REPORT, true) || pending.matches(it) || previous.matches(it) }) {
-            throw FolderProblem("Folder ini sudah berisi data atau laporan. Pilih folder kosong atau gunakan Buka data dari folder.")
+        if (names.any {
+                it.equals(DATA, true) || it.equals(REPORT, true) || pending.matches(it) || previous.matches(it) || csvStage.matches(it)
+            }) {
+            throw FolderProblem("Folder ini sudah berisi data atau laporan. Pilih folder kosong. Jika penyalinan terputus, periksa dan pindahkan berkas yang tersisa sebelum mencoba lagi.")
         }
     }
 
-    private fun move(dir: Uri, from: String, to: String, digest: String) {
+    /** Stage both files before publishing either. Partial writes use unique, non-reserved names. */
+    fun publishNew(dir: Uri, data: ByteArray, revision: String, report: ByteArray, csv: String, checkReady: () -> Unit) {
+        val prefix = "Salinan-${UUID.randomUUID()}"
+        val created = mutableMapOf<String, Pair<Uri, String>>()
+        fun prepare(label: String, bytes: ByteArray, digest: String) {
+            val staged = "$prefix.${label.substringAfter('.')}"
+            if (staged in children(dir)) conflict()
+            created[staged] = stage(dir, staged, bytes) to digest
+        }
+        fun finish(label: String) {
+            val staged = "$prefix.${label.substringAfter('.')}"
+            val (uri, digest) = created.getValue(staged)
+            val moved = move(dir, staged, label, digest, uri)
+            created.remove(staged)
+            created[label] = moved to digest
+        }
+        try {
+            prepare(DATA, data, revision)
+            prepare(REPORT, report, csv)
+            ensureNew(dir)
+            checkReady()
+            finish(DATA)
+            finish(REPORT)
+            verify(dir, DATA, revision)
+            verify(dir, REPORT, csv)
+            checkReady()
+        } catch (failure: Throwable) {
+            // A provider may have changed the file or its identity. Leave uncertain copies alone.
+            for ((label, entry) in created) {
+                val (uri, digest) = entry
+                try {
+                    if (children(dir)[label] == uri && read(uri).sha256() == digest) Documents.deleteDocument(resolver, uri)
+                } catch (_: Exception) { /* Best effort only. */ }
+            }
+            throw failure
+        }
+    }
+
+    private fun move(dir: Uri, from: String, to: String, digest: String, expected: Uri? = null): Uri {
         val files = children(dir)
         val source = files[from] ?: conflict()
-        if (to in files || read(source).sha256() != digest) conflict()
+        if ((expected != null && source != expected) || to in files || read(source).sha256() != digest) conflict()
         val moved = Documents.renameDocument(resolver, source, to) ?: throw IOException()
         if (children(dir)[to] != moved || read(moved).sha256() != digest) conflict()
+        return moved
     }
 
     private fun delete(dir: Uri, label: String, digest: String) {
@@ -119,10 +171,11 @@ internal class LedgerFolder(private val resolver: ContentResolver, val tree: Uri
         if (!Documents.deleteDocument(resolver, uri)) throw IOException()
     }
 
-    private fun stage(dir: Uri, label: String, bytes: ByteArray) {
+    private fun stage(dir: Uri, label: String, bytes: ByteArray): Uri {
         val uri = create(dir, if (label.endsWith(".csv")) "text/csv" else "application/octet-stream", label)
         resolver.openOutputStream(uri, "wt")?.use { it.write(bytes) } ?: throw IOException()
         if (!read(uri).contentEquals(bytes)) throw IOException()
+        return uri
     }
 
     /** Keep incomplete bytes under another name so a deterministic CSV can be staged again. */

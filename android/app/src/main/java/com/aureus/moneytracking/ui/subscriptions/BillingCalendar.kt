@@ -2,7 +2,6 @@ package com.aureus.moneytracking.ui.subscriptions
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -11,6 +10,7 @@ import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,15 +62,15 @@ internal fun BillingCalendar(
         val dayHeight = ((maxWidth + PageGutter * 2) * .091f).coerceIn(33.dp, 39.dp)
         Column(Modifier.fillMaxWidth().background(SubscriptionPaper, shape).padding(start = 10.dp, top = 8.dp, end = 10.dp, bottom = 9.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { changeMonth(month.minusMonths(1)) }, enabled = month > YearMonth.of(1, 1)) {
+                MotionIconButton(tapSound = true, onClick = { changeMonth(month.minusMonths(1)) }, enabled = month > YearMonth.of(1, 1)) {
                     Icon(Icons.Outlined.ChevronLeft, "Bulan sebelumnya")
                 }
-                TextButton(onClick = { changeMonth(null) }, modifier = Modifier.weight(1f)
+                MotionTextButton(tapSound = true, onClick = { changeMonth(null) }, modifier = Modifier.weight(1f)
                     .semantics { onClick(label = "Kembali ke bulan ini", action = null) }) {
-                    Text(monthLabel(month), style = MaterialTheme.typography.titleMedium.copy(
+                    Text(monthLabel(month), Modifier.revealPanel(month), style = MaterialTheme.typography.titleMedium.copy(
                         fontFamily = SubscriptionHeadingFont, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold), color = colors.onSurface)
                 }
-                IconButton(onClick = { changeMonth(month.plusMonths(1)) }, enabled = month < YearMonth.of(9999, 12)) {
+                MotionIconButton(tapSound = true, onClick = { changeMonth(month.plusMonths(1)) }, enabled = month < YearMonth.of(9999, 12)) {
                     Icon(Icons.Outlined.ChevronRight, "Bulan berikutnya")
                 }
             }
@@ -81,7 +81,7 @@ internal fun BillingCalendar(
                     }
                 }
             }
-            repeat((offset + month.lengthOfMonth() + 6) / 7) { week ->
+            CalendarWeeks(month, offset) { week ->
                 Row {
                     repeat(7) { weekday ->
                         val day = week * 7 + weekday - offset + 1
@@ -91,7 +91,7 @@ internal fun BillingCalendar(
                             val due = schedule.getValue(date)
                             val active = due.firstOrNull { !it.paused }
                             val paused = due.isNotEmpty() && active == null
-                            val action = if (due.isEmpty()) Modifier else Modifier.clickable(role = Role.Button) { select(date, due) }
+                            val action = if (due.isEmpty()) Modifier else Modifier.motionClick(tapSound = true) { select(date, due) }
                             Box(Modifier.weight(1f).heightIn(min = dayHeight).then(action).semantics(mergeDescendants = true) {
                                 contentDescription = buildString {
                                     append(dateLabel(date))
@@ -101,7 +101,8 @@ internal fun BillingCalendar(
                                 if (due.isNotEmpty()) this.selected = date == selectedDay
                             }, contentAlignment = Alignment.Center) {
                                 val dateShape = RoundedCornerShape(11.dp)
-                                val ring = if (date == selectedDay) Modifier.border(2.dp, colors.onSurface, dateShape) else Modifier
+                                val ring = if (due.isEmpty()) Modifier else Modifier.border(2.dp,
+                                    selectionColor(if (date == selectedDay) colors.onSurface else colors.onSurface.copy(alpha = 0f)), dateShape)
                                 val fill = active?.tone() ?: if (paused) Color(0xFFECEDEC) else Color.Transparent
                                 Box(Modifier.padding(1.dp).widthIn(max = 42.dp).fillMaxWidth()
                                     .heightIn(min = dayHeight - 2.dp).background(fill, dateShape).then(ring),
@@ -135,6 +136,15 @@ internal fun BillingCalendar(
         Row(Modifier.align(Alignment.TopEnd).offset(x = -(maxWidth * .21f), y = (-10).dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             repeat(2) { Spacer(Modifier.size(7.dp, 22.dp).background(colors.onSurface, CircleShape)) }
+        }
+    }
+}
+
+@Composable
+internal fun CalendarWeeks(month: YearMonth, offset: Int, week: @Composable (Int) -> Unit) {
+    Column(Modifier.resizePanel().revealPanel(month)) {
+        key(month) {
+            repeat((offset + month.lengthOfMonth() + 6) / 7) { week(it) }
         }
     }
 }

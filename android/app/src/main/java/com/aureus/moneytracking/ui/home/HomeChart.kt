@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -77,11 +78,11 @@ internal fun SummaryChart(state: ScreenState, actions: AppActions, data: HomeDat
                                 Text(monthLabel(month), Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
                                     style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold,
                                     color = MaterialTheme.colorScheme.onSurface)
-                                IconButton(onClick = { go(pager.currentPage - 1) }, enabled = pager.currentPage > 0,
+                                MotionIconButton(tapSound = true, onClick = { go(pager.currentPage - 1) }, enabled = pager.currentPage > 0,
                                     modifier = Modifier.size(32.dp)) {
                                     Icon(Icons.Outlined.ChevronLeft, "Bulan sebelumnya", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (pager.currentPage > 0) 1f else .28f))
                                 }
-                                IconButton(onClick = { go(pager.currentPage + 1) }, enabled = pager.currentPage < last,
+                                MotionIconButton(tapSound = true, onClick = { go(pager.currentPage + 1) }, enabled = pager.currentPage < last,
                                     modifier = Modifier.size(32.dp)) {
                                     Icon(Icons.Outlined.ChevronRight, "Bulan berikutnya", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (pager.currentPage < last) 1f else .28f))
                                 }
@@ -96,7 +97,7 @@ internal fun SummaryChart(state: ScreenState, actions: AppActions, data: HomeDat
                 }
             }
         }
-        IconButton(onClick = {
+        MotionIconButton(onClick = {
             actions.setShowStreak(!streak)
         }, enabled = !state.busy, modifier = Modifier.align(Alignment.TopEnd).padding(end = PageGutter - 10.dp).size(44.dp)) {
             Icon(Icons.Outlined.Repeat, if (streak) "Tampilkan pengeluaran minggu ini" else "Tampilkan streak",
@@ -139,7 +140,7 @@ private fun WeekChart(today: LocalDate, spending: List<BigInteger>, hidden: Bool
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).semantics {
                     contentDescription = dateLabel(day) + detail
                     selected = active
-                }.clickable(enabled = !disabled, role = Role.Button) { focus = if (active) -1 else index },
+                }.motionClick(enabled = !disabled, tapSound = true) { focus = if (active) -1 else index },
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     val rim = Color(0xFF183E5C)
                     Box(Modifier.fillMaxWidth(.52f).widthIn(max = 28.dp).height(barHeight), contentAlignment = Alignment.BottomCenter) {
@@ -187,13 +188,14 @@ private fun StreakCaption(state: ScreenState, actions: AppActions, records: Map<
             fontWeight = FontWeight.ExtraBold)
         if (today !in records) {
             val checked = today in checks
-            IconToggleButton(checked, onCheckedChange = { value ->
+            val source = remember { MutableInteractionSource() }
+            IconToggleButton(checked, interactionSource = source, onCheckedChange = { value ->
                 actions.write(if (value) "Hari ini ditandai" else "Tanda hari ini dihapus", onCommitted = reset) { generation ->
                     setCheckIn(today, value, generation)
                 }
-            }, enabled = !state.busy, modifier = Modifier.size(42.dp)) {
+            }, enabled = !state.busy, modifier = Modifier.size(42.dp).pressMotion(source, !state.busy)) {
                 Icon(Icons.Outlined.Check, "Tandai hari ini untuk streak", Modifier.size(24.dp)
-                    .background(if (checked) Color(0xFF147458) else Color(0xFFE3F3FF), CircleShape)
+                    .background(selectionColor(if (checked) Color(0xFF147458) else Color(0xFFE3F3FF)), CircleShape)
                     .border(1.5.dp, if (checked) Color(0xFF10533F) else Color(0xFF5B95BF), CircleShape).padding(4.dp),
                     tint = if (checked) Color.White else Color(0xFF375E7E))
             }
@@ -228,7 +230,7 @@ private fun ActivityMonth(month: YearMonth, today: LocalDate, records: Map<Local
                             val detail = "$count catatan"
                             Box(Modifier.size(cell).background(if (future) Color.Transparent else levels[level], shape)
                                 .semantics { contentDescription = (if (date == today) "Hari ini, " else "") + dateLabel(date) + if (future) ", belum tiba" else ", $detail" + if (marked) ", sudah ditandai" else "" }
-                                .clickable(enabled = !future, role = Role.Button) { tip = if (tip == date) null else date }, contentAlignment = Alignment.Center) {
+                                .motionClick(enabled = !future, tapSound = true) { tip = if (tip == date) null else date }, contentAlignment = Alignment.Center) {
                                 Text(number.toString(), style = MaterialTheme.typography.titleSmall, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold,
                                     color = if (future) Color(0xFF8795A0) else levelInk[level])
                                 if (marked) Icon(Icons.Outlined.Check, null, Modifier.align(Alignment.TopEnd).offset(2.dp, (-2).dp)

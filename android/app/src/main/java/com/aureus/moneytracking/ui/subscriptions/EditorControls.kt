@@ -1,5 +1,6 @@
 package com.aureus.moneytracking.ui.subscriptions
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -12,10 +13,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.aureus.moneytracking.ui.design.AureusSheet
 import com.aureus.moneytracking.ui.design.PrimaryButton
+import com.aureus.moneytracking.ui.design.pressMotion
+import com.aureus.moneytracking.ui.design.rememberTapSound
+import com.aureus.moneytracking.ui.design.MotionTextButton
 
 @Composable
 internal fun AddButton(onClick: () -> Unit) {
-    FilledTonalIconButton(onClick = onClick) {
+    val tap = rememberTapSound()
+    val source = remember { MutableInteractionSource() }
+    FilledTonalIconButton(onClick = { tap(); onClick() }, interactionSource = source, modifier = Modifier.pressMotion(source)) {
         Icon(Icons.Outlined.Add, "Tambah langganan")
     }
 }
@@ -50,13 +56,14 @@ internal fun EditorSheet(
         content = content,
     )
     if (discard) {
+        val tap = rememberTapSound()
         ConfirmRemoval(
             title = "Buang perubahan?",
             detail = "Perubahan belum disimpan.",
             confirmLabel = "Buang",
             busy = busy,
             dismiss = { discard = false },
-            confirm = close,
+            confirm = { tap(); close() },
         )
     }
 }
@@ -74,9 +81,9 @@ internal fun ConfirmRemoval(
         onDismissRequest = { if (!busy) dismiss() },
         title = { Text(title) },
         text = { Text(detail, Modifier.verticalScroll(rememberScrollState())) },
-        dismissButton = { TextButton(onClick = dismiss, enabled = !busy) { Text("Batal") } },
+        dismissButton = { MotionTextButton(tapSound = true, onClick = dismiss, enabled = !busy) { Text("Batal") } },
         confirmButton = {
-            TextButton(
+            MotionTextButton(
                 onClick = confirm,
                 enabled = !busy,
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),

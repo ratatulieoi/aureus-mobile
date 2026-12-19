@@ -4,7 +4,6 @@ import androidx.compose.ui.res.painterResource
 import com.aureus.moneytracking.R
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -122,8 +121,10 @@ internal fun HomeScreen(
     val data = loaded?.getOrNull()
     val position = rememberLazyListState()
     val background = MaterialTheme.colorScheme.surfaceContainerHigh
+    val tap = rememberTapSound()
     val history = { actions.showHistory(HistoryQuery()) }
     val pick: (TransactionType, Boolean) -> Unit = { type, mic ->
+        if (!picker) tap()
         actions.setActiveType(if (type == INCOME) INCOME else EXPENSE)
         voice = mic
         picker = true
@@ -153,7 +154,7 @@ internal fun HomeScreen(
         }
         item(key = "recent-heading") { RecentHeading(state.today, data, history) }
         itemsIndexed(data.todayRows, key = { _, row -> "today:${row.id}" }) { index, row ->
-            HomeRecent(snapshot, row, index == 0, index == data.todayRows.lastIndex) { detailId = row.id }
+            HomeRecent(snapshot, row, index == 0, index == data.todayRows.lastIndex) { tap(); detailId = row.id }
         }
         item(key = "accounts-and-budgets") { HomeLinks(state, actions, data.budgets, hidden) }
     }
@@ -187,7 +188,7 @@ private fun HomeLinks(state: ScreenState, actions: AppActions, report: BudgetRep
 
 @Composable
 private fun HomeLink(icon: Int, title: String, value: String = "", subtitle: String? = null, open: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = open).heightIn(min = 52.dp).padding(vertical = 6.dp),
+    Row(Modifier.fillMaxWidth().motionClick(role = null, onClick = open).heightIn(min = 52.dp).padding(vertical = 6.dp),
         Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
         Icon(painterResource(icon), null, Modifier.size(20.dp),
             tint = if (icon == R.drawable.awan_account_wallet) Color.Unspecified else SkyInk)

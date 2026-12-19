@@ -13,20 +13,6 @@ const receivers = new Map([
   [`${applicationId}.platform.ReminderRescheduleReceiver`, ['BOOT_COMPLETED', 'MY_PACKAGE_REPLACED', 'TIME_SET', 'TIMEZONE_CHANGED', 'USER_UNLOCKED']],
 ]);
 
-// AndroidX WorkManager 2.10.5 and ProfileInstaller. Only these three exported components
-// are allowed besides MainActivity, and each requires its system-only permission.
-const systemComponents = new Map([
-  ['androidx.work.impl.background.systemjob.SystemJobService', 'BIND_JOB_SERVICE'],
-  ['androidx.work.impl.diagnostics.DiagnosticsReceiver', 'DUMP'],
-  ['androidx.profileinstaller.ProfileInstallReceiver', 'DUMP'],
-]);
-const privateServices = ['androidx.work.impl.background.systemalarm.SystemAlarmService', 'androidx.work.impl.foreground.SystemForegroundService'];
-const privateReceivers = [
-  'androidx.work.impl.utils.ForceStopRunnable$BroadcastReceiver',
-  ...['RescheduleReceiver', 'ConstraintProxyUpdateReceiver', 'ConstraintProxy$BatteryChargingProxy', 'ConstraintProxy$BatteryNotLowProxy',
-    'ConstraintProxy$StorageNotLowProxy', 'ConstraintProxy$NetworkStateProxy'].map((name) => `androidx.work.impl.background.systemalarm.${name}`),
-];
-
 // Node 22 has no XML parser. Use the Ubuntu runner's standard library for namespace-aware
 // parsing of both source and generated XML, not regexes over comments or attribute order.
 export function parseXml(source) {
@@ -60,7 +46,7 @@ function requireAttributes(node, expected) {
 function checkPermissions(manifest, merged) {
   const required = ['INTERNET', 'ACCESS_NETWORK_STATE', 'REQUEST_INSTALL_PACKAGES', 'RECORD_AUDIO', 'POST_NOTIFICATIONS', 'RECEIVE_BOOT_COMPLETED']
     .map((name) => `android.permission.${name}`);
-  const allowed = merged ? [...required, 'android.permission.WAKE_LOCK', 'android.permission.FOREGROUND_SERVICE', dynamicPermission] : required;
+  const allowed = merged ? [...required, dynamicPermission] : required;
   const permissions = new Set();
   for (const entry of manifest.children.filter(({ tag }) => tag.startsWith('uses-permission'))) {
     assert.equal(entry.tag, 'uses-permission', 'No alternate permission declarations');
@@ -102,8 +88,8 @@ function checkProviders(application, merged) {
       requireAttributes(one(provider, 'meta-data'), { name: 'android.support.FILE_PROVIDER_PATHS', resource });
     } else {
       assert.notEqual(provider.attrs['android:grantUriPermissions'], 'true');
-      assert.ok(all(provider, 'meta-data').some((entry) => nameOf(entry) === 'androidx.work.WorkManagerInitializer'
-        && entry.attrs['android:value'] === 'androidx.startup'), 'WorkManager initializer missing');
+      assert.ok(all(provider, 'meta-data').some((entry) => nameOf(entry) === 'androidx.profileinstaller.ProfileInstallerInitializer'
+        && entry.attrs['android:value'] === 'androidx.startup'), 'ProfileInstaller initializer missing');
     }
   }
   assert.deepEqual([...providers.keys()], [], 'Required provider missing');
@@ -115,14 +101,12 @@ function checkComponents(application, merged) {
     const name = qualified(component);
     const service = component.tag === 'service';
     assert.equal(component.attrs['android:directBootAware'] ?? 'false', 'false', `${name}: android:directBootAware must be false for credential-protected storage`);
-    if (!merged && service && name === 'androidx.room.MultiInstanceInvalidationService' && component.attrs['tools:node'] === 'remove') continue;
-    if (merged && systemComponents.has(name)) {
-      assert.equal(service, name.endsWith('Service'));
-      requireAttributes(component, { exported: 'true', permission: `android.permission.${systemComponents.get(name)}` });
+    if (merged && name === 'androidx.profileinstaller.ProfileInstallReceiver') {
+      assert.equal(component.tag, 'receiver');
+      requireAttributes(component, { exported: 'true', permission: 'android.permission.DUMP' });
       continue;
     }
     requireAttributes(component, { exported: 'false' });
-    if (merged && (service ? privateServices : privateReceivers).includes(name)) continue;
     assert.ok(!service && pending.has(name), `Unreviewed or duplicate ${component.tag}: ${name}`);
     const actions = pending.get(name);
     pending.delete(name);
@@ -146,7 +130,7 @@ export function assertManifestPolicy(source, { merged = false, variant = 'releas
     assert.equal(manifest.attrs.package, applicationId);
     const code = Number(manifest.attrs['android:versionCode']);
     assert.ok(Number.isInteger(code) && code > FIRST_NATIVE_CODE && code <= MAX_VERSION_CODE, 'Version code must permit a native upgrade');
-    assert.equal(manifest.attrs['android:versionName'], '0.1.1');
+    assert.equal(manifest.attrs['android:versionName'], '0.1.2');
   }
   checkPermissions(manifest, merged);
   const app = one(manifest, 'application');

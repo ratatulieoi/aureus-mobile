@@ -1,7 +1,5 @@
 package com.aureus.moneytracking.ui.design
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,27 +9,24 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aureus.moneytracking.R
 
 @Composable
 fun ScreenHeader(
@@ -47,13 +42,11 @@ fun ScreenHeader(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (onBack != null) {
-                IconButton(onClick = onBack) {
+                MotionIconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Kembali")
                 }
             } else if (showLogo) {
-                Box(Modifier.size(36.dp).background(BrandInk, MaterialTheme.shapes.small), contentAlignment = Alignment.Center) {
-                    Image(painterResource(R.mipmap.ic_launcher_foreground), null, Modifier.requiredSize(54.dp))
-                }
+                AwanArt("aureus", Modifier.size(36.dp).clip(MaterialTheme.shapes.small))
             }
             Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
         }
@@ -83,6 +76,7 @@ fun LedgerRow(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val action = if (onClick == null) Modifier else Modifier.combinedClickable(
+        interactionSource = null, indication = PressIndication,
         role = Role.Button,
         onClick = onClick,
         onLongClick = onLongClick,

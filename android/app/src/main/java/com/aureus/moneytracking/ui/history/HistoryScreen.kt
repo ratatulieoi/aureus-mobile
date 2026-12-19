@@ -3,7 +3,11 @@ package com.aureus.moneytracking.ui.history
 import androidx.compose.ui.res.painterResource
 import com.aureus.moneytracking.R
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.semantics.contentDescription
@@ -15,10 +19,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -53,6 +53,7 @@ internal fun HistoryScreen(
 ) {
     val query = state.history
     val focus = LocalFocusManager.current
+    val tap = rememberTapSound()
     var selected by rememberSaveable(state.ready.generation) { mutableStateOf<String?>(null) }
     LedgerList(
         state, query, bottomPadding, background = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -68,7 +69,7 @@ internal fun HistoryScreen(
                 } else {
                     SectionLabel("Tidak ada transaksi yang cocok")
                     Text("Coba kata lain atau ubah filter.")
-                    TextButton(onClick = { focus.clearFocus(); actions.setHistory(HistoryQuery()) }) {
+                    MotionTextButton(tapSound = true, onClick = { focus.clearFocus(); actions.setHistory(HistoryQuery()) }) {
                         Text("Lihat semua transaksi")
                     }
                 }
@@ -87,7 +88,7 @@ internal fun HistoryScreen(
                         first = data.lines.getOrNull(index - 1) is HistoryLine.Day,
                         last = data.lines.getOrNull(index + 1) !is HistoryLine.Entry,
                         art = categoryArt(state.snapshot, row.categoryKey, row.type),
-                        onClick = { focus.clearFocus(); selected = row.id },
+                        onClick = { tap(); focus.clearFocus(); selected = row.id },
                     ) { TransactionAmount(row) }
                 }
             }
@@ -108,6 +109,7 @@ internal val TransactionType.label: String
 private fun HistoryControls(state: ScreenState, actions: AppActions, data: HistoryView?) {
     val query = state.history
     val focus = LocalFocusManager.current
+    val tap = rememberTapSound()
     var filtering by rememberSaveable { mutableStateOf(false) }
     val categories = query.selectedCategories
     val active = categories.size + listOfNotNull(query.type, query.accountId).size
@@ -136,7 +138,7 @@ private fun HistoryControls(state: ScreenState, actions: AppActions, data: Histo
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                             input()
                         }
-                        if (query.text.isNotEmpty()) IconButton(onClick = { actions.setHistory(query.copy(text = "")) }) {
+                        if (query.text.isNotEmpty()) MotionIconButton(tapSound = true, onClick = { actions.setHistory(query.copy(text = "")) }) {
                             Icon(painterResource(R.drawable.glyph_close), "Hapus pencarian", Modifier.size(18.dp))
                         }
                     }
@@ -144,14 +146,14 @@ private fun HistoryControls(state: ScreenState, actions: AppActions, data: Histo
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
             )
+            val source = remember { MutableInteractionSource() }
+            val fill by animateColorAsState(if (active == 0) Color(0xFFCFE7FC) else Ink, tween(180), label = "Filter")
+            val text by animateColorAsState(if (active == 0) Color(0xFF164D7A) else Color.White, tween(180), label = "Label")
             Button(
-                onClick = { focus.clearFocus(); filtering = true },
-                shape = MaterialTheme.shapes.medium, modifier = Modifier.heightIn(min = 48.dp),
+                onClick = { tap(); focus.clearFocus(); filtering = true }, interactionSource = source,
+                shape = MaterialTheme.shapes.medium, modifier = Modifier.heightIn(min = 48.dp).pressMotion(source),
                 contentPadding = PaddingValues(horizontal = 12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (active == 0) Color(0xFFCFE7FC) else Ink,
-                    contentColor = if (active == 0) Color(0xFF164D7A) else Color.White,
-                ),
+                colors = ButtonDefaults.buttonColors(containerColor = fill, contentColor = text),
             ) {
                 Icon(painterResource(R.drawable.glyph_filter), null, Modifier.size(18.dp))
                 Text("Filter", Modifier.padding(start = 6.dp))
@@ -168,7 +170,7 @@ private fun HistoryControls(state: ScreenState, actions: AppActions, data: Histo
             for (name in categories) FilterToken(name.categoryLabel) {
                 apply(query.copy(category = null, categories = categories - name))
             }
-            TextButton(onClick = { apply(HistoryQuery(month = query.month, text = query.text)) }) { Text("Reset") }
+            MotionTextButton(tapSound = true, onClick = { apply(HistoryQuery(month = query.month, text = query.text)) }) { Text("Reset") }
         }
         if (data != null) {
             Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) {
@@ -177,10 +179,15 @@ private fun HistoryControls(state: ScreenState, actions: AppActions, data: Histo
                     val chosen = query.type == type
                     val shape = MaterialTheme.shapes.large
                     val amount = if (income) data.income else data.expense
-                    Column(Modifier.weight(1f).fillMaxHeight().clip(shape)
+                    val source = remember { MutableInteractionSource() }
+                    val outline by animateColorAsState(if (chosen) Ink else Ink.copy(alpha = 0f), tween(170), label = "Jenis")
+                    Column(Modifier.weight(1f).fillMaxHeight().pressMotion(source).clip(shape)
                         .background(if (income) Color(0xFFCCF1DE) else Color(0xFFFFE0CB))
-                        .then(if (chosen) Modifier.border(2.dp, Ink, shape) else Modifier)
-                        .selectable(chosen, role = Role.Button) { apply(query.copy(type = if (chosen) null else type)) }
+                        .border(2.dp, outline, shape)
+                        .selectable(chosen, source, LocalIndication.current, role = Role.Button) {
+                            tap()
+                            apply(query.copy(type = if (chosen) null else type))
+                        }
                         .padding(horizontal = 12.dp, vertical = 10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(type.label, Modifier.weight(1f),  style = MaterialTheme.typography.labelMedium,
@@ -211,7 +218,10 @@ private fun HistoryControls(state: ScreenState, actions: AppActions, data: Histo
 
 @Composable
 private fun FilterToken(label: String, remove: () -> Unit) {
-    InputChip(selected = true, onClick = remove, label = { Text(label) },
+    val tap = rememberTapSound()
+    val source = remember { MutableInteractionSource() }
+    InputChip(selected = true, onClick = { tap(); remove() }, label = { Text(label) },
+        modifier = Modifier.pressMotion(source), interactionSource = source,
         trailingIcon = { Icon(painterResource(R.drawable.glyph_close), "Hapus filter $label", Modifier.size(16.dp)) })
 }
 

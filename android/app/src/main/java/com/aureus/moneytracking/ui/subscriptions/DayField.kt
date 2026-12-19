@@ -1,5 +1,6 @@
 package com.aureus.moneytracking.ui.subscriptions
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.contentDescription
@@ -51,8 +52,9 @@ internal fun parseDay(text: String): LocalDate? = try {
 @Composable
 internal fun DayField(label: String, text: String, fallback: LocalDate, enabled: Boolean, change: (String) -> Unit) {
     var picking by rememberSaveable { mutableStateOf(false) }
+    val tap = rememberTapSound()
     val date = parseDay(text) ?: fallback
-    LedgerRow(label, subtitle = dateLabel(date), art = "svc-cycle", onClick = if (enabled) ({ picking = true }) else null) {
+    LedgerRow(label, subtitle = dateLabel(date), art = "svc-cycle", onClick = if (enabled) ({ tap(); picking = true }) else null) {
         Icon(Icons.Outlined.CalendarMonth, "Pilih ${label.lowercase(INDONESIAN)}")
     }
     if (picking) CalendarSheet(label, date, LocalDate.now(), true, { change(dayText(it)); picking = false }, { picking = false })
@@ -62,11 +64,20 @@ internal fun DayField(label: String, text: String, fallback: LocalDate, enabled:
 internal fun CalendarSheet(title: String, selected: LocalDate, today: LocalDate, future: Boolean,
     pick: (LocalDate) -> Unit, dismiss: () -> Unit) {
     var month by rememberSaveable { mutableStateOf(YearMonth.from(selected)) }
+    val tap = rememberTapSound()
+    fun choose(date: LocalDate) {
+        if (date != selected) tap()
+        pick(date)
+    }
     val last = if (future) YearMonth.of(9999, 12) else YearMonth.from(today)
     AureusSheet(title, onDismiss = dismiss) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton(onClick = { pick(today) }, modifier = Modifier.weight(1f)) { Text("Hari ini") }
-            FilledTonalButton(onClick = { pick(today.plusDays(if (future) 1L else -1L)) }, modifier = Modifier.weight(1f)) {
+            val current = remember { MutableInteractionSource() }
+            val adjacent = remember { MutableInteractionSource() }
+            FilledTonalButton(onClick = { choose(today) }, interactionSource = current,
+                modifier = Modifier.weight(1f).pressMotion(current)) { Text("Hari ini") }
+            FilledTonalButton(onClick = { choose(today.plusDays(if (future) 1L else -1L)) },
+                interactionSource = adjacent, modifier = Modifier.weight(1f).pressMotion(adjacent)) {
                 Text(if (future) "Besok" else "Kemarin")
             }
         }
@@ -77,24 +88,25 @@ internal fun CalendarSheet(title: String, selected: LocalDate, today: LocalDate,
             }
         }
         val first = month.atDay(1).dayOfWeek.value - 1
-        Column {
-            repeat((first + month.lengthOfMonth() + 6) / 7) { week ->
-                Row(Modifier.fillMaxWidth()) {
-                    repeat(7) { column ->
-                        val n = week * 7 + column + 1 - first
-                        if (n !in 1..month.lengthOfMonth()) Spacer(Modifier.weight(1f)) else {
-                            val date = month.atDay(n)
-                            Surface(onClick = { pick(date) }, enabled = future || date <= today,
-                                modifier = Modifier.weight(1f).padding(1.dp).semantics { contentDescription = dateLabel(date) },
-                                shape = MaterialTheme.shapes.small,
-                                color = when (date) {
-                                    selected -> MaterialTheme.colorScheme.primaryContainer
-                                    today -> MaterialTheme.colorScheme.secondaryContainer
-                                    else -> MaterialTheme.colorScheme.surface
-                                }) {
-                                Box(Modifier.heightIn(min = 42.dp), contentAlignment = Alignment.Center) {
-                                    Text(n.toString(), style = MaterialTheme.typography.labelLarge)
-                                }
+        CalendarWeeks(month, first) { week ->
+            Row(Modifier.fillMaxWidth()) {
+                repeat(7) { column ->
+                    val n = week * 7 + column + 1 - first
+                    if (n !in 1..month.lengthOfMonth()) Spacer(Modifier.weight(1f)) else {
+                        val date = month.atDay(n)
+                        val enabled = future || date <= today
+                        val source = remember { MutableInteractionSource() }
+                        Surface(onClick = { choose(date) }, enabled = enabled, interactionSource = source,
+                            modifier = Modifier.weight(1f).padding(1.dp).pressMotion(source, enabled)
+                                .semantics { contentDescription = dateLabel(date) },
+                            shape = MaterialTheme.shapes.small,
+                            color = when (date) {
+                                selected -> MaterialTheme.colorScheme.primaryContainer
+                                today -> MaterialTheme.colorScheme.secondaryContainer
+                                else -> MaterialTheme.colorScheme.surface
+                            }) {
+                            Box(Modifier.heightIn(min = 42.dp), contentAlignment = Alignment.Center) {
+                                Text(n.toString(), style = MaterialTheme.typography.labelLarge)
                             }
                         }
                     }
@@ -108,9 +120,11 @@ internal fun CalendarSheet(title: String, selected: LocalDate, today: LocalDate,
 internal fun TimeField(time: String, enabled: Boolean, change: (String) -> Unit) {
     var picking by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
+    val tap = rememberTapSound()
+    val source = remember { MutableInteractionSource() }
     OutlinedButton(
-        onClick = { focus.clearFocus(); picking = true }, enabled = enabled,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        onClick = { tap(); focus.clearFocus(); picking = true }, enabled = enabled, interactionSource = source,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).pressMotion(source, enabled),
     ) {
         Icon(Icons.Outlined.Schedule, null)
         Spacer(Modifier.width(8.dp))

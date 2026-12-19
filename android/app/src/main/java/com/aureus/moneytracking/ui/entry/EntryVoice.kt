@@ -15,7 +15,6 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -35,6 +34,9 @@ import com.aureus.moneytracking.platform.AndroidVoiceInput
 import com.aureus.moneytracking.platform.AndroidVoiceInput.Event
 import com.aureus.moneytracking.ui.ScreenState
 import com.aureus.moneytracking.ui.design.InlineError
+import com.aureus.moneytracking.ui.design.MotionTextButton
+import com.aureus.moneytracking.ui.design.selectionColor
+import com.aureus.moneytracking.ui.design.rememberTapSound
 import com.aureus.moneytracking.ui.design.rupiah
 
 private enum class Stage(val label: String) {
@@ -206,7 +208,7 @@ internal fun VoiceStatus(voice: EntryVoice) {
                 else -> colors.secondaryContainer
             }
             Row(
-                Modifier.fillMaxWidth().background(background, RoundedCornerShape(16.dp))
+                Modifier.fillMaxWidth().revealPanel().background(selectionColor(background), RoundedCornerShape(16.dp))
                     .padding(start = 14.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -217,13 +219,14 @@ internal fun VoiceStatus(voice: EntryVoice) {
                 Text(message, Modifier.weight(1f).padding(vertical = 10.dp)
                     .semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleSmall)
                 if (voice.active) {
-                    TextButton(onClick = voice.cancel, modifier = Modifier.heightIn(min = 48.dp)) { Text("Batal") }
+                    val tap = rememberTapSound()
+                    MotionTextButton(onClick = { tap(); voice.cancel() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Batal") }
                 }
             }
         }
         voice.error?.let { InlineError(it, onRetry = voice.start.takeIf { voice.canStart }) }
         voice.openSettings?.let { openSettings ->
-            TextButton(onClick = openSettings, modifier = Modifier.heightIn(min = 48.dp)) { Text("Buka setelan") }
+            MotionTextButton(onClick = openSettings, modifier = Modifier.heightIn(min = 48.dp), tapSound = true) { Text("Buka setelan") }
         }
     }
 }

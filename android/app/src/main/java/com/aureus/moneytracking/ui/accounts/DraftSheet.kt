@@ -5,7 +5,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.aureus.moneytracking.ui.design.rememberTapSound
+import com.aureus.moneytracking.ui.design.MotionTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +28,7 @@ internal fun DraftSheet(
     onDelete: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val tap = rememberTapSound()
     var discard by rememberSaveable { mutableStateOf(false) }
     AureusSheet(
         title = title,
@@ -48,9 +50,9 @@ internal fun DraftSheet(
             onDismissRequest = { discard = false },
             title = { Text("Buang perubahan?") },
             text = { Text("Perubahan belum disimpan.") },
-            dismissButton = { TextButton(onClick = { discard = false }) { Text("Lanjutkan mengisi") } },
+            dismissButton = { MotionTextButton(onClick = { tap(); discard = false }) { Text("Lanjutkan mengisi") } },
             confirmButton = {
-                TextButton(onClick = onDismiss, enabled = !busy) {
+                MotionTextButton(onClick = { tap(); onDismiss() }, enabled = !busy) {
                     Text("Buang", color = MaterialTheme.colorScheme.error)
                 }
             },

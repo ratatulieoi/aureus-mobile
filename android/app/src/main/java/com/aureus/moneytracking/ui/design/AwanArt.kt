@@ -261,8 +261,12 @@ private val groupColors = listOf(
 private fun ArtTile(id: String, selected: Boolean, modifier: Modifier, label: String? = null, tile: Color? = null, onSelect: () -> Unit) {
     val shape = RoundedCornerShape(if (tile != null) 14.dp else 16.dp)
     val background = tile ?: if (selected) Color(0xFFDEF0FF) else Color.Transparent
+    val tap = rememberTapSound()
     Box(modifier.clip(shape).background(background).then(if (selected) Modifier.border(2.dp, Ink, shape) else Modifier)
-        .selectable(selected, role = Role.RadioButton, onClick = onSelect), contentAlignment = Alignment.Center) {
+        .selectable(selected, null, PressIndication, role = Role.RadioButton) {
+            if (!selected) tap()
+            onSelect()
+        }, contentAlignment = Alignment.Center) {
         if (label == null) {
             AwanArt(id, Modifier.fillMaxHeight(.82f).aspectRatio(1f))
         } else {

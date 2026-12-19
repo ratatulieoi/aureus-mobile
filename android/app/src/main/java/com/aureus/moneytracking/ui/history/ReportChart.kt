@@ -1,8 +1,11 @@
 package com.aureus.moneytracking.ui.history
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -12,17 +15,19 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
@@ -61,38 +66,47 @@ internal fun ReportChart(
         var sum = BigInteger.ZERO
         groups.map { sum += it.amount; 360.0 * sum.toDouble() / total.toDouble() }
     }
+    val currentSelect = rememberUpdatedState(select)
+    // Negative emphasis mutes an arc, positive emphasis widens it. Read frames only in draw.
+    val emphasis = key(type, groups) {
+        groups.map { group ->
+            val target = when (chosen) { null -> 0f; group -> 1f; else -> -1f }
+            animateFloatAsState(target, tween(200), label = "Kategori")
+        }
+    }
     val last = if (month == YearMonth.from(today)) today else month.atEndOfMonth()
     val amount = chosen?.amount ?: total
     val chartSize = (LocalConfiguration.current.screenWidthDp * .6f).coerceIn(215f, 269f).dp
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(chartSize),  contentAlignment = Alignment.Center) {
+        Box(Modifier.size(chartSize).revealPanel(type), contentAlignment = Alignment.Center) {
             Canvas(Modifier.matchParentSize().pointerInput(groups, selection) {
                 detectTapGestures { tap ->
                     val delta = tap - Offset(size.width / 2f, size.height / 2f)
                     if (delta.getDistance() / size.width !in .35f.. .49f) return@detectTapGestures
                     val angle = (Math.toDegrees(atan2(delta.x.toDouble(), -delta.y.toDouble())) + 360) % 360
                     val index = ends.indexOfFirst { angle < it }
-                    if (index >= 0) select(groups[index].name)
+                    if (index >= 0) currentSelect.value(groups[index].name)
                 }
             }) {
                 val width = size.minDimension
                 if (groups.isEmpty()) drawCircle(Color(0xFF95B5B4), width * .42f, style = Stroke(width * .105f))
                 var start = 0f
-                groups.forEachIndexed { index, group ->
+                groups.forEachIndexed { index, _ ->
                     val end = ends[index].toFloat()
                     val gap = if (groups.size == 1) 0f else minOf(3.6f, (end - start) * .15f)
-                    val active = chosen == group
+                    val level = emphasis[index].value
+                    val color = palette[index % palette.size]
                     drawArc(
-                        color = if (chosen == null || active) palette[index % palette.size] else Color(0xFFA6C6C2),
+                        color = if (level >= 0f) color else lerp(color, Color(0xFFA6C6C2), -level),
                         startAngle = start - 90f + gap / 2, sweepAngle = end - start - gap, useCenter = false,
                         topLeft = Offset(width * .08f, width * .08f), size = Size(width * .84f, width * .84f),
-                        style = Stroke(width * if (active) .14f else .11f),
+                        style = Stroke(width * (.11f + .03f * level.coerceAtLeast(0f))),
                     )
                     start = end
                 }
             }
             Column(Modifier.fillMaxSize(.69f).clip(CircleShape)
-                .clickable(role = Role.Button, onClickLabel = "Ganti jenis laporan", onClick = switch),
+                .motionClick(onClickLabel = "Ganti jenis laporan", onClick = switch),
                 verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(chosen?.name?.categoryLabel ?: type.label, Modifier.fillMaxWidth(.82f), style = MaterialTheme.typography.labelMedium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
@@ -113,12 +127,13 @@ internal fun CategoryRank(
 ) {
     val colors = MaterialTheme.colorScheme
     val label = category.name.categoryLabel
-    Row(Modifier.fillMaxWidth()
-        .selectable(expanded, role = Role.Button, onClick = toggle)
+    val source = remember { MutableInteractionSource() }
+    Row(Modifier.fillMaxWidth().pressMotion(source)
+        .selectable(expanded, source, LocalIndication.current, role = Role.Button, onClick = toggle)
         .heightIn(min = 57.dp).padding(horizontal = 15.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         Spacer(Modifier.size(12.dp).background(palette[index % palette.size], RoundedCornerShape(4.dp)))
-        Column(Modifier.weight(1f).clickable(role = Role.Button, onClickLabel = "Lihat di Riwayat", onClick = drill)
+        Column(Modifier.weight(1f).motionClick(onClickLabel = "Lihat di Riwayat", onClick = drill)
             .heightIn(min = 48.dp).padding(vertical = 5.dp), verticalArrangement = Arrangement.Center) {
             Text(label, Modifier.semantics { contentDescription = "$label, ${category.count} transaksi" },
                 style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.8.sp),
@@ -129,8 +144,7 @@ internal fun CategoryRank(
             color = if (expanded) colors.primary else Ink)
         Text(percentage(category.amount, total), Modifier.widthIn(min = 36.dp),
             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp), color = colors.onSurfaceVariant, textAlign = TextAlign.End)
-        Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-            "Rincian $label", Modifier.size(14.dp))
+        Icon(Icons.Outlined.ExpandMore, "Rincian $label", Modifier.size(14.dp).flipWhen(expanded))
     }
 }
 
@@ -141,7 +155,7 @@ internal fun BudgetGoal(budget: BudgetReport, open: () -> Unit) {
     val spent = budget.items.sumOf { it.spent }
     val left = limit - spent
     Column(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 24.dp).clip(RoundedCornerShape(18.dp))
-        .background(MaterialTheme.colorScheme.surface).clickable(role = Role.Button, onClick = open)
+        .background(MaterialTheme.colorScheme.surface).motionClick(onClick = open)
         .padding(horizontal = 17.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(11.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -150,8 +164,10 @@ internal fun BudgetGoal(budget: BudgetReport, open: () -> Unit) {
             if (limit.signum() > 0) MoneyText(left.abs()) else Icon(Icons.Outlined.ChevronRight, null)
         }
         if (limit.signum() > 0) {
+            val progress = animateFloatAsState((spent.toDouble() / limit.toDouble()).toFloat().coerceIn(0f, 1f),
+                tween(240), label = "Anggaran terpakai")
             LinearProgressIndicator(
-                progress = { (spent.toDouble() / limit.toDouble()).toFloat().coerceIn(0f, 1f) },
+                progress = { progress.value },
                 modifier = Modifier.fillMaxWidth().height(9.dp).clip(RoundedCornerShape(8.dp))
                     .semantics { contentDescription = "Anggaran terpakai" },
                 color = Ink, trackColor = Color(0xFFD9E8E2),

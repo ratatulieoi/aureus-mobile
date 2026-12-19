@@ -5,7 +5,6 @@ import com.aureus.moneytracking.R
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
@@ -21,7 +20,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -60,15 +58,14 @@ internal fun HomeSky(state: ScreenState, actions: AppActions, data: HomeData, se
             Column(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().padding(start = PageGutter, end = PageGutter - 9.dp, top = if (compact) 8.dp else 13.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    AwanArt("aureus", Modifier.size(if (narrow) 30.dp else 34.dp))
-                    Text("Aureus", Modifier.padding(start = 7.dp).weight(1f), style = MaterialTheme.typography.headlineSmall,
+                    Text("Aureus", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.ExtraBold, letterSpacing = (-.057).em, fontSize = if (narrow) 21.sp else 23.sp)
-                    IconButton(onClick = { actions.open(Page.STORAGE) }, modifier = Modifier.size(44.dp)) {
+                    MotionIconButton(onClick = { actions.open(Page.STORAGE) }, modifier = Modifier.size(44.dp)) {
                         Icon(painterResource(R.drawable.glyph_folder), "Penyimpanan lokal", Modifier.size(20.dp))
                     }
                     Spacer(Modifier.width(5.dp))
                     val update = state.update.available != null
-                    IconButton(onClick = { actions.open(Page.SETTINGS) }, modifier = Modifier.size(44.dp)) {
+                    MotionIconButton(onClick = { actions.open(Page.SETTINGS) }, modifier = Modifier.size(44.dp)) {
                         Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
                             val label = buildString {
                                 append("Pengaturan")
@@ -94,7 +91,7 @@ internal fun HomeSky(state: ScreenState, actions: AppActions, data: HomeData, se
                         append(digits)
                     }
                 }
-                Box(Modifier.fillMaxWidth().zIndex(1f).clickable(role = Role.Button, onClickLabel = "Lihat saldo akun") { actions.open(Page.ACCOUNTS) }
+                Box(Modifier.fillMaxWidth().zIndex(1f).motionClick(onClickLabel = "Lihat saldo akun") { actions.open(Page.ACCOUNTS) }
                     .semantics { contentDescription = "Selisih ${homePeriodLabel(state.period)}" }
                     .heightIn(min = 44.dp).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
                     val length = digits.length + if (net.signum() == 0) 0 else 1

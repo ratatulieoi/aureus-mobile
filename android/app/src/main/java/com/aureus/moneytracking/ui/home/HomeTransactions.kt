@@ -1,7 +1,6 @@
 package com.aureus.moneytracking.ui.home
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import com.aureus.moneytracking.R
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -39,7 +37,7 @@ internal fun RecentHeading(today: LocalDate, data: HomeData, history: () -> Unit
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Transaksi terbaru", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold,
                 fontSize = 20.5.sp, letterSpacing = (-.043).em)
-            Row(Modifier.clickable(role = Role.Button, onClick = history).heightIn(min = 44.dp),
+            Row(Modifier.motionClick(onClick = history).heightIn(min = 44.dp),
                 Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                 Text("Lihat semua", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = colors.primary)
                 Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, Modifier.size(17.dp), tint = colors.primary)
@@ -72,7 +70,7 @@ internal fun HomeRecent(snapshot: LedgerSnapshot, row: Transaction, first: Boole
     Column(Modifier.fillMaxWidth().padding(horizontal = PageGutter).background(HomePaper, RoundedCornerShape(top, top, bottom, bottom))
         .padding(horizontal = 14.dp).padding(top = if (first) 4.dp else 0.dp, bottom = if (last) 4.dp else 0.dp)) {
         if (!first) HorizontalDivider()
-        Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = open).heightIn(min = 66.dp).padding(vertical = 7.dp),
+        Row(Modifier.fillMaxWidth().motionClick(onClick = open).heightIn(min = 66.dp).padding(vertical = 7.dp),
             Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             ArtBadge(categoryArt(snapshot, row.categoryKey, row.type), Modifier.size(41.dp))
             val name = row.description
@@ -94,6 +92,7 @@ internal fun HomeRecent(snapshot: LedgerSnapshot, row: Transaction, first: Boole
 
 @Composable
 internal fun TransactionDetails(state: ScreenState, actions: AppActions, row: Transaction, dismiss: () -> Unit) {
+    val tap = rememberTapSound()
     var deleting by rememberSaveable(row.id) { mutableStateOf(false) }
     val pin = row.category?.let { category ->
         state.snapshot.templates.find { template ->
@@ -118,15 +117,15 @@ internal fun TransactionDetails(state: ScreenState, actions: AppActions, row: Tr
                 if (pin == null) actions.write("Ditambahkan ke favorit", dismiss) { pinTransaction(row.id, it) }
                 else actions.write("Favorit dilepas", dismiss) { deleteTemplate(pin.id, it) }
             }
-            DetailAction("Hapus", R.drawable.glyph_trash, !state.busy) { deleting = true }
+            DetailAction("Hapus", R.drawable.glyph_trash, !state.busy) { tap(); deleting = true }
         }
     }
     if (deleting) AlertDialog(
         onDismissRequest = { deleting = false }, title = { Text("Hapus transaksi?") },
         text = { Text("${row.description} · ${rupiah(row.amount)}") },
-        dismissButton = { TextButton(onClick = { deleting = false }) { Text("Batal") } },
+        dismissButton = { MotionTextButton(onClick = { tap(); deleting = false }) { Text("Batal") } },
         confirmButton = {
-            TextButton(enabled = !state.busy, onClick = {
+            MotionTextButton(enabled = !state.busy, onClick = {
                 deleting = false
                 actions.write("Transaksi dihapus", dismiss) { deleteTransaction(row.id, it) }
             }) { Text("Hapus", color = MaterialTheme.colorScheme.error) }
@@ -144,7 +143,7 @@ private fun RowScope.DetailAction(label: String, icon: Int, enabled: Boolean, on
         else -> label
     }
     Column(Modifier.weight(1f).semantics { contentDescription = description }
-        .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(vertical = 8.dp),
+        .motionClick(enabled = enabled, onClick = onClick).padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Icon(painterResource(icon), null, Modifier.size(44.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape).padding(11.dp),
             tint = if (icon == R.drawable.glyph_trash) MaterialTheme.colorScheme.error else Color.Unspecified)

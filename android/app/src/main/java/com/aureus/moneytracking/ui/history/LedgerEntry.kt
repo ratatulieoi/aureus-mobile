@@ -1,7 +1,6 @@
 package com.aureus.moneytracking.ui.history
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -9,10 +8,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aureus.moneytracking.ui.design.ArtBadge
+import com.aureus.moneytracking.ui.design.motionClick
 
 @Composable
 internal fun LedgerEntry(
@@ -22,7 +21,7 @@ internal fun LedgerEntry(
     val shape = RoundedCornerShape(topStart = if (first) 21.dp else 0.dp, topEnd = if (first) 21.dp else 0.dp,
         bottomStart = if (last) 21.dp else 0.dp, bottomEnd = if (last) 21.dp else 0.dp)
     Column(modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surface).padding(horizontal = 14.dp)) {
-        Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)
+        Row(Modifier.fillMaxWidth().motionClick(onClick = onClick)
             .heightIn(min = 66.dp).padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ArtBadge(art, Modifier.size(41.dp))

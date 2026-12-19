@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -25,7 +26,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.aureus.moneytracking.contract.Subscription
 import com.aureus.moneytracking.ui.design.AureusSheet
+import com.aureus.moneytracking.ui.design.MotionIconButton
 import com.aureus.moneytracking.ui.design.PrimaryButton
+import com.aureus.moneytracking.ui.design.pressMotion
 import kotlin.math.roundToInt
 import java.time.LocalDate
 import kotlinx.coroutines.launch
@@ -48,6 +51,9 @@ internal fun SubscriptionOrder(
     var center by remember { mutableFloatStateOf(0f) }
     var announcement by remember { mutableStateOf("") }
     fun target() = ((center + scroll.value) / rowPx - .5f).roundToInt().coerceIn(order.indices)
+    val highlighted by remember(rowPx, scroll, items) {
+        derivedStateOf { if (source < 0) -1 else target() }
+    }
     fun move(from: Int, to: Int) {
         if (from == to || busy) return
         val id = order[from]
@@ -81,7 +87,7 @@ internal fun SubscriptionOrder(
                         source == index -> Modifier.zIndex(1f).graphicsLayer {
                             translationY = center + scroll.value - (index + .5f) * rowPx
                         }.background(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.shapes.medium)
-                        source >= 0 && target() == index -> Modifier.border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium)
+                        highlighted == index -> Modifier.border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium)
                         else -> Modifier
                     }
                     Row(Modifier.fillMaxWidth().height(height).then(decoration), verticalAlignment = Alignment.CenterVertically) {
@@ -105,10 +111,10 @@ internal fun SubscriptionOrder(
                             Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (item.paused) Note("Dijeda") else if (item.expired(today)) Note("Berakhir")
                         }
-                        IconButton(onClick = { move(index, index - 1) }, enabled = enabled && index > 0) {
+                        MotionIconButton(tapSound = true, onClick = { move(index, index - 1) }, enabled = enabled && index > 0) {
                             Icon(Icons.Outlined.ArrowUpward, "Naikkan ${item.name}")
                         }
-                        IconButton(onClick = { move(index, index + 1) }, enabled = enabled && index < order.lastIndex) {
+                        MotionIconButton(tapSound = true, onClick = { move(index, index + 1) }, enabled = enabled && index < order.lastIndex) {
                             Icon(Icons.Outlined.ArrowDownward, "Turunkan ${item.name}")
                         }
                     }
@@ -116,7 +122,8 @@ internal fun SubscriptionOrder(
             }
         }
         if (announcement.isNotEmpty()) Note(announcement, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        val sort = remember { MutableInteractionSource() }
         OutlinedButton(onClick = { save(items.sortedWith(byDueDate).map { it.id }, false) },
-            enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text("Urutkan berdasarkan jatuh tempo") }
+            enabled = enabled, interactionSource = sort, modifier = Modifier.fillMaxWidth().pressMotion(sort, enabled)) { Text("Urutkan berdasarkan jatuh tempo") }
     }
 }

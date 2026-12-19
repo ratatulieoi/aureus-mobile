@@ -1,7 +1,9 @@
 package com.aureus.moneytracking.ui.accounts
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
@@ -48,6 +50,7 @@ fun BudgetsScreen(state: ScreenState, actions: AppActions, hidden: Boolean) {
         var editing by rememberSaveable { mutableStateOf<String?>(null) }
         var deleting by rememberSaveable { mutableStateOf<String?>(null) }
         var payday by rememberSaveable { mutableStateOf(false) }
+        val tap = rememberTapSound()
         val snapshot = state.snapshot
         val report = remember(snapshot, state.now, state.zone) {
             LedgerQueries.budgets(snapshot, state.now, state.zone)
@@ -63,9 +66,9 @@ fun BudgetsScreen(state: ScreenState, actions: AppActions, hidden: Boolean) {
         ) {
             item {
                 PreferenceHeader("Anggaran", actions::back, "Tambah anggaran".takeIf { available.isNotEmpty() },
-                    if (state.busy) null else ({ adding = true }))
+                    if (state.busy) null else ({ tap(); adding = true }))
                 PreferenceGroup {
-                    Destination("Awal siklus", R.drawable.glyph_calendar, "Tanggal ${snapshot.monthStartDay}", divider = false) { payday = true }
+                    Destination("Awal siklus", R.drawable.glyph_calendar, "Tanggal ${snapshot.monthStartDay}", divider = false) { tap(); payday = true }
                 }
                 Text("${dateLabel(report.start)} sampai ${dateLabel(report.endInclusive)}", Modifier.padding(top = 12.dp),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -73,7 +76,10 @@ fun BudgetsScreen(state: ScreenState, actions: AppActions, hidden: Boolean) {
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             items(report.items, key = { it.budget.category }) { status ->
-                BudgetRow(status, categoryArt(snapshot, status.budget.category, TransactionType.EXPENSE), hidden, state.busy) { editing = status.budget.category }
+                BudgetRow(status, categoryArt(snapshot, status.budget.category, TransactionType.EXPENSE), hidden, state.busy) {
+                    tap()
+                    editing = status.budget.category
+                }
             }
         }
         if (adding && available.isNotEmpty()) {
@@ -98,9 +104,9 @@ fun BudgetsScreen(state: ScreenState, actions: AppActions, hidden: Boolean) {
                         Text("Batas $limit akan dihapus. Transaksi dan riwayat pengeluaran tetap tersimpan.")
                     }
                 },
-                dismissButton = { TextButton(onClick = dismiss, enabled = !state.busy) { Text("Batal") } },
+                dismissButton = { MotionTextButton(onClick = { tap(); dismiss() }, enabled = !state.busy) { Text("Batal") } },
                 confirmButton = {
-                    TextButton(
+                    MotionTextButton(
                         enabled = !state.busy,
                         onClick = {
                             val category = budget.category
@@ -124,8 +130,9 @@ private fun BudgetRow(status: BudgetStatus, art: String, hidden: Boolean, busy: 
     val remainderLabel = (if (exceeded) "Lewat " else "Sisa ") + if (hidden) "Rp •••••" else rupiah(remaining.abs())
     val progress = status.spent.toBigDecimal().divide(budget.amount.toBigDecimal(), MathContext.DECIMAL64).toFloat().coerceIn(0f, 1f)
     val shape = RoundedCornerShape(21.dp)
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp).clip(shape).background(Color.White)
-        .clickable(enabled = !busy, role = Role.Button, onClick = onEdit).padding(16.dp),
+    val source = remember { MutableInteractionSource() }
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp).pressMotion(source, !busy).clip(shape).background(Color.White)
+        .clickable(source, LocalIndication.current, enabled = !busy, role = Role.Button, onClick = onEdit).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ArtBadge(art)

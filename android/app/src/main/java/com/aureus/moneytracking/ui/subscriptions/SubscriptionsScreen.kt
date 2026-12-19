@@ -5,6 +5,7 @@ import com.aureus.moneytracking.R
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -103,6 +104,7 @@ fun SubscriptionsScreen(state: ScreenState, actions: AppActions, bottomPadding: 
         val index = items.indexOf(updated) + 1
         if (motion) list.animateScrollToItem(index) else list.scrollToItem(index)
     }
+    val tap = rememberTapSound()
     val add = { beforeEdit = items; adding = true }
     val reminders = { actions.open(Page.REMINDERS) }
     LazyColumn(
@@ -120,13 +122,13 @@ fun SubscriptionsScreen(state: ScreenState, actions: AppActions, bottomPadding: 
                     style = MaterialTheme.typography.headlineSmall.copy(fontFamily = SubscriptionHeadingFont,
                         fontSize = 25.sp, lineHeight = 30.sp, letterSpacing = (-1.1).sp))
                 val enabled = snapshot.notificationPreferences.enabled
-                IconButton(onClick = reminders, modifier = Modifier.size(44.dp).background(SubscriptionPaper, CircleShape).semantics {
+                MotionIconButton(onClick = reminders, modifier = Modifier.size(44.dp).background(SubscriptionPaper, CircleShape).semantics {
                     stateDescription = if (enabled) "Aktif" else "Nonaktif"
                 }) {
                     if (enabled) Icon(Icons.Filled.Notifications, null, tint = Color(0xFFFFCA49))
                     Icon(painterResource(R.drawable.glyph_bell), "Pengingat langganan")
                 }
-                IconButton(onClick = add, modifier = Modifier.size(44.dp).background(SubscriptionPaper, CircleShape)) {
+                MotionIconButton(tapSound = true, onClick = add, modifier = Modifier.size(44.dp).background(SubscriptionPaper, CircleShape)) {
                     Icon(Icons.Outlined.Add, "Tambah langganan")
                 }
             }
@@ -151,7 +153,7 @@ fun SubscriptionsScreen(state: ScreenState, actions: AppActions, bottomPadding: 
                 Text("Jadwal tagihan", Modifier.weight(1f).semantics { heading() },
                     style = MaterialTheme.typography.titleLarge.copy(fontFamily = SubscriptionHeadingFont,
                         fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp))
-                if (items.size > 1) TextButton(onClick = { ordering = true }, enabled = !state.busy) {
+                if (items.size > 1) MotionTextButton(tapSound = true, onClick = { ordering = true }, enabled = !state.busy) {
                     Icon(Icons.Outlined.SwapVert, null, Modifier.size(17.dp), tint = Color(0xFF245477))
                     Spacer(Modifier.width(6.dp))
                     Text("Urutkan", color = Color(0xFF245477), style = MaterialTheme.typography.bodySmall)
@@ -162,7 +164,9 @@ fun SubscriptionsScreen(state: ScreenState, actions: AppActions, bottomPadding: 
             }
             if (items.isEmpty()) {
                 Note("Catat paket internet, musik, atau layanan lain. Aureus tidak mengirim uang.", Modifier.padding(bottom = 12.dp))
-                Button(onClick = add, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                val source = remember { MutableInteractionSource() }
+                Button(onClick = { tap(); add() }, interactionSource = source,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).pressMotion(source),
                     shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.onSurface, contentColor = SubscriptionPaper)) {
                     Text("Tambah langganan")
@@ -182,7 +186,7 @@ fun SubscriptionsScreen(state: ScreenState, actions: AppActions, bottomPadding: 
     picking?.let { day ->
         AureusSheet(dateLabel(day), onDismiss = { picking = null }) {
             items.filter { it.dueOn(day) }.forEach { item ->
-                LedgerRow(item.name, art = item.icon, onClick = { picking = null; reveal(item, day) }) {
+                LedgerRow(item.name, art = item.icon, onClick = { tap(); picking = null; reveal(item, day) }) {
                     if (item.paused) Note("Dijeda") else MoneyText(item.amount)
                 }
             }

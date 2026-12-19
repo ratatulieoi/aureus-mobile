@@ -1,5 +1,7 @@
 package com.aureus.moneytracking.ui.home
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
@@ -26,6 +28,7 @@ import com.aureus.moneytracking.ui.settings.categoryError
 
 @Composable
 internal fun CategoryPicker(state: ScreenState, actions: AppActions, voice: Boolean, toggleVoice: () -> Unit, dismiss: () -> Unit) {
+    val tap = rememberTapSound()
     val type = if (state.activeType == INCOME) INCOME else EXPENSE
     var adding by rememberSaveable { mutableStateOf(false) }
     fun start(name: String, mic: Boolean) {
@@ -56,19 +59,24 @@ internal fun CategoryPicker(state: ScreenState, actions: AppActions, voice: Bool
     }
     AureusSheet(if (voice) "Catat dengan suara" else "Pilih kategori", onDismiss = dismiss) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-            HomeChoice("Pengeluaran", type == EXPENSE, Modifier.weight(1f)) { actions.setActiveType(EXPENSE) }
-            HomeChoice("Pemasukan", type == INCOME, Modifier.weight(1f)) { actions.setActiveType(INCOME) }
-            IconToggleButton(voice, { toggleVoice() }) { Icon(painterResource(R.drawable.glyph_mic), "Catat dengan suara") }
+            MotionChoice("Pengeluaran", type == EXPENSE, Modifier.weight(1f)) { actions.setActiveType(EXPENSE) }
+            MotionChoice("Pemasukan", type == INCOME, Modifier.weight(1f)) { actions.setActiveType(INCOME) }
+            val mic = remember { MutableInteractionSource() }
+            IconToggleButton(voice, { tap(); toggleVoice() }, modifier = Modifier.pressMotion(mic), interactionSource = mic) {
+                Icon(painterResource(R.drawable.glyph_mic), "Catat dengan suara")
+            }
         }
         val categories = Categories.list(state.snapshot.categories, type)
         for (line in (categories + "").chunked(3)) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                 for (name in line) {
                     val create = name.isEmpty()
-                    Column(Modifier.weight(1f).combinedClickable(role = Role.Button, enabled = !state.busy,
+                    val source = remember { MutableInteractionSource() }
+                    Column(Modifier.weight(1f).pressMotion(source, !state.busy)
+                        .combinedClickable(source, LocalIndication.current, role = Role.Button, enabled = !state.busy,
                         onLongClickLabel = if (create) null else "Catat $name dengan suara",
                         onLongClick = if (create) null else ({ start(name, true) }),
-                        onClick = { if (create) adding = true else start(name, voice) }).padding(vertical = 4.dp),
+                        onClick = { if (create) { tap(); adding = true } else start(name, voice) }).padding(vertical = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         if (create) {
                             Icon(painterResource(R.drawable.glyph_plus), null, Modifier.size(56.dp).background(MaterialTheme.colorScheme.surfaceVariant,
@@ -82,7 +90,9 @@ internal fun CategoryPicker(state: ScreenState, actions: AppActions, voice: Bool
                 repeat(3 - line.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        Button(onClick = { dismiss(); actions.open(Page.CATEGORIES) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        val manage = remember { MutableInteractionSource() }
+        Button(onClick = { dismiss(); actions.open(Page.CATEGORIES) }, interactionSource = manage,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).pressMotion(manage),
             shape = MaterialTheme.shapes.medium, colors = ButtonDefaults.buttonColors(
                 containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = Ink)) {
             Icon(painterResource(R.drawable.glyph_tag), null, Modifier.size(17.dp))

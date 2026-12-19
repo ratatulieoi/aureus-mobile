@@ -103,6 +103,25 @@ class BackupFiles(context: Context) {
         output.use { it.write(bytes) }
     }
 
+    /** LocalStorage serializes previews. Never reuse a path granted to a previous viewer. */
+    internal fun csvPreview(bytes: ByteArray, displayName: String): Uri {
+        checkBackupSize(bytes.size)
+        val directory = File(context.cacheDir, "aureus-exports/previews")
+        if (!directory.mkdirs() && !directory.isDirectory) throw IOException()
+        val previews = directory.listFiles() ?: throw IOException()
+        for (old in previews.sortedByDescending { it.lastModified() }.drop(3)) {
+            if (!old.delete()) throw IOException()
+        }
+        val file = File.createTempFile("preview-", ".csv", directory)
+        try {
+            file.writeBytes(bytes)
+            return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file, displayName)
+        } catch (failure: Throwable) {
+            file.delete()
+            throw failure
+        }
+    }
+
     private fun share(bytes: ByteArray, prefix: String, suffix: String, mime: String, title: String): Intent {
         val directory = File(context.cacheDir, "aureus-exports")
         if (!directory.mkdirs() && !directory.isDirectory) throw IOException("Folder ekspor tidak dapat dibuat.")

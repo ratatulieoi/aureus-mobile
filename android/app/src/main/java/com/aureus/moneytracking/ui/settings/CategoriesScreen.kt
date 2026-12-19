@@ -1,7 +1,8 @@
 package com.aureus.moneytracking.ui.settings
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -53,13 +54,14 @@ private fun CategoryList(state: ScreenState, actions: AppActions) {
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     val names = Categories.list(state.snapshot.categories, type)
     val list = rememberLazyListState()
+    val tap = rememberTapSound()
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHigh).safeDrawingPadding(),
         contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = 24.dp),
         state = list,
     ) {
         item {
-            PreferenceHeader("Kategori", actions::back, "Tambah kategori", if (state.busy) null else ({ adding = true }))
+            PreferenceHeader("Kategori", actions::back, "Tambah kategori", if (state.busy) null else ({ tap(); adding = true }))
             CategoryType(type, onSelect = { type = it })
             Spacer(Modifier.height(12.dp))
             if (names.isEmpty()) SupportingText("Belum ada kategori.")
@@ -70,7 +72,7 @@ private fun CategoryList(state: ScreenState, actions: AppActions) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(top, top, bottom, bottom))
                 .background(Color.White).padding(horizontal = 16.dp)) {
                 if (index > 0) HorizontalDivider()
-                Row(Modifier.fillMaxWidth().clickable(enabled = !state.busy, role = Role.Button) { editing = name }
+                Row(Modifier.fillMaxWidth().motionClick(enabled = !state.busy) { tap(); editing = name }
                     .heightIn(min = 56.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(11.dp)) {
                     ArtBadge(categoryArt(state.snapshot, name, type), Modifier.size(36.dp))
@@ -108,12 +110,12 @@ private fun CategoryList(state: ScreenState, actions: AppActions) {
                     )
                 }
             },
-            dismissButton = { TextButton(onClick = dismiss, enabled = !state.busy) { Text("Batal") } },
+            dismissButton = { MotionTextButton(onClick = { tap(); dismiss() }, enabled = !state.busy) { Text("Batal") } },
             confirmButton = {
                 if (budgeted) {
-                    TextButton(onClick = { dismiss(); editing = null; actions.open(Page.BUDGETS) }) { Text("Buka anggaran") }
+                    MotionTextButton(onClick = { dismiss(); editing = null; actions.open(Page.BUDGETS) }) { Text("Buka anggaran") }
                 } else {
-                    TextButton(
+                    MotionTextButton(
                         enabled = !state.busy && name in names,
                         onClick = {
                             val selected = type
@@ -133,13 +135,16 @@ private val TransactionType.label: String
 
 @Composable
 private fun CategoryType(type: TransactionType, enabled: Boolean = true, onSelect: (TransactionType) -> Unit) {
+    val tap = rememberTapSound()
     Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (option in listOf(TransactionType.EXPENSE, TransactionType.INCOME)) {
             val active = type == option
-            Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (active) Ink else MaterialTheme.colorScheme.surfaceVariant)
-                .selectable(active, enabled = enabled, role = Role.RadioButton, onClick = { onSelect(option) })
+            val source = remember { MutableInteractionSource() }
+            val background = selectionColor(if (active) Ink else MaterialTheme.colorScheme.surfaceVariant)
+            Box(Modifier.weight(1f).pressMotion(source, enabled).clip(RoundedCornerShape(14.dp)).background(background)
+                .selectable(active, source, LocalIndication.current, enabled, Role.RadioButton) { tap(); onSelect(option) }
                 .heightIn(min = 44.dp).padding(5.dp), contentAlignment = Alignment.Center) {
-                Text(option.label, style = MaterialTheme.typography.labelMedium, color = if (active) Color.White else Ink)
+                Text(option.label, style = MaterialTheme.typography.labelMedium, color = selectionColor(if (active) Color.White else Ink))
             }
         }
     }
@@ -217,13 +222,14 @@ private fun AddCategory(
         ArtChooser(art) { art = it }
     }
     if (discard) {
+        val tap = rememberTapSound()
         AlertDialog(
             onDismissRequest = { discard = false },
             title = { Text("Buang perubahan?") },
             text = { Text("Perubahan kategori belum disimpan.") },
-            dismissButton = { TextButton(onClick = { discard = false }) { Text("Lanjutkan mengisi") } },
+            dismissButton = { MotionTextButton(onClick = { tap(); discard = false }) { Text("Lanjutkan mengisi") } },
             confirmButton = {
-                TextButton(onClick = onDismiss) { Text("Buang", color = MaterialTheme.colorScheme.error) }
+                MotionTextButton(onClick = { tap(); onDismiss() }) { Text("Buang", color = MaterialTheme.colorScheme.error) }
             },
         )
     }

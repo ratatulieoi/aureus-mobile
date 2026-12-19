@@ -16,7 +16,7 @@ data class UpdateState(
     val installedVersion: String,
     val installedCode: Long,
     val automatic: Boolean = true,
-    val notificationsEnabled: Boolean = false,
+    val showNotice: Boolean = false,
     val available: UpdateRelease? = null,
     val phase: UpdatePhase = UpdatePhase.IDLE,
     val downloadedBytes: Long = 0,

@@ -10,9 +10,9 @@ const provider = (name, suffix, xml) => `<provider android:name="${name}" androi
   android:exported="false" android:grantUriPermissions="true">
   <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/${xml}"/></provider>`;
 const permissions = ['INTERNET', 'ACCESS_NETWORK_STATE', 'REQUEST_INSTALL_PACKAGES', 'RECORD_AUDIO',
-  'RECEIVE_BOOT_COMPLETED', 'POST_NOTIFICATIONS', 'WAKE_LOCK', 'FOREGROUND_SERVICE'];
+  'RECEIVE_BOOT_COMPLETED', 'POST_NOTIFICATIONS'];
 const manifest = `<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="${id}" android:versionCode="2005061" android:versionName="0.1.1">
+    package="${id}" android:versionCode="2005061" android:versionName="0.1.2">
   ${permissions.map((name) => `<uses-permission android:name="android.permission.${name}"/>`).join('')}
   <queries><intent><action android:name="android.speech.RecognitionService"/></intent></queries>
   <application android:allowBackup="false" android:fullBackupContent="@xml/backup_rules" android:dataExtractionRules="@xml/data_extraction_rules"
@@ -25,12 +25,11 @@ const manifest = `<manifest xmlns:android="http://schemas.android.com/apk/res/an
     ${provider('androidx.core.content.FileProvider', 'fileprovider', 'file_paths')}
     ${provider(`${id}.update.UpdateFileProvider`, 'updates', 'update_paths')}
     <provider android:name="androidx.startup.InitializationProvider" android:authorities="${id}.androidx-startup" android:exported="false">
-      <meta-data android:name="androidx.work.WorkManagerInitializer" android:value="androidx.startup"/>
+      <meta-data android:name="androidx.profileinstaller.ProfileInstallerInitializer" android:value="androidx.startup"/>
     </provider>
     ${receiver(`${id}.platform.ReminderReceiver`)}
     ${receiver(`${id}.platform.ReminderRescheduleReceiver`, ['BOOT_COMPLETED', 'MY_PACKAGE_REPLACED', 'TIME_SET', 'TIMEZONE_CHANGED', 'USER_UNLOCKED'])}
-    <receiver android:name="androidx.work.impl.diagnostics.DiagnosticsReceiver" android:exported="true" android:permission="android.permission.DUMP"/>
-    <service android:name="androidx.work.impl.background.systemjob.SystemJobService" android:exported="true" android:permission="android.permission.BIND_JOB_SERVICE"/>
+    <receiver android:name="androidx.profileinstaller.ProfileInstallReceiver" android:exported="true" android:permission="android.permission.DUMP"/>
   </application>
 </manifest>`;
 
@@ -55,11 +54,11 @@ test('synthetic manifest rejects permission, storage, upgrade and component poli
     ['<queries>', '<queries><package android:name="other.app"/></queries><queries>', /one <queries>/],
     ['android.speech.RecognitionService', 'android.intent.action.VIEW', /RecognitionService/],
     ['ReminderRescheduleReceiver', 'OtherReceiver', /Unreviewed/],
-    ['<service ', '<service android:name="androidx.room.MultiInstanceInvalidationService" android:exported="false" android:directBootAware="true"/><service ', /MultiInstanceInvalidationService: android:directBootAware/],
-    ['<service ', '<service android:name="androidx.room.MultiInstanceInvalidationService" android:exported="false"/><service ', /Unreviewed/],
+    ['</application>', '<service android:name="androidx.room.MultiInstanceInvalidationService" android:exported="false" android:directBootAware="true"/></application>', /MultiInstanceInvalidationService: android:directBootAware/],
+    ['</application>', '<service android:name="androidx.room.MultiInstanceInvalidationService" android:exported="false"/></application>', /Unreviewed/],
     ['<receiver ', '<receiver android:directBootAware="true" ', /ReminderReceiver: android:directBootAware/],
     ['ReminderReceiver" android:exported="false"', 'ReminderReceiver" android:exported="true"', /exported/],
-    ['BIND_JOB_SERVICE', 'INTERNET', /android:permission/],
+    ['</application>', '<service android:name="androidx.work.impl.background.systemjob.SystemJobService" android:exported="true" android:permission="android.permission.BIND_JOB_SERVICE"/></application>', /exported/],
     ['android.permission.DUMP', 'android.permission.INTERNET', /android:permission/],
     ['</application>', '<activity-alias android:name=".Alias" android:exported="true"/></application>', /alternate entry point/],
   ]) assert.throws(() => check(manifest.replace(before, after)), error, `Reject ${after}`);

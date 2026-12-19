@@ -9,7 +9,6 @@ ext {
     androidxLifecycleVersion = '2.9.4'
     androidxCoreVersion = '1.17.0'
     coreSplashScreenVersion = '1.2.0'
-    workManagerVersion = '2.10.5'
     coroutinesVersion = '1.10.2'
     serializationJsonVersion = '1.9.0'
     desugarJdkLibsVersion = '2.1.5'

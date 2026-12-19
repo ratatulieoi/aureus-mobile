@@ -1,8 +1,8 @@
 package com.aureus.moneytracking.ui
 
-import android.view.Window
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
 import com.aureus.moneytracking.ui.settings.*
@@ -21,13 +21,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.unit.dp
-import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.aureus.moneytracking.contract.LedgerState
+import com.aureus.moneytracking.storage.LocalStorage
 import com.aureus.moneytracking.ui.accounts.AccountsScreen
 import com.aureus.moneytracking.ui.accounts.BudgetsScreen
 import com.aureus.moneytracking.ui.design.AureusTheme
@@ -47,13 +49,20 @@ import com.aureus.moneytracking.ui.settings.CategoriesScreen
 import com.aureus.moneytracking.ui.settings.SettingsScreen
 import com.aureus.moneytracking.ui.subscriptions.RemindersScreen
 import com.aureus.moneytracking.ui.subscriptions.SubscriptionsScreen
+import com.aureus.moneytracking.ui.updates.UpdateNotice
 import com.aureus.moneytracking.ui.updates.UpdatePrompt
 import com.aureus.moneytracking.update.UpdateState
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
 @Composable
-internal fun AureusApp(model: AureusViewModel, updates: StateFlow<UpdateState>, window: Window) {
+internal fun AureusApp(
+    model: AureusViewModel,
+    updates: StateFlow<UpdateState>,
+    splashExit: Deferred<Unit>?,
+    showApp: (lightBars: Boolean) -> Unit,
+) {
     val shell by model.state.collectAsStateWithLifecycle()
     val update by updates.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -68,14 +77,19 @@ internal fun AureusApp(model: AureusViewModel, updates: StateFlow<UpdateState>, 
     val actions = remember(model, route?.generation, route?.screenKey) { model.actions(route) }
     AureusTheme {
         val light = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-        SideEffect {
-            WindowCompat.getInsetsController(window, window.decorView).apply {
-                isAppearanceLightStatusBars = light
-                isAppearanceLightNavigationBars = light
-            }
+        val storage = if (splashExit != null) {
+            LocalStorage.get(LocalContext.current).status.collectAsStateWithLifecycle().value
+        } else null
+        val covered = splashExit != null && motionEnabled() && ledger !is LedgerState.Recovery &&
+            shell.failure == null && shell.frame.warning == null && storage?.issue == null
+        var screenReady by remember(splashExit, route?.generation) { mutableStateOf(false) }
+        val onContent = { success: Boolean ->
+            if (success) screenReady = true else showApp(light)
         }
+        if (!covered) SideEffect { showApp(light) }
+        val content = if (covered) Modifier.clearAndSetSemantics { hideFromAccessibility() } else Modifier
         Box(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize()) {
+            Column(content.fillMaxSize()) {
                 if (shell.frame.warning != null && ledger is LedgerState.Ready) {
                     InlineError(
                         checkNotNull(shell.frame.warning),
@@ -98,15 +112,22 @@ internal fun AureusApp(model: AureusViewModel, updates: StateFlow<UpdateState>, 
                         )
                         LocalStorageGate(state, actions) {
                             Box(Modifier.fillMaxSize()) {
-                                Screens(state, nav, actions, model::select)
-                                if (nav.current == null && nav.visibleTab == DockTab.HOME) DailyPrompt(state, actions)
-                                if (!shell.busy && shell.failure == null && nav.current?.entry == null) UpdatePrompt(update)
+                                Screens(state, nav, actions, model::select, if (covered) onContent else null)
+                                if (!covered && !shell.busy && shell.failure == null && nav.current?.entry == null) {
+                                    if (nav.current?.page != Page.UPDATES) UpdateNotice(update)
+                                    UpdatePrompt(update)
+                                }
                             }
                         }
                     }
                 }
             }
-            FeedbackHost(model.commits, model.state, shell)
+            if (covered) {
+                val welcomeReady = ledger is LedgerState.Ready && storage?.welcome == true
+                LaunchIntro(checkNotNull(splashExit), welcomeReady || screenReady) { showApp(light) }
+            } else {
+                FeedbackHost(model.commits, model.state, shell)
+            }
             shell.failure?.let { error ->
                 AlertDialog(
                     onDismissRequest = model::dismissFailure,
@@ -120,7 +141,10 @@ internal fun AureusApp(model: AureusViewModel, updates: StateFlow<UpdateState>, 
 }
 
 @Composable
-private fun Screens(state: ScreenState, nav: Navigation, actions: AppActions, select: (DockTab) -> Unit) {
+private fun Screens(
+    state: ScreenState, nav: Navigation, actions: AppActions, select: (tab: DockTab, fromDock: Boolean) -> Unit,
+    onContent: ((success: Boolean) -> Unit)?,
+) {
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -138,6 +162,11 @@ private fun Screens(state: ScreenState, nav: Navigation, actions: AppActions, se
     val home = remember(book.transactions, book.categories, book.budgets, book.monthStartDay, state.today, state.zone, state.period) {
         mutableStateOf<Result<HomeData>?>(null)
     }
+    if (onContent != null) {
+        val homeSelected = nav.current == null && nav.visibleTab == DockTab.HOME
+        val success = if (homeSelected) home.value?.isSuccess else true
+        if (success != null) SideEffect { onContent(success) }
+    }
     val history = remember(book.transactions, book.accounts, book.categories, state.today, state.zone, state.history) {
         mutableStateOf<Result<HistoryView>?>(null)
     }
@@ -152,11 +181,22 @@ private fun Screens(state: ScreenState, nav: Navigation, actions: AppActions, se
     }
     var previousRoute by remember { mutableStateOf(nav) }
     val motion = motionEnabled()
+    val animateTab = remember(nav.screenKey, motion) {
+        motion && nav.current?.entry == null && nav.current?.page == null &&
+            previousRoute.visibleTab != nav.visibleTab
+    }
     val animatePage = remember(nav.screenKey, motion) {
         motion && previousRoute.screenKey != nav.screenKey &&
             (nav.current != null || previousRoute.visibleTab == nav.visibleTab)
     }
-    val transition = if (animatePage) {
+    val transition = if (animateTab) {
+        val scale = remember(nav.screenKey) { Animatable(1.008f) }
+        LaunchedEffect(scale) { scale.animateTo(1f, tween(175, easing = LinearOutSlowInEasing)) }
+        Modifier.graphicsLayer {
+            scaleX = scale.value
+            scaleY = scaleX
+        }
+    } else if (animatePage) {
         val direction = remember(nav.screenKey) {
             if (previousRoute.stack.size > nav.stack.size || previousRoute.visibleTab.ordinal > nav.visibleTab.ordinal) -1 else 1
         }
@@ -192,7 +232,7 @@ private fun Screens(state: ScreenState, nav: Navigation, actions: AppActions, se
     } else {
         AureusDockScaffold(
             selected = nav.visibleTab,
-            onSelect = { focus.clearFocus(force = true); select(it) },
+            onSelect = { focus.clearFocus(force = true); select(it, true) },
             onAdd = { focus.clearFocus(force = true); actions.entry(EntryRequest.New(state.activeType)) },
             dynamicEffects = motion,
         ) { clearance ->
@@ -208,7 +248,7 @@ private fun Screens(state: ScreenState, nav: Navigation, actions: AppActions, se
                             distance > 64.dp.toPx() -> -1
                             else -> 0
                         }
-                        if (step != 0) DockTab.entries.getOrNull(tab.ordinal + step)?.let(select)
+                        if (step != 0) DockTab.entries.getOrNull(tab.ordinal + step)?.let { select(it, false) }
                     },
                 ) { _, delta -> distance += delta }
             }) {

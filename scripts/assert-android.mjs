@@ -51,13 +51,13 @@ for (const [name, version] of Object.entries({
   composeBomVersion: "'2025.10.01'", androidxActivityVersion: "'1.11.0'", androidxLifecycleVersion: "'2.9.4'",
   androidxCoreVersion: "'1.17.0'", coreSplashScreenVersion: "'1.2.0'", coroutinesVersion: "'1.10.2'",
   serializationJsonVersion: "'1.9.0'", desugarJdkLibsVersion: "'2.1.5'", junitVersion: "'4.13.2'",
-  workManagerVersion: "'2.10.5'", materialIconsVersion: "'1.7.8'", androidxJunitVersion: "'1.3.0'",
+  materialIconsVersion: "'1.7.8'", androidxJunitVersion: "'1.3.0'",
   androidxEspressoCoreVersion: "'3.7.0'", androidxTestCoreVersion: "'1.7.0'", androidxTestRunnerVersion: "'1.7.0'", uiAutomatorVersion: "'2.3.0'",
 })) assert.ok(variables.includes(`${name} = ${version}`), `Dependency/SDK pin: ${name}`);
 for (const dependency of [
   'androidx.compose:compose-bom:$composeBomVersion', 'androidx.compose.ui:ui', 'androidx.compose.foundation:foundation',
   'androidx.compose.material3:material3', 'androidx.compose.animation:animation',
-  'androidx.compose.material:material-icons-extended:$materialIconsVersion', 'androidx.work:work-runtime:$workManagerVersion',
+  'androidx.compose.material:material-icons-extended:$materialIconsVersion',
   'androidx.test:runner:$androidxTestRunnerVersion', 'androidx.test.uiautomator:uiautomator:$uiAutomatorVersion',
   'androidx.activity:activity-compose:$androidxActivityVersion',
   'androidx.lifecycle:lifecycle-runtime-ktx:$androidxLifecycleVersion',
@@ -79,7 +79,7 @@ assert.doesNotMatch(appGradle, /(?:minifyEnabled|shrinkResources)\s*=\s*true/);
 assert.match(appGradle, /namespace\s*=\s*"com\.aureus\.moneytracking"/);
 assert.match(appGradle, /applicationId\s*=\s*"com\.aureus\.moneytracking"/);
 assert.doesNotMatch(appGradle, /applicationIdSuffix/);
-assert.deepEqual(properties.match(/^AUREUS_VERSION_NAME=.*$/gm), ['AUREUS_VERSION_NAME=0.1.1']);
+assert.deepEqual(properties.match(/^AUREUS_VERSION_NAME=.*$/gm), ['AUREUS_VERSION_NAME=0.1.2']);
 assert.match(appGradle, /versionName\s*=\s*providers\.gradleProperty\("AUREUS_VERSION_NAME"\)\.get\(\)/);
 const code = appGradle.match(/versionCode\s*=\s*providers\.gradleProperty\("AUREUS_VERSION_CODE"\).*getOrElse\((\d+)\)/)?.[1];
 assert.ok(Number(code) > FIRST_NATIVE_CODE && Number(code) <= MAX_VERSION_CODE, 'Local versionCode must permit an in-place upgrade');

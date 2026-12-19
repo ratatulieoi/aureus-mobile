@@ -1,5 +1,6 @@
 package com.aureus.moneytracking.ui.design
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -21,16 +22,15 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -50,9 +50,11 @@ fun PrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
+    val source = remember { MutableInteractionSource() }
     Button(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
+        interactionSource = source,
+        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp).pressMotion(source, enabled),
         enabled = enabled,
         shape = MaterialTheme.shapes.medium,
         colors = ButtonDefaults.buttonColors(
@@ -66,7 +68,7 @@ fun PrimaryButton(
 
 @Composable
 internal fun RemoveButton(enabled: Boolean, onDelete: () -> Unit, modifier: Modifier = Modifier) {
-    TextButton(onClick = onDelete, enabled = enabled, modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
+    MotionTextButton(onClick = onDelete, enabled = enabled, tapSound = true, modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
         Icon(painterResource(R.drawable.glyph_trash), null, Modifier.size(17.dp))
         Text("Hapus", Modifier.padding(start = 8.dp))
@@ -81,9 +83,12 @@ fun VoiceButton(
     enabled: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
+    val tap = rememberTapSound()
     FilledIconButton(
-        onClick = onClick,
-        modifier = modifier.size(48.dp).semantics {
+        onClick = { tap(); onClick() },
+        interactionSource = source,
+        modifier = modifier.size(48.dp).pressMotion(source, enabled).semantics {
             if (listening) stateDescription = "Sedang mendengarkan"
         },
         enabled = enabled,
@@ -113,7 +118,7 @@ fun InlineError(
         Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
         Column {
             Text(message, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error)
-            if (onRetry != null) TextButton(onClick = onRetry) { Text("Coba lagi") }
+            if (onRetry != null) MotionTextButton(onClick = onRetry, tapSound = true) { Text("Coba lagi") }
         }
     }
 }
@@ -156,7 +161,7 @@ fun AureusSheet(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 ScreenHeader(title, Modifier.padding(top = 9.dp)) {
-                    IconButton(onClick = onDismiss) {
+                    MotionIconButton(onClick = onDismiss, tapSound = true) {
                         Icon(painterResource(R.drawable.glyph_close), contentDescription = "Tutup")
                     }
                 }

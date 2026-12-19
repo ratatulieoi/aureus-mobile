@@ -4,7 +4,10 @@ import androidx.compose.ui.res.painterResource
 import com.aureus.moneytracking.R
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.*
@@ -50,8 +53,9 @@ internal fun FlowCards(summary: LedgerSummary, hidden: Boolean, pick: (Transacti
                 val shape = RoundedCornerShape(20.dp)
                 val edge = if (income) Color(0xFF94D3B6) else Color(0xFFF4B68F)
                 val fill = if (income) Color(0xFFCCF1DE) else Color(0xFFFFE0CB)
-                Box(Modifier.weight(1f).fillMaxHeight().background(edge, shape).padding(bottom = 3.dp).clip(shape)
-                    .background(fill).clickable(role = Role.Button, onClickLabel = "Pilih kategori") { pick(type) }) {
+                val source = remember { MutableInteractionSource() }
+                Box(Modifier.weight(1f).fillMaxHeight().pressMotion(source).background(edge, shape).padding(bottom = 3.dp).clip(shape)
+                    .background(fill).clickable(source, LocalIndication.current, role = Role.Button, onClickLabel = "Pilih kategori") { pick(type) }) {
                     AwanArt(if (income) "flow-in" else "flow-out", Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 10.dp)
                         .size((inner * .26f).coerceIn(32.dp, 39.dp)))
                     Column(Modifier.fillMaxWidth().padding(horizontal = gap * 1.13f).padding(top = 14.dp, bottom = 13.dp),
@@ -88,9 +92,9 @@ internal fun QuickEntries(snapshot: LedgerSnapshot, actions: AppActions, pick: (
                 Text("Catat cepat", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
                     fontSize = if (narrow) 18.sp else 20.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-.043).em)
                 val button = Modifier.size(if (narrow) 34.dp else 41.dp, 44.dp)
-                IconButton(onClick = { pick(true) }, modifier = button) { Icon(painterResource(R.drawable.glyph_mic), "Catat dengan suara", Modifier.size(20.dp), tint = iris) }
-                IconButton(onClick = favorites, modifier = button) { Icon(painterResource(R.drawable.glyph_star), "Kelola favorit", Modifier.size(20.dp), tint = iris) }
-                Row(Modifier.clickable(role = Role.Button) { pick(false) }.heightIn(min = 44.dp).padding(horizontal = 4.dp),
+                MotionIconButton(onClick = { pick(true) }, modifier = button) { Icon(painterResource(R.drawable.glyph_mic), "Catat dengan suara", Modifier.size(20.dp), tint = iris) }
+                MotionIconButton(onClick = favorites, modifier = button) { Icon(painterResource(R.drawable.glyph_star), "Kelola favorit", Modifier.size(20.dp), tint = iris) }
+                Row(Modifier.motionClick { pick(false) }.heightIn(min = 44.dp).padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Text("Kategori", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
                         fontSize = if (narrow) 12.sp else 13.sp, color = iris)
@@ -102,7 +106,7 @@ internal fun QuickEntries(snapshot: LedgerSnapshot, actions: AppActions, pick: (
                 horizontalArrangement = Arrangement.spacedBy(gap), flingBehavior = rememberSnapFlingBehavior(list, SnapPosition.Start)) {
                 itemsIndexed(snapshot.templates, key = { _, template -> "favorite:${template.id}" }) { index, template ->
                     val (fill, edge) = tiles[index % tiles.size]
-                    Column(Modifier.width(width).clickable(role = Role.Button) { actions.entry(EntryRequest.Favorite(template.id)) },
+                    Column(Modifier.width(width).motionClick { actions.entry(EntryRequest.Favorite(template.id)) },
                         horizontalAlignment = Alignment.CenterHorizontally) {
                         RaisedTile(fill, edge, Modifier.fillMaxWidth().height(height)) {
                             AwanArt(categoryArt(snapshot, template.category, template.type), Modifier.offset(x = -width * .04f).size(width * .65f))
@@ -117,7 +121,7 @@ internal fun QuickEntries(snapshot: LedgerSnapshot, actions: AppActions, pick: (
                 }
                 item(key = "add") {
                     Column(Modifier.width(width).semantics { contentDescription = "Tambah favorit dari riwayat" }
-                        .clickable(role = Role.Button, onClick = history), horizontalAlignment = Alignment.CenterHorizontally) {
+                        .motionClick(onClick = history), horizontalAlignment = Alignment.CenterHorizontally) {
                         RaisedTile(Color(0xFFEDF2F4), Color(0xFFDFE6E7), Modifier.fillMaxWidth().height(height)) {
                             Icon(painterResource(R.drawable.glyph_star), null, Modifier.size(36.dp), tint = iris)
                         }

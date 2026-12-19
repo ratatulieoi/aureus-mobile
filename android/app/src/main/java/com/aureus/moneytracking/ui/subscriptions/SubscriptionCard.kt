@@ -1,9 +1,11 @@
 package com.aureus.moneytracking.ui.subscriptions
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.progressSemantics
@@ -19,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -76,10 +79,11 @@ internal fun SubscriptionCard(
     }
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(18.dp)
-    val frame = if (open) Modifier.border(2.dp, item.tone(), shape) else Modifier
-    Column(Modifier.fillMaxWidth().background(if (open) item.tone() else Color.Transparent, shape)
-        .padding(bottom = if (open) 3.dp else 0.dp).clip(shape).background(SubscriptionPaper).then(frame)) {
-        Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = toggle)
+    val frame = selectionColor(if (open) item.tone() else item.tone().copy(alpha = 0f))
+    Column(Modifier.fillMaxWidth().background(frame, shape)
+        .padding(bottom = if (open) 3.dp else 0.dp).clip(shape).background(SubscriptionPaper)
+        .border(2.dp, frame, shape).resizePanel()) {
+        Column(Modifier.fillMaxWidth().motionClick(tapSound = true, onClick = toggle)
             .semantics { stateDescription = if (open) "Detail terbuka" else "Detail tertutup" }
             .padding(start = 14.dp, end = 14.dp, top = if (open) 14.dp else 10.dp, bottom = 8.dp)) {
             BoxWithConstraints {
@@ -106,8 +110,10 @@ internal fun SubscriptionCard(
                         Text(status, style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 17.sp),
                             color = if (days <= 0 && !item.paused) colors.error else colors.onSurfaceVariant)
                     }
-                    Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null,
-                        Modifier.size(if (compact) 13.dp else 15.dp))
+                    val angle = animateFloatAsState(if (open) 180f else 0f,
+                        tween(if (motionEnabled()) 210 else 0), label = "Subscription details")
+                    Icon(Icons.Outlined.ExpandMore, null,
+                        Modifier.size(if (compact) 13.dp else 15.dp).graphicsLayer { rotationZ = angle.value })
                 }
             }
             if (!item.paused) PaymentTimeline(item, paid?.day, state.today, open)
@@ -116,7 +122,7 @@ internal fun SubscriptionCard(
             }
         }
         if (selected != null) {
-            Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.revealPanel(selected).padding(start = 14.dp, end = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Fact("Akun", account, "account-wallet", Color(0xFFE6F2FF))
                     Fact("Siklus", "${item.cycleDays} hari", "svc-cycle", Color(0xFFFFF0CF))
@@ -207,13 +213,15 @@ private fun SubscriptionActions(
     var deleting by rememberSaveable { mutableStateOf(false) }
     var renewing by rememberSaveable { mutableStateOf(false) }
     val enabled = !state.busy
+    val tap = rememberTapSound()
     if (item.manual && !item.paused) {
         val next = CalendarDates.plus(maxOf(state.today, item.nextPaymentDate), item.cycleDays.toLong())
         val first = item.nextPaymentDate == item.startDate
         if (next == null) InlineError("Ubah tanggal atau siklus agar tagihan berikutnya tidak melewati tahun 9999.")
         else {
-            Button(onClick = { renewing = true }, enabled = enabled,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(16.dp),
+            val renew = remember { MutableInteractionSource() }
+            Button(onClick = { tap(); renewing = true }, enabled = enabled, interactionSource = renew,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).pressMotion(renew, enabled), shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onSurface,
                     contentColor = SubscriptionPaper)) {
                 Icon(Icons.Outlined.Check, null, Modifier.size(19.dp))
@@ -230,9 +238,9 @@ private fun SubscriptionActions(
                 AlertDialog(onDismissRequest = { if (enabled) renewing = false },
                     title = { Text(if (first) "Pembayaran sudah dilakukan?" else "Sudah diperpanjang?") },
                     text = { Text("${item.name}\n$note\nTagihan berikutnya ${dateLabel(next)}.", Modifier.verticalScroll(rememberScrollState())) },
-                    dismissButton = { TextButton(onClick = { renewing = false }, enabled = enabled) { Text("Batal") } },
+                    dismissButton = { MotionTextButton(tapSound = true, onClick = { renewing = false }, enabled = enabled) { Text("Batal") } },
                     confirmButton = {
-                        TextButton(enabled = enabled, onClick = {
+                        MotionTextButton(enabled = enabled, onClick = {
                             actions.write(if (existing || item.amount == 0L) "Tagihan diperbarui" else "Pembayaran dicatat", onCommitted = { renewing = false; changed(next) }) { generation ->
                                 renewSubscription(item.id, generation)
                             }
@@ -242,7 +250,9 @@ private fun SubscriptionActions(
         }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        FilledTonalButton(onClick = edit, enabled = enabled, modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+        val change = remember { MutableInteractionSource() }
+        FilledTonalButton(onClick = { tap(); edit() }, enabled = enabled, interactionSource = change,
+            modifier = Modifier.weight(1f).heightIn(min = 44.dp).pressMotion(change, enabled),
             shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.filledTonalButtonColors(
                 containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface),
             contentPadding = PaddingValues(6.dp)) {
@@ -250,6 +260,7 @@ private fun SubscriptionActions(
             Text(" Ubah")
         }
         if (!item.expired(state.today)) {
+            val pause = remember { MutableInteractionSource() }
             FilledTonalButton(onClick = {
                 val message = when {
                     !item.paused -> "Langganan dijeda"
@@ -259,7 +270,8 @@ private fun SubscriptionActions(
                 actions.write(message, onCommitted = { changed(null) }) { generation ->
                     updateSubscription(item.copy(paused = !item.paused), generation)
                 }
-            }, enabled = enabled, modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+            }, enabled = enabled, interactionSource = pause,
+                modifier = Modifier.weight(1f).heightIn(min = 44.dp).pressMotion(pause, enabled),
                 shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface),
                 contentPadding = PaddingValues(6.dp)) {
@@ -267,7 +279,7 @@ private fun SubscriptionActions(
                 Text(if (item.paused) " Aktifkan" else " Jeda")
             }
         }
-        IconButton(onClick = { more = true }, enabled = enabled) { Icon(Icons.Outlined.MoreHoriz, "Opsi lainnya") }
+        MotionIconButton(tapSound = true, onClick = { more = true }, enabled = enabled) { Icon(Icons.Outlined.MoreHoriz, "Opsi lainnya") }
     }
     if (more) AureusSheet(item.name, onDismiss = { more = false }) {
         Note("Mulai ${dateLabel(item.startDate)}")
@@ -277,7 +289,7 @@ private fun SubscriptionActions(
         val rules = state.snapshot.notifications.filter { item.id in it.subscriptionIds }
         if (rules.isNotEmpty()) LedgerRow("Pengingat", subtitle = rules.joinToString("\n") { "H-${it.daysBefore} · ${it.time}" },
             icon = Icons.Outlined.NotificationsNone, onClick = { more = false; reminders() })
-        TextButton(onClick = { more = false; deleting = true }, enabled = enabled) {
+        MotionTextButton(tapSound = true, onClick = { more = false; deleting = true }, enabled = enabled) {
             Icon(Icons.Outlined.DeleteOutline, null, tint = MaterialTheme.colorScheme.error)
             Text(" Hapus langganan", color = MaterialTheme.colorScheme.error)
         }

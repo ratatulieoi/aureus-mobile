@@ -61,18 +61,23 @@ internal class AureusViewModel(application: Application, private val saved: Save
 
     fun dismissFailure() { current = current.copy(failure = null) }
 
-    private fun navigateTo(next: Navigation) {
+    private fun navigateTo(next: Navigation, fromDock: Boolean = false) {
         val old = current.navigation ?: return
         current = current.copy(navigation = next)
         if (old.screenKey != next.screenKey) {
-            val back = next.stack.size < old.stack.size || next.stack.size == old.stack.size && next.tab.ordinal < old.tab.ordinal
-            messages.trySend(Feedback("", if (back) Cue.Back else Cue.Page))
+            val cue = when {
+                fromDock -> Cue.Dock
+                next.stack.size < old.stack.size -> Cue.Back
+                next.stack.size == old.stack.size && next.tab.ordinal < old.tab.ordinal -> Cue.Back
+                else -> Cue.Page
+            }
+            messages.trySend(Feedback("", cue))
         }
     }
 
-    fun select(tab: DockTab) {
+    fun select(tab: DockTab, fromDock: Boolean) {
         val navigation = current.navigation ?: return
-        if (!current.busy) navigateTo(navigation.select(tab))
+        if (!current.busy) navigateTo(navigation.select(tab), fromDock)
     }
 
     /** Bind callbacks to the screen which opened the form, including delayed Android permission results. */
@@ -86,6 +91,11 @@ internal class AureusViewModel(application: Application, private val saved: Save
         }
 
         override fun back() = navigate { this.back() }
+        override fun closeSavedTransaction() {
+            val navigation = current.navigation ?: return
+            // The commit supplies the confirmation sound, so don't also emit a back cue.
+            if (!current.busy && active()) current = current.copy(navigation = navigation.back())
+        }
         override fun open(page: Page) = navigate { this.open(page) }
         override fun entry(request: EntryRequest) = navigate { this.entry(request) }
         override fun showHistory(query: HistoryQuery) = navigate { drill(query, this@AureusViewModel.current.frame.clock.month) }
@@ -127,10 +137,11 @@ internal class AureusViewModel(application: Application, private val saved: Save
         override fun write(
             success: String,
             onCommitted: () -> Unit,
+            transactionSave: Boolean,
             change: suspend LedgerRepository.(String) -> WriteResult,
         ) {
             val generation = origin?.generation ?: return
-            submit(success, generation, onCommitted) { change(generation) }
+            submit(success, generation, onCommitted, transactionSave) { change(generation) }
         }
 
         override fun restore(preview: BackupPreview, expected: LedgerState) =
@@ -140,6 +151,7 @@ internal class AureusViewModel(application: Application, private val saved: Save
             success: String,
             generation: String? = null,
             onCommitted: () -> Unit = {},
+            transactionSave: Boolean = false,
             operation: suspend LedgerRepository.() -> WriteResult,
         ) {
             if (current.busy || !active()) return
@@ -155,7 +167,7 @@ internal class AureusViewModel(application: Application, private val saved: Save
                         if (active()) onCommitted()
                         val after = (frame.ledger as? LedgerState.Ready)?.snapshot
                         if (after != null && (success.isNotEmpty() || before?.soundEnabled != after.soundEnabled)) {
-                            messages.send(feedback(before.takeIf { generation != null }, after, success))
+                            messages.send(feedback(before.takeIf { generation != null }, after, success, transactionSave))
                         }
                     }
                 }

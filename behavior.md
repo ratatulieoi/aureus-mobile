@@ -23,6 +23,11 @@ Berkas di folder tidak terenkripsi. Pilih lokasi pribadi. Salinan di perangkat y
 
 Jika Anda memilih **Hanya di perangkat ini**, menghapus aplikasi atau data aplikasi akan menghapus catatan Anda. Untuk menyimpan salinan di luar aplikasi, buka **Pengaturan > Penyimpanan lokal > Simpan ke folder**. Sebelum menghapus aplikasi, pastikan muncul pesan **Data dan CSV tersimpan di folder.**
 
+Jika folder sudah terhubung, buka **Pengaturan > Penyimpanan lokal**.
+
+- Pilih **Buka CSV** untuk membuka `Transaksi.csv` dari folder aktif dalam mode baca saja. Anda perlu aplikasi pembaca CSV di perangkat.
+- Pilih **Pindah folder** untuk menyinkronkan data ke folder baru. Berkas di folder lama tetap ada.
+
 Jika penyimpanan gagal, periksa ruang kosong dan izin folder. Pilih **Coba lagi** atau **Simpan salinan data**. Jika isi folder berubah di luar Aureus, periksa salinan di folder sebelum mengganti data apa pun.
 
 ### Memulihkan data setelah pemasangan ulang
@@ -42,7 +47,11 @@ Grafik menunjukkan pengeluaran sejak Senin. Ketuk batang untuk melihat nominal p
 
 Ketuk tombol di samping judul grafik untuk melihat kalender pencatatan. Jika Anda mencatat transaksi kemarin pada hari ini, kalender menghitung aktivitas hari ini. Transfer dan perpanjangan otomatis tidak dihitung. Pembayaran langganan yang Anda catat sendiri ikut dihitung.
 
-Jika tidak ada transaksi, Anda bisa menandai hari ini tanpa membuat transaksi Rp0. Anda bisa membatalkan tanda itu. Saat Anda mencatat pemasukan atau pengeluaran, catatan tersebut menggantikan tanda hari ini. Pengingat mencatat pukul 20.00 terpisah dari pengingat langganan.
+Jika tidak ada transaksi, Anda bisa menandai hari ini tanpa membuat transaksi Rp0. Anda bisa membatalkan tanda itu. Saat Anda mencatat pemasukan atau pengeluaran, catatan tersebut menggantikan tanda hari ini.
+
+Di **Pengaturan**, aktifkan **Ingatkan mencatat pukul 20.00**. Pengaturan ini terpisah dari pengingat langganan. Jika kalender belum menunjukkan aktivitas hari ini dan Anda belum menandai hari tanpa transaksi, Aureus menjadwalkan notifikasi Android untuk pukul 20.00 waktu setempat. Android bisa mengirimnya lebih lambat.
+
+Di Android 13 atau lebih baru, ketuk **Izinkan notifikasi** jika tombol itu muncul. Beri izin saat Android memintanya. Jika notifikasi diblokir, pilih **Buka setelan notifikasi**. Aktifkan notifikasi Aureus dan saluran **Pengingat Aureus** jika tersedia.
 
 ## Transaksi, riwayat, dan favorit
 
@@ -84,4 +93,6 @@ Di **Pengaturan > Pengingat langganan**, aktifkan **Ingatkan 2 hari sebelumnya**
 
 Gunakan **Pengaturan > Efek suara** untuk mengatur bunyi di aplikasi. Jika tidak terdengar, periksa volume media perangkat. Anda juga bisa mematikan **Animasi awan**.
 
-Aureus memeriksa informasi versi di GitHub tanpa mengirim data keuangan. Di **Pengaturan > Pembaruan**, Anda bisa mematikan pemeriksaan otomatis atau memeriksa sendiri. Unduhan memerlukan persetujuan Anda. Android meminta konfirmasi sebelum memasang APK.
+Jika **Periksa otomatis** aktif, Aureus memeriksa versi terbaru di GitHub setiap kali Anda membuka aplikasi. Aureus tidak mengirim data keuangan ke GitHub. Jika ada pembaruan, pemberitahuan di aplikasi menampilkan versi dan ukuran unduhan. Ketuk **Unduh sekarang** untuk mulai mengunduh atau **Nanti** untuk menunda sampai Anda membuka Aureus lagi. Android meminta konfirmasi sebelum memasang APK.
+
+Aureus tidak menjadwalkan pemeriksaan pembaruan di latar belakang. Anda tidak perlu memberi izin notifikasi. Di **Pengaturan > Pembaruan**, Anda bisa memeriksa versi secara manual atau mematikan **Periksa otomatis**.

@@ -29,17 +29,13 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -58,7 +54,9 @@ import com.aureus.moneytracking.ui.ScreenState
 import com.aureus.moneytracking.ui.design.InlineError
 import com.aureus.moneytracking.ui.design.PageGutter
 import com.aureus.moneytracking.ui.design.monthLabel
-import com.aureus.moneytracking.ui.home.HomeChoice
+import com.aureus.moneytracking.ui.design.MotionChoice
+import com.aureus.moneytracking.ui.design.MotionIconButton
+import com.aureus.moneytracking.ui.design.MotionTextButton
 import com.aureus.moneytracking.ui.home.Indonesian
 import java.time.YearMonth
 import java.time.format.TextStyle
@@ -123,10 +121,10 @@ internal fun MonthControl(
     var picking by rememberSaveable { mutableStateOf(false) }
     val base = (month ?: current).coerceAtMost(latest)
     Row(if (compact) Modifier else Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        if (!compact) IconButton(onClick = { onMonth(base.minusMonths(1)) }, enabled = base > YearMonth.of(1, 1)) {
+        if (!compact) MotionIconButton(tapSound = true, onClick = { onMonth(base.minusMonths(1)) }, enabled = base > YearMonth.of(1, 1)) {
             Icon(Icons.Outlined.ChevronLeft, "Bulan sebelumnya")
         }
-        TextButton(onClick = { picking = true },
+        MotionTextButton(tapSound = true, onClick = { picking = true },
             modifier = if (compact) Modifier.heightIn(min = 44.dp) else Modifier.weight(1f).heightIn(min = 48.dp),
             contentPadding = PaddingValues(horizontal = if (compact) 4.dp else 12.dp),
             colors = ButtonDefaults.textButtonColors(contentColor = Ink)) {
@@ -134,9 +132,9 @@ internal fun MonthControl(
             Text(month?.let(::monthLabel) ?: "Semua bulan",
                 Modifier.then(if (compact) Modifier else Modifier.weight(1f, fill = false)).padding(horizontal = 3.dp),
                 style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleMedium)
-            Icon(painterResource(R.drawable.glyph_down), null, Modifier.size(if (compact) 14.dp else 24.dp))
+            Icon(painterResource(R.drawable.glyph_down), null, Modifier.size(if (compact) 14.dp else 24.dp).flipWhen(picking))
         }
-        if (!compact) IconButton(onClick = { onMonth(base.plusMonths(1)) }, enabled = base < latest) {
+        if (!compact) MotionIconButton(tapSound = true, onClick = { onMonth(base.plusMonths(1)) }, enabled = base < latest) {
             Icon(Icons.Outlined.ChevronRight, "Bulan berikutnya")
         }
     }
@@ -151,8 +149,10 @@ internal fun MonthControl(
         onDismissRequest = { if (years) years = false else picking = false },
         title = { Text(if (years) "Pilih tahun" else "Pilih bulan") },
         text = {
+            val panel = Modifier.revealPanel(years)
             if (years) {
                 LazyVerticalGrid(
+                    modifier = panel,
                     columns = GridCells.Fixed(3),
                     state = rememberLazyGridState((latest.year - year - 3).coerceAtLeast(0)),
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -160,30 +160,30 @@ internal fun MonthControl(
                 ) {
                     items(latest.year) { index ->
                         val value = latest.year - index
-                        HomeChoice(value.toString(), value == year) {
+                        MotionChoice(value.toString(), value == year) {
                             year = value
                             years = false
                         }
                     }
                 }
             } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                LazyColumn(panel, verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     item {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { year-- }, enabled = year > 1) {
+                            MotionIconButton(tapSound = true, onClick = { year-- }, enabled = year > 1) {
                                 Icon(Icons.Outlined.ChevronLeft, "Tahun sebelumnya")
                             }
-                            TextButton(onClick = { years = true }, modifier = Modifier.weight(1f)) {
+                            MotionTextButton(tapSound = true, onClick = { years = true }, modifier = Modifier.weight(1f)) {
                                 Text(year.toString(), style = MaterialTheme.typography.titleMedium)
                                 Icon(painterResource(R.drawable.glyph_down), "Pilih tahun")
                             }
-                            IconButton(onClick = { year++ }, enabled = year < latest.year) {
+                            MotionIconButton(tapSound = true, onClick = { year++ }, enabled = year < latest.year) {
                                 Icon(painterResource(R.drawable.glyph_right), "Tahun berikutnya")
                             }
                         }
                     }
                     if (onAll != null) item {
-                        HomeChoice("Semua bulan", month == null, Modifier.fillMaxWidth()) {
+                        MotionChoice("Semua bulan", month == null, Modifier.fillMaxWidth()) {
                             picking = false
                             onAll()
                         }
@@ -192,7 +192,7 @@ internal fun MonthControl(
                         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(7.dp)) {
                             repeat(3) { column ->
                                 val value = YearMonth.of(year, row * 3 + column + 1)
-                                if (value <= latest) HomeChoice(
+                                if (value <= latest) MotionChoice(
                                     value.month.getDisplayName(TextStyle.SHORT, Indonesian), month == value, Modifier.weight(1f),
                                 ) { pick(value) }
                                 else Spacer(Modifier.weight(1f))
@@ -201,11 +201,11 @@ internal fun MonthControl(
                     }
                     if (compact) item {
                         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(7.dp)) {
-                            TextButton(onClick = { pick(base.minusMonths(1)) },
+                            MotionTextButton(tapSound = true, onClick = { pick(base.minusMonths(1)) },
                                 enabled = base > YearMonth.of(1, 1), modifier = Modifier.weight(1f)) {
                                 Text("Bulan sebelumnya")
                             }
-                            TextButton(onClick = { pick(base.plusMonths(1)) },
+                            MotionTextButton(tapSound = true, onClick = { pick(base.plusMonths(1)) },
                                 enabled = base < latest, modifier = Modifier.weight(1f)) {
                                 Text("Bulan berikutnya")
                             }
@@ -214,7 +214,7 @@ internal fun MonthControl(
                 }
             }
         },
-        dismissButton = { TextButton(onClick = { pick(current) }, enabled = current <= latest) { Text("Bulan ini") } },
-        confirmButton = { TextButton(onClick = { picking = false }) { Text("Batal") } },
+        dismissButton = { MotionTextButton(tapSound = true, onClick = { pick(current) }, enabled = current <= latest) { Text("Bulan ini") } },
+        confirmButton = { MotionTextButton(tapSound = true, onClick = { picking = false }) { Text("Batal") } },
     )
 }

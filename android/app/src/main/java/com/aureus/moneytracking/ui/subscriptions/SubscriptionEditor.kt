@@ -2,7 +2,8 @@ package com.aureus.moneytracking.ui.subscriptions
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -98,6 +99,7 @@ internal fun SubscriptionEditor(
         icon != original?.icon || manual != (original?.manual ?: false)
     val enabled = !state.busy && generation == state.ready.generation
     val showFirst = original == null && !future && amount != 0L
+    val tap = rememberTapSound()
     EditorSheet(
         title = if (original == null) "Tambah langganan" else "Ubah langganan",
         busy = state.busy, dirty = dirty, valid = enabled && valid, close = close,
@@ -119,7 +121,7 @@ internal fun SubscriptionEditor(
     ) {
         val focus = LocalFocusManager.current
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-            Box(Modifier.clickable(enabled = enabled, role = Role.Button) { focus.clearFocus(); pickingIcon = true }) {
+            Box(Modifier.motionClick(enabled, tapSound = true) { focus.clearFocus(); pickingIcon = true }) {
                 ServiceBadge(name, icon, 50.dp, original?.tone() ?: Color(0xFFFFC582))
                 Icon(Icons.Outlined.Edit, "Pilih ikon layanan", Modifier.align(Alignment.BottomEnd).size(20.dp)
                     .background(MaterialTheme.colorScheme.onSurface, CircleShape).padding(4.dp), tint = Color.White)
@@ -150,26 +152,28 @@ internal fun SubscriptionEditor(
             keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
         )
         SectionLabel("Ulangi setiap")
-        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (preset in presets) Choice("$preset hari", !custom && cycle == preset, enabled) {
-                focus.clearFocus(); custom = false; cycle = preset
+        Column(Modifier.fillMaxWidth().resizePanel(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (preset in presets) Choice("$preset hari", !custom && cycle == preset, enabled) {
+                    focus.clearFocus(); custom = false; cycle = preset
+                }
+                Choice("Lainnya", custom, enabled) { custom = true }
             }
-            Choice("Lainnya", custom, enabled) { custom = true }
+            if (custom) OutlinedTextField(
+                cycle, { cycle = it }, Modifier.fillMaxWidth().revealPanel(Unit), enabled = enabled,
+                label = { Text("Jumlah hari") }, singleLine = true, isError = days == null,
+                supportingText = { Text(if (days == null) "Isi 1 sampai 36.600 hari." else "Berulang setiap $days hari.") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+            )
         }
-        if (custom) OutlinedTextField(
-            cycle, { cycle = it }, Modifier.fillMaxWidth(), enabled = enabled,
-            label = { Text("Jumlah hari") }, singleLine = true, isError = days == null,
-            supportingText = { Text(if (days == null) "Isi 1 sampai 36.600 hari." else "Berulang setiap $days hari.") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
-        )
         Column(Modifier.fillMaxWidth().background(Color(0xFFF1F6FA), RoundedCornerShape(17.dp))
-            .padding(horizontal = 12.dp, vertical = 6.dp)) {
+            .padding(horizontal = 12.dp, vertical = 6.dp).resizePanel()) {
             DayField(if (original == null) "Tagihan pertama" else "Tanggal mulai", startText, state.today, enabled) { startText = it }
             if (original != null && dueText != null) {
                 DayField("Tagihan berikutnya", dueText, original.nextPaymentDate, enabled) { chosenDue = it }
             }
-            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(enabled, role = Role.Button) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).motionClick(enabled, tapSound = true) {
                 focus.clearFocus(); pickingAccount = true
             }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 AwanArt("account-wallet", Modifier.size(24.dp))
@@ -177,12 +181,15 @@ internal fun SubscriptionEditor(
                 Text(account?.name ?: "Pilih akun", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.End)
                 Icon(Icons.Outlined.ChevronRight, null)
             }
-            if (showFirst) Row(
-                Modifier.fillMaxWidth().heightIn(min = 52.dp).toggleable(firstPayment, enabled, Role.Switch) { firstPayment = it },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Catat pembayaran pertama", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                Switch(firstPayment, onCheckedChange = null, enabled = enabled)
+            if (showFirst) {
+                val source = remember { MutableInteractionSource() }
+                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).revealPanel(Unit).pressMotion(source, enabled)
+                    .toggleable(firstPayment, source, LocalIndication.current, enabled, Role.Switch) { tap(); firstPayment = it },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Catat pembayaran pertama", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Switch(firstPayment, onCheckedChange = null, enabled = enabled)
+                }
             }
         }
         if (account == null) InlineError("Akun ini sudah dihapus. Pilih akun lain.")
@@ -208,7 +215,9 @@ internal fun SubscriptionEditor(
         }
     }
     if (pickingIcon) AureusSheet("Ikon layanan", onDismiss = { pickingIcon = false }, footer = {
-        OutlinedButton(onClick = { icon = null; pickingIcon = false }, modifier = Modifier.fillMaxWidth()) { Text("Gunakan inisial") }
+        val source = remember { MutableInteractionSource() }
+        OutlinedButton(onClick = { tap(); icon = null; pickingIcon = false }, interactionSource = source,
+            modifier = Modifier.fillMaxWidth().pressMotion(source)) { Text("Gunakan inisial") }
     }) {
         ArtChooser(icon) { icon = it; pickingIcon = false }
     }
@@ -216,12 +225,14 @@ internal fun SubscriptionEditor(
         state, actions, null, onDismiss = { addingAccount = false }, onCreated = { accountId = it },
     )
     if (pickingAccount) AureusSheet("Akun pembayaran", onDismiss = { pickingAccount = false }) {
-        TextButton(onClick = { pickingAccount = false; addingAccount = true }) { Text("Tambah akun") }
+        MotionTextButton(tapSound = true, onClick = { pickingAccount = false; addingAccount = true }) { Text("Tambah akun") }
         Column(Modifier.selectableGroup()) {
             state.snapshot.accounts.forEach { item ->
                 val selected = accountId == item.id
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected, enabled, Role.RadioButton) {
-                    accountId = item.id; pickingAccount = false
+                val source = remember { MutableInteractionSource() }
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).pressMotion(source, enabled)
+                    .selectable(selected, source, LocalIndication.current, enabled, Role.RadioButton) {
+                    tap(); accountId = item.id; pickingAccount = false
                 }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     RadioButton(selected, onClick = null, enabled = enabled)
                     Text(item.name)
@@ -250,13 +261,19 @@ private fun RowScope.Choice(label: String, selected: Boolean, enabled: Boolean, 
         false -> Color(0xFF154C3C)
         null -> Color(0xFF144D7D)
     }
-    Row(Modifier.weight(1f).clip(shape).background(if (selected) fill else colors.surfaceVariant)
-        .border(1.5.dp, if (selected) edge else Color.Transparent, shape)
-        .selectable(selected, enabled, Role.RadioButton, onClick = select).heightIn(min = 48.dp).padding(3.dp),
+    val source = remember { MutableInteractionSource() }
+    val tap = rememberTapSound()
+    Row(Modifier.weight(1f).pressMotion(source, enabled).clip(shape)
+        .background(selectionColor(if (selected) fill else colors.surfaceVariant))
+        .border(1.5.dp, selectionColor(if (selected) edge else edge.copy(alpha = 0f)), shape)
+        .selectable(selected, source, LocalIndication.current, enabled, Role.RadioButton) {
+            if (!selected) tap()
+            select()
+        }.heightIn(min = 48.dp).padding(3.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
         if (manual != null) AwanArt(modeArt(manual), Modifier.size(24.dp))
         Text(label, style = MaterialTheme.typography.titleSmall,
-            color = if (selected) text else colors.onSurface, textAlign = TextAlign.Center)
+            color = selectionColor(if (selected) text else colors.onSurface), textAlign = TextAlign.Center)
     }
 }
 

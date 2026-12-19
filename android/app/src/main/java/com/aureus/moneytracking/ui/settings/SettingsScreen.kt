@@ -2,8 +2,9 @@ package com.aureus.moneytracking.ui.settings
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -27,7 +28,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.aureus.moneytracking.ui.AppActions
@@ -63,7 +63,9 @@ fun SettingsScreen(state: ScreenState, actions: AppActions) {
                 actions.write("") { setSoundEnabled(value, it) }
             }
             HorizontalDivider()
+            val tap = rememberTapSound()
             PreferenceSwitch("Animasi awan", data.cloudMotion, !state.busy) { value ->
+                tap()
                 actions.write("") { setCloudMotion(value, it) }
             }
             HorizontalDivider()
@@ -78,12 +80,12 @@ internal fun PreferenceHeader(title: String, onBack: () -> Unit, addLabel: Strin
     val width = LocalConfiguration.current.screenWidthDp
     Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 19.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack, modifier = Modifier.size(44.dp).background(Color.White, CircleShape)) {
+        MotionIconButton(onClick = onBack, modifier = Modifier.size(44.dp).background(Color.White, CircleShape)) {
             Icon(painterResource(R.drawable.glyph_back), "Kembali")
         }
         Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineMedium,
             fontSize = (width * .063f).coerceIn(20.25f, 27.75f).sp, lineHeight = 1.17.em, letterSpacing = (-.043).em)
-        if (addLabel != null) IconButton(onClick = { add?.invoke() }, enabled = add != null,
+        if (addLabel != null) MotionIconButton(onClick = { add?.invoke() }, enabled = add != null,
             modifier = Modifier.size(44.dp).background(Color.White, CircleShape)) {
             Icon(painterResource(R.drawable.glyph_plus), addLabel)
         }
@@ -92,7 +94,8 @@ internal fun PreferenceHeader(title: String, onBack: () -> Unit, addLabel: Strin
 
 @Composable
 internal fun PreferencePanel(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(21.dp)).padding(16.dp),
+    val resize = if (motionEnabled()) Modifier.animateContentSize(tween(180)) else Modifier
+    Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(21.dp)).then(resize).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
 }
 
@@ -104,7 +107,7 @@ internal fun PreferenceGroup(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 internal fun Destination(title: String, icon: Int, detail: String? = null, divider: Boolean = true, notice: Boolean = false, open: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = open).padding(vertical = 6.dp),
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).motionClick(onClick = open).padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
         Icon(painterResource(icon), null, Modifier.size(20.dp),
             tint = if (icon == R.drawable.awan_account_wallet) Color.Unspecified else MaterialTheme.colorScheme.primary)
@@ -138,7 +141,7 @@ internal fun FavoritesPage(state: ScreenState, actions: AppActions) {
             state.snapshot.templates.forEach { item ->
                 LedgerRow(item.description, subtitle = rupiah(item.amount), art = categoryArt(state.snapshot, item.category, item.type),
                     onClick = { actions.entry(EntryRequest.Favorite(item.id)) }) {
-                    IconButton(enabled = !state.busy, onClick = {
+                    MotionIconButton(enabled = !state.busy, onClick = {
                         actions.write("Favorit dilepas") { deleteTemplate(item.id, it) }
                     }) { Icon(painterResource(R.drawable.glyph_starred), "Lepas ${item.description} dari favorit", tint = Color.Unspecified) }
                 }
@@ -152,7 +155,9 @@ internal fun FavoritesPage(state: ScreenState, actions: AppActions) {
 internal fun About(version: String, onBack: () -> Unit) {
     val context = LocalContext.current
     var linkError by remember { mutableStateOf(false) }
+    val tap = rememberTapSound()
     fun open(url: String) {
+        tap()
         linkError = try {
             context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
             false

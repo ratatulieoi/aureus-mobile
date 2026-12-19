@@ -25,6 +25,7 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -77,14 +78,23 @@ internal object ReminderCoordinator {
         val repository = LedgerRepositoryFactory.create(context)
         val store = ReminderStateFile(context)
         val alarms = requireNotNull(context.getSystemService(AlarmManager::class.java))
+        var dailyFailure: Exception? = null
         while (true) {
             currentCoroutineContext().ensureActive()
             val ready = repository.state.value as? LedgerState.Ready
                 ?: throw IOException("Buka Aureus dan selesaikan pemulihan sebelum menjadwalkan pengingat.")
+            // Neither reminder should prevent the other from being re-armed after reboot.
+            try {
+                DailyReminder.sync(context, ready)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                dailyFailure = failure
+            }
+            currentCoroutineContext().ensureActive()
             val snapshot = ready.snapshot
             val previous = store.read()
             val state = previous.forGeneration(ready.generation)
-            DailyReminder.sync(context, ready, now, zone)
             val enabled = snapshot.notificationPreferences.enabled
             val allowed = enabled && AndroidReminderScheduler.canNotify(context)
             val planned = if (enabled) {
@@ -115,7 +125,7 @@ internal object ReminderCoordinator {
             if (prepared != previous) store.write(prepared)
             currentCoroutineContext().ensureActive()
             if (repository.state.value !== ready) continue
-            if (!allowed || planned.isEmpty()) return
+            if (!allowed || planned.isEmpty()) break
             channel(context)
             for (entry in planned) {
                 currentCoroutineContext().ensureActive()
@@ -124,8 +134,10 @@ internal object ReminderCoordinator {
                 // Inexact by design. Doze and vendor power policies can delay delivery.
                 alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, entry.reminder.at.toEpochMilli(), operation)
             }
-            if (repository.state.value === ready) return
+            if (repository.state.value === ready) break
         }
+        currentCoroutineContext().ensureActive()
+        dailyFailure?.let { throw it }
     }
 
     @SuppressLint("MissingPermission") // canNotify checks POST_NOTIFICATIONS without requesting it.
