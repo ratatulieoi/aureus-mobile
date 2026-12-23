@@ -103,7 +103,8 @@ jobs:
         env:
           ORG_GRADLE_PROJECT_AUREUS_VERSION_NAME: ${{ steps.version.outputs.version_name }}
           ORG_GRADLE_PROJECT_AUREUS_VERSION_CODE: ${{ steps.version.outputs.version_code }}
-        run: ./gradlew --no-daemon testReleaseUnitTest lintRelease assembleRelease processReleaseMainManifest
+        # Release lint and DEX packaging can run concurrently in the Gradle JVM.
+        run: ./gradlew --no-daemon --stacktrace -Dorg.gradle.jvmargs=-Xmx3g testReleaseUnitTest lintRelease assembleRelease processReleaseMainManifest
 
       - name: Assert merged release manifest security policy
         run: node scripts/assert-merged-manifest.mjs android/app/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml release
