@@ -8,6 +8,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -43,7 +44,7 @@ internal fun Modifier.captureScreen(backdrop: Backdrop?): Modifier {
         }
 }
 
-/** The selection refracts the already frosted bar and the sharp tab row, not a second blur of the page. */
+/** The page stays frosted. Only the raised lens rim refracts the dock artwork. */
 @Composable
 internal fun Modifier.glass(
     backdrop: Backdrop?,
@@ -77,7 +78,7 @@ private fun Modifier.drawGlass(
         val filter = if (!button && strip != null && Build.VERSION.SDK_INT >= 33) SelectionFilter(density) else null
         val bar = filter?.let { obtainGraphicsLayer() }
         val moving = filter?.let { obtainGraphicsLayer() }
-        val mask = Path()
+        val edge = Path().apply { fillType = PathFillType.EvenOdd }
         var recordedDelta = Offset.Unspecified
         onDrawWithContent {
             val sampled = strip != null && backdrop != null && drawContext.canvas.nativeCanvas.isHardwareAccelerated
@@ -105,43 +106,43 @@ private fun Modifier.drawGlass(
             val pill = state?.bounds
             val lift = if (sampled && filter != null) state?.lift ?: 0f else 0f
             drawRoundRect(Color(0x1A224664), Offset(0f, 2.dp.toPx()), size, CornerRadius(radius))
-            fun DrawScope.surface() {
+            fun DrawScope.drawBar() {
                 if (sampled) {
                     scale(1f / GlassScale, pivot = Offset.Zero) {
                         translate(-margin, -margin) { drawLayer(strip) }
                     }
                 }
                 drawRect(tint)
+                if (pill != null) {
+                    val blue = Color(0x9258B7FF)
+                    drawRoundRect(blue.copy(alpha = blue.alpha * (1f - lift)), pill.topLeft, pill.size,
+                        CornerRadius(pill.size.minDimension / 2f))
+                }
+                this@onDrawWithContent.drawContent()
             }
             clipPath(shape) {
-                if (pill != null) {
-                    val corner = CornerRadius(pill.size.minDimension / 2f)
-                    fun DrawScope.drawBar() {
-                        surface()
-                        drawRoundRect(Color(0x9258B7FF).let { it.copy(alpha = it.alpha * (1f - lift)) },
-                            pill.topLeft, pill.size, corner)
-                        this@onDrawWithContent.drawContent()
-                    }
-                    if (lift > .01f && filter != null && bar != null && moving != null && Build.VERSION.SDK_INT >= 33) {
-                        // Only a raised lens needs a second copy of the composite.
-                        bar.record { drawBar() }
-                        drawLayer(bar)
-                        val effect = filter.effect(pill.size, lift)
-                        if (effect != null) {
-                            moving.renderEffect = effect
-                            moving.record(IntSize(pill.width.roundToInt().coerceAtLeast(1), pill.height.roundToInt().coerceAtLeast(1))) {
-                                translate(-pill.left, -pill.top) { drawLayer(bar) }
-                            }
-                            mask.reset()
-                            mask.addRoundRect(RoundRect(pill, corner))
-                            clipPath(mask) { translate(pill.left, pill.top) { drawLayer(moving) } }
+                if (pill != null && lift > .01f && filter != null && bar != null && moving != null && Build.VERSION.SDK_INT >= 33) {
+                    bar.record { drawBar() }
+                    drawLayer(bar)
+                    val effect = filter.effect(pill.size, lift)
+                    if (effect != null) {
+                        // Align the texture to pixels, but keep the clip on the animated glass boundary.
+                        val x = pill.left.roundToInt().toFloat()
+                        val y = pill.top.roundToInt().toFloat()
+                        moving.renderEffect = effect
+                        moving.record(IntSize(ceil(pill.width).toInt().coerceAtLeast(1), ceil(pill.height).toInt().coerceAtLeast(1))) {
+                            translate(-x, -y) { drawLayer(bar) }
                         }
-                    } else drawBar()
-                    rim(pill, corner.x, selected = true, shine = true)
-                } else {
-                    surface()
-                    this@onDrawWithContent.drawContent()
-                }
+                        // The center already contains the sharp icon. Never replace it with a resampled copy.
+                        val inset = filter.edgeWidth(lift)
+                        val corner = pill.size.minDimension / 2f
+                        edge.rewind()
+                        edge.addRoundRect(RoundRect(pill, CornerRadius(corner)))
+                        if (inset < corner) edge.addRoundRect(RoundRect(pill.deflate(inset), CornerRadius(corner - inset)))
+                        clipPath(edge) { translate(x, y) { drawLayer(moving) } }
+                    }
+                } else drawBar()
+                if (pill != null) rim(pill, pill.size.minDimension / 2f, selected = true, shine = true)
                 rim(bounds, radius, selected = false, shine = button)
             }
         }

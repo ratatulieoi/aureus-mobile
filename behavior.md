@@ -34,10 +34,11 @@ Jika penyimpanan gagal, periksa ruang kosong dan izin folder. Pilih **Coba lagi*
 
 1. Di layar sambutan, pilih **Buka data dari folder**. Pilih folder yang berisi `Data.aureus`.
 2. Bandingkan jumlah transaksi, akun, dan langganan di berkas dengan data di perangkat. Periksa tanggal transaksi terakhir.
-3. Pilih **Buka data ini**, lalu **Ya, ganti semua data** hanya jika isinya benar. Pemulihan mengganti semua data di perangkat. Aureus tidak menggabungkan kedua salinan.
-4. Periksa **Pengaturan > Pengingat langganan**. Pemulihan menonaktifkan pengiriman pengingat langganan. Aktifkan lagi jika diperlukan.
+3. Jika isinya benar, pilih **Buka data ini**. Pemulihan mengganti semua data di perangkat. Aureus tidak menggabungkan kedua salinan.
+4. Geser tombol panah sampai ujung lalu lepaskan. Jika Anda tidak bisa menggeser, pilih **Gunakan tombol**, centang pernyataan, lalu pilih **Ya, ganti semua data**.
+5. Periksa **Pengaturan > Pengingat langganan**. Pemulihan menonaktifkan pengiriman pengingat langganan. Aktifkan lagi jika diperlukan.
 
-Jika Anda hanya memiliki berkas `Data.aureus`, buka **Pengaturan > Penyimpanan lokal > Pemulihan data > Pilih berkas cadangan**. Periksa isinya sebelum memilih **Pulihkan cadangan**. Setelah itu, pilih kembali folder penyimpanan. Aureus menerima berkas cadangan format `7.0` hingga 16 MiB. CSV tidak dapat memulihkan data.
+Jika Anda hanya memiliki berkas `Data.aureus`, buka **Pengaturan > Penyimpanan lokal > Pemulihan data > Pilih berkas cadangan**. Periksa isinya sebelum memilih **Pulihkan cadangan**. Konfirmasi seperti pada langkah 4. Setelah itu, pilih kembali folder penyimpanan. Aureus menerima berkas cadangan format `7.0` hingga 16 MiB. CSV tidak dapat memulihkan data.
 
 ## Beranda dan kebiasaan mencatat
 
@@ -55,15 +56,17 @@ Di Android 13 atau lebih baru, ketuk **Izinkan notifikasi** jika tombol itu munc
 
 ## Transaksi, riwayat, dan favorit
 
-Gunakan **Tambah transaksi** untuk memilih pemasukan, pengeluaran, atau transfer. Tanggal awal selalu hari ini. Anda dapat memilih tanggal yang sudah lewat. Jika catatan transaksi baru kosong, Aureus memakai nama kategori atau keterangan transfer. Ketuk **X** atau tekan **Kembali** untuk menutup formulir tanpa menyimpan. Jika papan ketik atau panel pilihan terbuka, **Kembali** menutupnya terlebih dahulu.
+Ketuk **+** untuk mengetik atau tahan **+** untuk mendikte. Keduanya membuka pilihan **Pengeluaran**, **Pemasukan**, dan **Transfer**. Jika Anda menahan **+**, mikrofon baru aktif setelah Anda memilih pengeluaran atau pemasukan. Transfer selalu diisi secara manual.
 
-Nominal transaksi dan anggaran harus berupa rupiah bulat dari Rp1 sampai Rp999.999.999.999.999. Biaya transfer dan langganan boleh Rp0. Nama akun, kategori, dan langganan paling panjang 100 karakter. Catatan paling panjang 500 karakter.
+Tanggal awal selalu hari ini. Anda dapat memilih tanggal yang sudah lewat. Jika catatan transaksi baru kosong, Aureus memakai nama kategori atau keterangan transfer. Ketuk **X** atau tekan **Kembali** untuk menutup formulir tanpa menyimpan. Jika papan ketik atau panel pilihan terbuka, **Kembali** menutupnya terlebih dahulu.
+
+Aureus menambahkan titik pemisah ribuan saat Anda mengetik. Misalnya, `125000` tampil sebagai `125.000`. Nominal transaksi dan anggaran harus berupa rupiah bulat dari Rp1 sampai Rp999.999.999.999.999. Biaya transfer dan langganan boleh Rp0. Nama akun, kategori, dan langganan paling panjang 100 karakter. Catatan paling panjang 500 karakter.
 
 Kalkulator menerima hingga 128 karakter. Perkalian dan pembagian didahulukan. Contoh, `10.000 + 2 × 5.000` menghasilkan Rp20.000. Aureus tidak membulatkan hasil pecahan. Perbaiki hitungan yang belum selesai atau pembagian dengan nol sebelum menyimpan.
 
-Untuk mendikte, tahan kategori atau ketuk mikrofon. Mulai bicara saat muncul **Sedang mendengarkan**. Ketuk tombol berhenti atau tunggu sampai Aureus selesai memproses suara. Layanan pengenal ucapan Android dapat mengirim audio ke penyedia layanan. Periksa nominal dan catatan sebelum menyimpan. Anda tetap bisa mengetik jika tidak memberi izin mikrofon.
+Untuk mendikte pengeluaran atau pemasukan, Anda juga bisa menahan kategori atau mengetuk mikrofon di samping bintang pada kolom catatan. Mulai bicara saat muncul **Sedang mendengarkan**. Jika layanan pengenal ucapan melaporkan tingkat suara, grafik kecil mengikuti suara Anda. Ketuk tombol berhenti atau tunggu sampai Aureus selesai memproses suara. Layanan pengenal ucapan Android dapat mengirim audio ke penyedia layanan. Periksa nominal dan catatan sebelum menyimpan. Anda tetap bisa mengetik jika tidak memberi izin mikrofon.
 
-Di **Riwayat**, cari catatan, kategori, atau akun. Gabungkan pencarian dengan filter bulan, jenis, kategori, dan akun. Ketuk transaksi untuk mengubah, menghapus, mengulang, atau menyimpannya sebagai favorit. Favorit dan **Gunakan lagi** membuka isian baru. Keduanya tidak langsung membuat transaksi.
+Di **Riwayat**, cari catatan, kategori, atau akun. Gabungkan pencarian dengan filter bulan, jenis, kategori, dan akun. Ketuk transaksi untuk mengubah, menghapus, atau menyimpannya sebagai favorit. Ketuk favorit di **Catat cepat** untuk membuka formulir yang sudah terisi. Periksa isinya, lalu ketuk **Simpan** untuk mencatat transaksi baru.
 
 Di **Pengaturan > Kategori**, Anda bisa menambah kategori, memilih ikon, dan mengubah nama. Hapus anggaran terkait sebelum menghapus kategorinya. Periksa jumlah transaksi yang terdampak sebelum mengonfirmasi.
 
@@ -77,17 +80,17 @@ Transfer harus memakai dua akun berbeda. Transfer Rp100.000 dengan biaya Rp2.500
 
 Anggaran berulang per kategori pengeluaran. Pilih tanggal awal 1 sampai 31. Jika tanggal itu tidak ada, Aureus memakai hari terakhir bulan tersebut. Misalnya, dengan tanggal awal 31, siklus Februari 2024 berlangsung dari 29 Februari sampai 30 Maret. Sisa negatif berarti pengeluaran melebihi anggaran.
 
-Di **Laporan**, pilih bulan kalender. Ketuk nominal kategori untuk melihat rincian atau ketuk nama kategorinya untuk membuka Riwayat. **Ekspor CSV** menyimpan atau membagikan laporan bulan yang dipilih. Tanggal awal anggaran tidak mengubah periode laporan.
+Di **Laporan**, pilih bulan kalender. Grafik lingkaran mulai dalam mode **3D**. Ketuk tombol **3D** atau **2D** untuk beralih tampilan. Aureus mengingat pilihan terakhir Anda. Ketuk bagian grafik atau nominal kategori untuk melihat rincian. Ketuk nama kategori untuk membuka Riwayat. **Ekspor CSV** menyimpan atau membagikan laporan bulan yang dipilih. Tanggal awal anggaran tidak mengubah periode laporan.
 
 ## Langganan dan pengingat
 
-Pilih akun, biaya, tanggal mulai, dan siklus 1 sampai 36.600 hari. Jika tanggal mulai belum tiba, Aureus tidak mencatat pembayaran saat Anda menyimpan langganan. Aureus hanya mencatat pengeluaran. Aplikasi tidak mengirim uang ke penyedia layanan.
+Pilih akun, biaya, tanggal mulai, dan siklus 1 sampai 36.600 hari. Jika tanggal mulai belum tiba, Aureus tidak mencatat pembayaran saat Anda menyimpan langganan.
 
 - Untuk perpanjangan manual, konfirmasikan pembayaran setelah Anda membayar. Aureus menghitung jatuh tempo berikutnya dari hari ini atau tanggal jatuh tempo, mana yang lebih akhir.
 - Untuk perpanjangan otomatis, Aureus mencatat tagihan yang sudah jatuh tempo saat memeriksa jadwal. Pemeriksaan ulang tidak menggandakan tagihan. Langganan gratis tetap maju tanpa transaksi Rp0. Jika lebih dari 1.000 siklus tertunggak, periksa tanggal dan siklusnya. Aureus tidak mencatat sebagian tagihan.
-- Jika Anda menjeda langganan otomatis lalu mengaktifkannya kembali, Aureus melewati siklus selama jeda. Menghapus langganan tidak menghapus riwayat pembayaran atau membatalkan layanan di penyedia.
+- Jika Anda menjeda langganan otomatis lalu mengaktifkannya kembali, Aureus melewati siklus selama jeda. Riwayat pembayaran tetap tersimpan setelah Anda menghapus langganan.
 
-Di **Pengaturan > Pengingat langganan**, aktifkan **Ingatkan 2 hari sebelumnya** untuk menerima pengingat pukul 09.00 waktu setempat. Jadwal khusus menggantikan waktu tersebut untuk langganan yang dipilih. Android 13 atau lebih baru memerlukan izin notifikasi. Android dapat menunda pengiriman. Isi notifikasi bisa terlihat di layar terkunci.
+Di **Pengaturan > Pengingat langganan**, aktifkan **Ingatkan 2 hari sebelumnya** untuk menerima pengingat pukul 09.00 waktu setempat. Jadwal khusus menggantikan waktu tersebut untuk langganan yang dipilih. Di editor pengingat, periksa ikon dan jumlah langganan di **Pilih langganan**. Geser penggaris waktu atau ketuk **Waktu** untuk memilih jam dan menit. Android 13 atau lebih baru memerlukan izin notifikasi. Android dapat menunda pengiriman. Isi notifikasi bisa terlihat di layar terkunci.
 
 ## Suara dan pembaruan
 

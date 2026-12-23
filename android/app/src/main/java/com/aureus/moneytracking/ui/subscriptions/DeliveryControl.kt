@@ -99,7 +99,8 @@ internal fun DeliveryControl(state: ScreenState, actions: AppActions, daily: Boo
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        PreferenceSwitch(if (daily) "Ingatkan mencatat pukul 20.00" else "Ingatkan 2 hari sebelumnya", enabled, available) {
+        PreferenceSwitch(if (daily) "Ingatkan mencatat pukul 20.00" else "Ingatkan 2 hari sebelumnya",
+            enabled, available, feedbackOnCommit = true) {
             if (it) enable() else save(false, state.ready.generation)
         }
         if (requestedFor != null) Note("Menunggu izin Android")

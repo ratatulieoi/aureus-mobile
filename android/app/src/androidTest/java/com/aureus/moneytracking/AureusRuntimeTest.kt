@@ -158,6 +158,7 @@ class AureusRuntimeTest {
         tab("Riwayat")
         checkHistory()
         tap("Tambah transaksi")
+        scroll(hasText("Pengeluaran") and hasAnyAncestor(isPopup()) and hasClickAction()).performClick()
         tap("Semua kategori")
         scroll(hasText("Transportasi") and hasAnyAncestor(isDialog()) and hasClickAction()).performClick()
         keys("9", "8", "7", "000")
@@ -180,6 +181,7 @@ class AureusRuntimeTest {
 
     private fun addAndDeleteTemporaryExpense() {
         tap("Tambah transaksi")
+        scroll(hasText("Pengeluaran") and hasAnyAncestor(isPopup()) and hasClickAction()).performClick()
         tap("Semua kategori")
         scroll(hasText("Belanja") and hasAnyAncestor(isDialog()) and hasClickAction()).performClick()
         keys("7", "000")

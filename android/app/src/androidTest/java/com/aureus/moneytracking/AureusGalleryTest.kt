@@ -132,6 +132,7 @@ class AureusGalleryTest {
         tab("Riwayat")
         visible(hasTestTag("history.search"))
         tap("Tambah transaksi")
+        scroll(hasText("Pengeluaran") and hasAnyAncestor(isPopup()) and hasClickAction()).performClick()
         tap("Semua kategori")
         scroll(hasText("Transportasi") and hasAnyAncestor(isDialog()) and hasClickAction()).performClick()
         keys("9", "8", "7", "000")
@@ -139,16 +140,17 @@ class AureusGalleryTest {
     }
 
     @Test fun entry() = gallery {
-        tab("Riwayat"); tap("Tambah transaksi"); visible(hasText("Catat transaksi")); shot("entry-new")
+        tab("Riwayat"); tap("Tambah transaksi"); scroll(hasText("Pengeluaran") and hasAnyAncestor(isPopup()) and hasClickAction()).performClick()
+        visible(hasText("Catat transaksi")); shot("entry-new")
         tap("Semua kategori"); visible(hasText("Kelola kategori")); shot("entry-category-picker")
         scroll(hasText("Transportasi") and hasAnyAncestor(isDialog()) and hasClickAction()).performClick(); keys("1", "8", "000"); shot("entry-expense")
         keyboard("entry-keyboard", "entry-keyboard-dismissed")
         scroll(hasText("Hari ini"))
         tap("Hari ini"); visible(hasText("Tanggal transaksi") and isHeading()); shot("entry-date-picker"); back(hasText("Tanggal transaksi") and isHeading(), hasText("Catat transaksi"))
         tap("Utama"); visible(hasText("Kelola akun")); shot("entry-account-picker"); back(hasText("Kelola akun"), hasText("Catat transaksi"))
-        scroll(hasContentDescription("Gunakan lagi")).performClick(); visible(hasText("Gunakan transaksi sebelumnya")); shot("entry-reuse"); back(hasText("Gunakan transaksi sebelumnya"), hasText("Catat transaksi"))
         device.pressBack(); visible(hasText("Riwayat") and isSelected()); shot("entry-discard")
-        tap("Tambah transaksi"); tap("Pemasukan"); tap("Semua kategori"); scroll(hasText("Gaji") and hasAnyAncestor(isDialog()) and hasClickAction()).performClick()
+        tap("Tambah transaksi"); scroll(hasText("Pemasukan") and hasAnyAncestor(isPopup()) and hasClickAction()).performClick()
+        tap("Semua kategori"); scroll(hasText("Gaji") and hasAnyAncestor(isDialog()) and hasClickAction()).performClick()
         keys("5", "000", "000"); shot("entry-income")
     }
 

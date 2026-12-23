@@ -125,13 +125,14 @@ internal fun ReportsScreen(
     var selected by rememberSaveable(month) { mutableStateOf<String?>(null) }
     var detail by rememberSaveable(month) { mutableStateOf<String?>(null) }
     var csv by rememberSaveable { mutableStateOf(false) }
+    val tick = rememberSwitchSound()
     fun switch() {
-        tap()
+        tick()
         type = if (type == EXPENSE) INCOME else EXPENSE
         selected = null
     }
     fun select(name: String) {
-        tap()
+        tick()
         selected = name.takeUnless { it == selected }
     }
     fun drill(name: String) {
@@ -251,7 +252,7 @@ private fun ReportTotals(report: MonthReport) {
     Column(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             SectionLabel("Arus kas", Modifier.weight(1f))
-            Text("${report.count} transaksi", style = MaterialTheme.typography.bodySmall)
+            RollingText("${report.count} transaksi", style = MaterialTheme.typography.bodySmall)
         }
         for (type in listOf(INCOME, EXPENSE)) {
             val income = type == INCOME
@@ -269,7 +270,7 @@ private fun ReportTotals(report: MonthReport) {
                 style = MaterialTheme.typography.titleLarge.copy(fontSize = 15.sp))
         }
         report.previousNet?.let { previous ->
-            Text("Bulan sebelumnya: ${rupiah(previous, signed = true)}", style = MaterialTheme.typography.bodySmall,
+            RollingText("Bulan sebelumnya: ${rupiah(previous, signed = true)}", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (report.hasTransfers) Text("Hanya biaya transfer yang dihitung sebagai pengeluaran.",

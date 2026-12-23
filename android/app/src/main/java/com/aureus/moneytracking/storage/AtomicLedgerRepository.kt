@@ -16,8 +16,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-internal class AtomicLedgerRepository(private val files: LedgerFiles) : LedgerRepository {
-    constructor(context: Context) : this(LedgerFiles(File(context.noBackupFilesDir, "aureus")))
+internal class AtomicLedgerRepository(
+    private val files: LedgerFiles,
+    private val initialLedger: () -> LedgerSnapshot = ::emptyLedger,
+) : LedgerRepository {
+    constructor(context: Context) : this(
+        LedgerFiles(File(context.noBackupFilesDir, "aureus")),
+        { (context as? InitialLedgerProvider)?.initialLedger() ?: emptyLedger() },
+    )
 
     private val mutex = Mutex()
     private val mutableState = MutableStateFlow<LedgerState>(LedgerState.Loading)
@@ -41,7 +47,7 @@ internal class AtomicLedgerRepository(private val files: LedgerFiles) : LedgerRe
                     publish(saved)
                 }
                 initial.established || initial.ledger != null -> throw IOException()
-                foreground -> commit(NativeLedger(emptyLedger()))
+                foreground -> commit(NativeLedger(initialLedger()))
                 else -> recovery("Buka Aureus untuk menyiapkan data perangkat.")
             }
         } catch (error: CancellationException) {

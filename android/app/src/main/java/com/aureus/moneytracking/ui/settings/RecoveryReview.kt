@@ -92,20 +92,24 @@ internal fun PreviewPage(
             onDismissRequest = { confirming = false },
             title = { Text("Ganti semua data?") },
             text = {
-                Text(
-                    "Semua data Aureus saat ini akan diganti dengan isi cadangan. Pengingat langganan akan dinonaktifkan. Tindakan ini tidak bisa dibatalkan.",
+                Column(
                     Modifier.verticalScroll(rememberScrollState()),
-                )
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        "Semua data Aureus saat ini akan diganti dengan isi cadangan. Pengingat langganan akan dinonaktifkan. Tindakan ini tidak bisa dibatalkan.",
+                    )
+                    SlideConfirm(
+                        enabled = !busy,
+                        onConfirmed = {
+                            confirming = false
+                            if (openFolder == null) actions.restore(preview, expected) else openFolder()
+                        },
+                    )
+                }
             },
-            dismissButton = { MotionTextButton(onClick = { tap(); confirming = false }) { Text("Batal") } },
             confirmButton = {
-                MotionTextButton(
-                    enabled = !busy,
-                    onClick = {
-                        confirming = false
-                        if (openFolder == null) actions.restore(preview, expected) else openFolder()
-                    },
-                ) { Text("Ya, ganti semua data", color = MaterialTheme.colorScheme.error) }
+                MotionTextButton(onClick = { tap(); confirming = false }, enabled = !busy) { Text("Batal") }
             },
         )
     }

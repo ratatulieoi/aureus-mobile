@@ -32,12 +32,21 @@ android {
     sourceSets.main.assets.setSrcDirs([])
 
     buildTypes {
+        demo {
+            initWith debug
+            matchingFallbacks = ['debug']
+        }
         release {
             minifyEnabled = false
             shrinkResources = false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
+}
+
+// Keep sample data in its own Android sandbox. Debug and release retain the upgrade identity.
+androidComponents.onVariants(androidComponents.selector().withBuildType('demo')) { variant ->
+    variant.applicationId.set('com.aureus.moneytracking.demo')
 }
 
 // A local, untracked config.xml must not enter the APK.

@@ -54,11 +54,13 @@ internal class SelectionFilter(private val density: Float) {
     private var lastLift = 0f
     private var lastEffect: ComposeEffect? = null
 
+    fun edgeWidth(lift: Float): Float = 12f * density * lift
+
     fun effect(size: Size, lift: Float): ComposeEffect? {
         // Translation is applied to the layer, not to the shader uniforms.
         if (size == lastSize && lift == lastLift) return lastEffect
         val effect = shader?.refract(
-            size, size.minDimension / 2f, 0f, 12f * density * lift, 14f * density * lift, depth = false,
+            size, size.minDimension / 2f, 0f, edgeWidth(lift), 5f * density * lift, depth = false,
         )?.asComposeRenderEffect() ?: return null
         lastSize = size
         lastLift = lift

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -17,12 +18,16 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.aureus.moneytracking.contract.AppNotification
 import com.aureus.moneytracking.contract.NotificationDraft
 import com.aureus.moneytracking.contract.Subscription
@@ -54,7 +59,7 @@ fun RemindersScreen(state: ScreenState, actions: AppActions) = key(state.ready.g
         items(rules, key = { it.id }) { rule ->
             val count = rule.subscriptionIds.size
             LedgerRow(
-                title = "H-${rule.daysBefore} · ${rule.time}",
+                title = "H-${groupDigits(rule.daysBefore.toString())} · ${rule.time}",
                 subtitle = "${rule.title}\n" + if (count == 0) "Pilih langganan" else "$count langganan",
                 onClick = { tap(); editing = rule.id },
                 modifier = Modifier.padding(top = 4.dp),
@@ -62,7 +67,7 @@ fun RemindersScreen(state: ScreenState, actions: AppActions) = key(state.ready.g
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     MotionTextButton(tapSound = true, onClick = { editing = rule.id }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Ubah") }
                     MotionIconButton(tapSound = true, onClick = { deleting = rule.id }, enabled = !state.busy) {
-                        Icon(Icons.Outlined.DeleteOutline, "Hapus pengingat ${rule.title}, H-${rule.daysBefore} pukul ${rule.time}", tint = MaterialTheme.colorScheme.error)
+                        Icon(Icons.Outlined.DeleteOutline, "Hapus pengingat ${rule.title}, H-${groupDigits(rule.daysBefore.toString())} pukul ${rule.time}", tint = MaterialTheme.colorScheme.error)
                     }
                 }
             }
@@ -77,7 +82,7 @@ fun RemindersScreen(state: ScreenState, actions: AppActions) = key(state.ready.g
         val close = { deleting = null }
         ConfirmRemoval(
             title = "Hapus pengingat?",
-            detail = "${rule.title}\nH-${rule.daysBefore} pukul ${rule.time}\n\nAureus akan menghapus jadwal ini untuk semua langganan yang dipilih. Langganan dan transaksi tetap tersimpan.",
+            detail = "${rule.title}\nH-${groupDigits(rule.daysBefore.toString())} pukul ${rule.time}\n\nAureus akan menghapus jadwal ini untuk semua langganan yang dipilih. Langganan dan transaksi tetap tersimpan.",
             busy = state.busy, dismiss = close,
         ) {
             actions.write("Pengingat dihapus", onCommitted = close) { generation -> deleteNotification(rule.id, generation) }
@@ -130,9 +135,9 @@ private fun ReminderEditor(state: ScreenState, actions: AppActions, original: Ap
                 subtitle = if (selected.isEmpty()) "Belum ada yang dipilih. Pengingat belum akan dikirim."
                     else "${selected.size} langganan dipilih",
                 onClick = if (enabled) ({ tap(); focus.clearFocus(); assigning = true }) else null,
-            ) { Icon(Icons.Outlined.ChevronRight, null) }
+            ) { AssignmentPreview(state.snapshot.subscriptions, selected) }
         }
-        OutlinedTextField(
+        RollingNumberField(
             days, { days = it }, Modifier.fillMaxWidth(), enabled = enabled,
             label = { Text("Hari lebih awal") }, singleLine = true, isError = before == null,
             supportingText = {
@@ -147,8 +152,8 @@ private fun ReminderEditor(state: ScreenState, actions: AppActions, original: Ap
         )
         TimeField(time, enabled) { time = it }
         if (before != null) {
-            val whenDue = if (before == 0) "Pada hari jatuh tempo" else "$before hari sebelum jatuh tempo"
-            Text("$whenDue, pukul $time waktu setempat.", style = MaterialTheme.typography.titleSmall)
+            val whenDue = if (before == 0) "Pada hari jatuh tempo" else "${groupDigits(before.toString())} hari sebelum jatuh tempo"
+            RollingText("$whenDue, pukul $time waktu setempat.", style = MaterialTheme.typography.titleSmall)
         }
         OutlinedTextField(
             title, { title = it }, Modifier.fillMaxWidth(), enabled = enabled,
@@ -168,10 +173,56 @@ private fun ReminderEditor(state: ScreenState, actions: AppActions, original: Ap
         }
         if (!state.snapshot.notificationPreferences.enabled) Note("Pengiriman dijeda. Menyimpan jadwal tidak mengaktifkan notifikasi.")
     }
-    if (assigning) {
+    if (assigning && enabled) {
         AssignmentPicker(state.snapshot.subscriptions, selected, close = { assigning = false }) {
             assignments = it
             assigning = false
+        }
+    }
+}
+
+@Composable
+private fun AssignmentPreview(subscriptions: List<Subscription>, selected: List<String>) {
+    val colors = MaterialTheme.colorScheme
+    val size = with(LocalDensity.current) { 25.sp.toDp().coerceAtLeast(34.dp) }
+    val shape = RoundedCornerShape(size * .35f)
+    val frame = Modifier.background(colors.surfaceContainerLow, RoundedCornerShape(size * .35f + 2.dp)).padding(2.dp)
+    BoxWithConstraints {
+        // Leave room for the chevron and a count that grows with the user's font size.
+        val limit = when {
+            maxWidth < size * 4 -> 1
+            maxWidth < size * 5 -> 2
+            else -> 3
+        }
+        val preview = remember(subscriptions, selected, limit) {
+            selected.take(limit).mapNotNull { id -> subscriptions.firstOrNull { it.id == id } }
+        }
+        val more = selected.size - preview.size
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (preview.isNotEmpty()) {
+                Row(
+                    Modifier.weight(1f, fill = false).clearAndSetSemantics {
+                        stateDescription = preview.joinToString { it.name } + if (more > 0) " dan $more lainnya" else ""
+                    },
+                    horizontalArrangement = Arrangement.spacedBy(-size * .3f),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    preview.forEach { item ->
+                        key(item.id) {
+                            Box(Modifier.revealPanel(item.id).then(frame)) {
+                                ServiceBadge(item.name, item.icon, size, item.tone())
+                            }
+                        }
+                    }
+                    if (more > 0) {
+                        Box(frame.background(colors.secondaryContainer, shape).sizeIn(minWidth = size, minHeight = size)
+                            .padding(horizontal = 7.dp), contentAlignment = Alignment.Center) {
+                            RollingText("+$more", style = MaterialTheme.typography.labelMedium, color = colors.onSecondaryContainer)
+                        }
+                    }
+                }
+            }
+            Icon(Icons.Outlined.ChevronRight, null)
         }
     }
 }

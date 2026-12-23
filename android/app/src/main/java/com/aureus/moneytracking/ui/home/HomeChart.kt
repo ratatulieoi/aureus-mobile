@@ -19,17 +19,23 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
@@ -40,6 +46,7 @@ import com.aureus.moneytracking.ui.design.*
 import java.math.BigInteger
 import java.time.LocalDate
 import java.time.YearMonth
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -75,7 +82,7 @@ internal fun SummaryChart(state: ScreenState, actions: AppActions, data: HomeDat
                         Column(Modifier.fillMaxWidth().background(HomePaper, RoundedCornerShape(20.dp))
                             .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)) {
                             Row(Modifier.padding(start = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(monthLabel(month), Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                                RollingText(monthLabel(month), Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
                                     style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold,
                                     color = MaterialTheme.colorScheme.onSurface)
                                 MotionIconButton(tapSound = true, onClick = { go(pager.currentPage - 1) }, enabled = pager.currentPage > 0,
@@ -112,16 +119,27 @@ private fun WeekChart(today: LocalDate, spending: List<BigInteger>, hidden: Bool
     var focus by rememberSaveable { mutableIntStateOf(-1) }
     val monday = today.minusDays(today.dayOfWeek.value - 1L)
     val high = spending.max().coerceAtLeast(BigInteger.ONE)
+    val tick = rememberSwitchSound()
     val label = if (focus == -1) "minggu ini" else monday.plusDays(focus.toLong()).format(ShortDate)
-    val amount = spending.getOrNull(focus) ?: spending.fold(BigInteger.ZERO, BigInteger::add)
-    val rise = remember { Animatable(0f) }
+    val amount = if (hidden) "••••••" else rupiah(spending.getOrNull(focus) ?: spending.fold(BigInteger.ZERO, BigInteger::add))
     val moving = motionEnabled()
+    val rise = remember { Animatable(if (moving) 0f else 1f) }
+    val position = animateFloatAsState(if (focus == -1) .5f else focus.toFloat() / spending.lastIndex,
+        tween(if (moving) 260 else 0), label = "Hari pengeluaran")
+    val highlight = animateFloatAsState(if (focus == -1) 0f else 1f, tween(if (moving) 160 else 0), label = "Sorotan hari")
     LaunchedEffect(moving) { if (moving) rise.animateTo(1f, tween(320)) else rise.snapTo(1f) }
     Box(Modifier.fillMaxWidth().padding(horizontal = PageGutter + 28.dp).heightIn(min = 48.dp)
         .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, contentAlignment = Alignment.Center) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-            Text("Pengeluaran $label", style = MaterialTheme.typography.bodyMedium, fontSize = 13.5.sp)
-            Text(if (hidden) "••••••" else rupiah(amount), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+        // Follow the same day as the highlight, but slide only within the caption's free space.
+        FlowRow(Modifier.layout { measurable, constraints ->
+            val caption = measurable.measure(constraints)
+            layout(constraints.maxWidth, caption.height) {
+                caption.placeRelative(((constraints.maxWidth - caption.width) * position.value).roundToInt(), 0)
+            }
+        }, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            maxItemsInEachRow = if (focus == -1) 2 else 1) {
+            RollingText("Pengeluaran $label", style = MaterialTheme.typography.bodyMedium, fontSize = 13.5.sp, textAlign = TextAlign.Center)
+            RollingText(amount, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
         }
     }
     Box(Modifier.fillMaxWidth().padding(top = 7.dp), contentAlignment = Alignment.Center) {
@@ -130,7 +148,16 @@ private fun WeekChart(today: LocalDate, spending: List<BigInteger>, hidden: Bool
             val dash = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))
             for (y in listOf(0f, size.height / 2)) drawLine(Color(0xFF60A4DC), Offset(0f, y), Offset(size.width, y), 1.dp.toPx(), pathEffect = dash)
         }
-        Row(Modifier.fillMaxWidth(.88f)) {
+        Row(Modifier.fillMaxWidth(.88f).drawBehind {
+            if (highlight.value > 0f) {
+                val column = size.width / spending.size
+                val fraction = if (layoutDirection == LayoutDirection.Ltr) position.value else 1f - position.value
+                val x = column / 2f + (size.width - column) * fraction
+                val width = minOf(column * .88f, 54.dp.toPx())
+                drawRoundRect(Color.White.copy(alpha = .48f * highlight.value), Offset(x - width / 2f, -4.dp.toPx()),
+                    Size(width, barHeight.toPx() + 8.dp.toPx()), CornerRadius(12.dp.toPx()))
+            }
+        }) {
             spending.forEachIndexed { index, value ->
                 val day = monday.plusDays(index.toLong())
                 val active = focus == index
@@ -140,7 +167,7 @@ private fun WeekChart(today: LocalDate, spending: List<BigInteger>, hidden: Bool
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).semantics {
                     contentDescription = dateLabel(day) + detail
                     selected = active
-                }.motionClick(enabled = !disabled, tapSound = true) { focus = if (active) -1 else index },
+                }.motionClick(enabled = !disabled) { tick(); focus = if (active) -1 else index },
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     val rim = Color(0xFF183E5C)
                     Box(Modifier.fillMaxWidth(.52f).widthIn(max = 28.dp).height(barHeight), contentAlignment = Alignment.BottomCenter) {
@@ -149,8 +176,8 @@ private fun WeekChart(today: LocalDate, spending: List<BigInteger>, hidden: Bool
                         } else {
                             val ratio = (value.toDouble() / high.toDouble()).toFloat()
                             val shape = RoundedCornerShape(8.dp, 8.dp, 4.dp, 4.dp)
-                            val color = if (orange) Color(0xFFFF933E) else Color(0xFF4099EB)
-                            val shine = if (orange) Color(0xFFFFCC77) else Color(0xFF9EDAFF)
+                            val color = selectionColor(if (orange) Color(0xFFFF933E) else Color(0xFF4099EB))
+                            val shine = selectionColor(if (orange) Color(0xFFFFCC77) else Color(0xFF9EDAFF))
                             Box(Modifier.fillMaxWidth().height(maxOf(8.dp, barHeight * ratio)).graphicsLayer {
                                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, 1f)
                                 scaleY = rise.value
@@ -160,7 +187,7 @@ private fun WeekChart(today: LocalDate, spending: List<BigInteger>, hidden: Bool
                     }
                     Box(Modifier.padding(top = 7.dp).heightIn(min = 26.dp).background(if (active) SkyInk else Color.Transparent,
                         RoundedCornerShape(12.dp)).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
-                        Text(weekdays[index], style = MaterialTheme.typography.titleSmall, fontSize = 13.sp,
+                        Text(weekdays[index], style = MaterialTheme.typography.titleSmall, fontSize = 13.sp, textAlign = TextAlign.Center,
                             fontWeight = FontWeight.ExtraBold, color = when { active -> Color.White; disabled && day != today -> Color(0xFF516373); else -> SkyInk },
                             textDecoration = if (day == today) TextDecoration.Underline else null)
                     }
@@ -184,7 +211,7 @@ private fun StreakCaption(state: ScreenState, actions: AppActions, records: Map<
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = PageGutter + 28.dp),
         Arrangement.Center, Alignment.CenterVertically) {
         Image(painterResource(R.drawable.home_streak), null, Modifier.size(21.dp, 23.dp))
-        Text("$streak hari beruntun", Modifier.padding(start = 5.dp).weight(1f, fill = false), style = MaterialTheme.typography.titleMedium,
+        RollingText("$streak hari beruntun", Modifier.padding(start = 5.dp).weight(1f, fill = false), style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.ExtraBold)
         if (today !in records) {
             val checked = today in checks
@@ -194,10 +221,11 @@ private fun StreakCaption(state: ScreenState, actions: AppActions, records: Map<
                     setCheckIn(today, value, generation)
                 }
             }, enabled = !state.busy, modifier = Modifier.size(42.dp).pressMotion(source, !state.busy)) {
-                Icon(Icons.Outlined.Check, "Tandai hari ini untuk streak", Modifier.size(24.dp)
-                    .background(selectionColor(if (checked) Color(0xFF147458) else Color(0xFFE3F3FF)), CircleShape)
-                    .border(1.5.dp, if (checked) Color(0xFF10533F) else Color(0xFF5B95BF), CircleShape).padding(4.dp),
-                    tint = if (checked) Color.White else Color(0xFF375E7E))
+                AnimatedCheck(checked, Color(0xFF147458), Modifier.size(24.dp)
+                    .semantics { contentDescription = "Tandai hari ini untuk streak" }
+                    .background(Color(0xFFE3F3FF), CircleShape)
+                    .border(1.5.dp, selectionColor(if (checked) Color(0xFF10533F) else Color(0xFF5B95BF)), CircleShape),
+                    idleMark = Color(0xFF375E7E))
             }
         }
     }
@@ -233,12 +261,12 @@ private fun ActivityMonth(month: YearMonth, today: LocalDate, records: Map<Local
                                 .motionClick(enabled = !future, tapSound = true) { tip = if (tip == date) null else date }, contentAlignment = Alignment.Center) {
                                 Text(number.toString(), style = MaterialTheme.typography.titleSmall, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold,
                                     color = if (future) Color(0xFF8795A0) else levelInk[level])
-                                if (marked) Icon(Icons.Outlined.Check, null, Modifier.align(Alignment.TopEnd).offset(2.dp, (-2).dp)
-                                    .size(11.dp).background(Color(0xFF155B4C), CircleShape), tint = Color.White)
+                                if (marked || date == today) AnimatedCheck(marked, Color(0xFF155B4C),
+                                    Modifier.align(Alignment.TopEnd).offset(2.dp, (-2).dp).size(11.dp))
                                 if (tip == date) {
                                     val y = with(LocalDensity.current) { (-36).dp.roundToPx() }
                                     Popup(Alignment.TopCenter, IntOffset(0, y), onDismissRequest = { tip = null }) {
-                                        Text(detail, Modifier.background(SkyInk, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
+                                        RollingText(detail, Modifier.background(SkyInk, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
                                             style = MaterialTheme.typography.labelMedium, color = Color.White)
                                     }
                                 }

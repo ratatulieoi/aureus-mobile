@@ -1,7 +1,5 @@
 package com.aureus.moneytracking.ui.updates
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
@@ -27,9 +25,9 @@ import com.aureus.moneytracking.ui.settings.PreferencePanel
 import com.aureus.moneytracking.ui.design.InlineError
 import com.aureus.moneytracking.ui.design.PrimaryButton
 import com.aureus.moneytracking.ui.design.SectionLabel
-import com.aureus.moneytracking.ui.design.motionEnabled
 import com.aureus.moneytracking.ui.design.rememberTapSound
 import com.aureus.moneytracking.ui.design.MotionTextButton
+import com.aureus.moneytracking.ui.design.RollingText
 import com.aureus.moneytracking.update.AndroidUpdater
 import com.aureus.moneytracking.update.UpdatePhase
 import com.aureus.moneytracking.update.UpdateState
@@ -106,7 +104,7 @@ fun UpdateSettings(state: UpdateState) {
     }
     Spacer(Modifier.height(12.dp))
     PreferencePanel {
-        PreferenceSwitch("Periksa otomatis", state.automatic, true) { tap(); updater.setAutomatic(it) }
+        PreferenceSwitch("Periksa otomatis", state.automatic, true) { updater.setAutomatic(it) }
         HorizontalDivider()
         ContextText(if (state.automatic) "Setiap kali Anda membuka Aureus, aplikasi memeriksa pembaruan di GitHub."
             else "Pemeriksaan otomatis dimatikan. Anda tetap bisa memeriksa pembaruan secara manual.")
@@ -152,6 +150,7 @@ private fun UpdateStatus(state: UpdateState) {
         Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         style = MaterialTheme.typography.titleMedium,
     )
+    UpdateSteps(state)
     when (state.phase) {
         UpdatePhase.CHECKING -> LinearProgressIndicator(Modifier.fillMaxWidth())
         UpdatePhase.METERED -> ContextText(
@@ -160,15 +159,12 @@ private fun UpdateStatus(state: UpdateState) {
         )
         UpdatePhase.DOWNLOADING -> {
             val total = state.available?.sizeBytes ?: 0
-            val progress = updateProgress(state.downloadedBytes, total)
-            if (progress == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-            else {
-                val displayed = if (motionEnabled()) animateFloatAsState(progress, tween(160), label = "Download") else null
-                LinearProgressIndicator(progress = { displayed?.value ?: progress }, modifier = Modifier.fillMaxWidth())
-            }
-            ContextText(
+            if (total <= 0) LinearProgressIndicator(Modifier.fillMaxWidth())
+            RollingText(
                 "${updateSize(state.downloadedBytes.coerceAtLeast(0))} diunduh" +
                     if (total > 0) " dari ${updateSize(total)}" else "",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         UpdatePhase.VERIFYING -> {

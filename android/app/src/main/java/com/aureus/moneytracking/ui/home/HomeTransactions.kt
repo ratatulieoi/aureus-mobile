@@ -31,7 +31,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 @Composable
-internal fun RecentHeading(today: LocalDate, data: HomeData, history: () -> Unit) {
+internal fun RecentHeading(today: LocalDate, data: HomeData, hidden: Boolean, history: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(horizontal = PageGutter).padding(top = 9.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -50,7 +50,8 @@ internal fun RecentHeading(today: LocalDate, data: HomeData, history: () -> Unit
             Row(Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Text("Hari ini", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
                 Text(today.format(ShortDate), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                MoneyText(data.dayNet, Modifier.weight(1f), signed = true, style = MaterialTheme.typography.titleSmall)
+                RollingText(if (hidden) "••••••" else rupiah(data.dayNet, signed = true), Modifier.weight(1f),
+                    textAlign = TextAlign.End, style = MaterialTheme.typography.titleSmall)
             }
         }
     }
@@ -61,10 +62,10 @@ private fun Transaction.accountNames(snapshot: LedgerSnapshot): String {
     return if (type == TRANSFER) "${account(accountId)} → ${account(toAccountId)}" else account(accountId)
 }
 
-private fun Transaction.price() = rupiah(if (type == EXPENSE) -amount else amount, signed = type == INCOME)
+private fun Transaction.price(hidden: Boolean) = if (hidden) "••••••" else rupiah(if (type == EXPENSE) -amount else amount, signed = type == INCOME)
 
 @Composable
-internal fun HomeRecent(snapshot: LedgerSnapshot, row: Transaction, first: Boolean, last: Boolean, open: () -> Unit) {
+internal fun HomeRecent(snapshot: LedgerSnapshot, row: Transaction, hidden: Boolean, first: Boolean, last: Boolean, open: () -> Unit) {
     val top = if (first) 21.dp else 0.dp
     val bottom = if (last) 21.dp else 0.dp
     Column(Modifier.fillMaxWidth().padding(horizontal = PageGutter).background(HomePaper, RoundedCornerShape(top, top, bottom, bottom))
@@ -79,19 +80,19 @@ internal fun HomeRecent(snapshot: LedgerSnapshot, row: Transaction, first: Boole
                 Text(if (row.type == TRANSFER || name == row.category) row.accountNames(snapshot) else row.categoryKey.categoryLabel,
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            val price = row.price()
+            val price = row.price(hidden)
             Column(Modifier.widthIn(max = 132.dp), horizontalAlignment = Alignment.End) {
-                Text(price, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.End, fontWeight = FontWeight.ExtraBold,
+                RollingText(price, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.End, fontWeight = FontWeight.ExtraBold,
                     color = if (row.type == INCOME) MaterialTheme.colorScheme.tertiary else SkyInk,
                     fontSize = if (price.length > 14) 13.sp else 15.sp, lineHeight = 1.25.em)
-                if (row.fee > 0) Text("Biaya ${rupiah(row.fee)}", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End)
+                if (!hidden && row.fee > 0) RollingText("Biaya ${rupiah(row.fee)}", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End)
             }
         }
     }
 }
 
 @Composable
-internal fun TransactionDetails(state: ScreenState, actions: AppActions, row: Transaction, dismiss: () -> Unit) {
+internal fun TransactionDetails(state: ScreenState, actions: AppActions, row: Transaction, hidden: Boolean = false, dismiss: () -> Unit) {
     val tap = rememberTapSound()
     var deleting by rememberSaveable(row.id) { mutableStateOf(false) }
     val pin = row.category?.let { category ->
@@ -104,15 +105,14 @@ internal fun TransactionDetails(state: ScreenState, actions: AppActions, row: Tr
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
             ArtBadge(categoryArt(state.snapshot, row.categoryKey, row.type), Modifier.size(56.dp))
             Text(row.description, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-            Text(row.price(), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+            RollingText(row.price(hidden), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
             Text("${row.categoryKey.categoryLabel} · ${dateLabel(date.toLocalDate())} · ${date.format(DateTimeFormatter.ofPattern("HH.mm"))}",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             Text(row.accountNames(state.snapshot), textAlign = TextAlign.Center)
-            if (row.fee > 0) Text("Biaya ${rupiah(row.fee)}", style = MaterialTheme.typography.bodySmall)
+            if (!hidden && row.fee > 0) RollingText("Biaya ${rupiah(row.fee)}", style = MaterialTheme.typography.bodySmall)
         }
         Row(Modifier.fillMaxWidth()) {
             DetailAction("Ubah", R.drawable.glyph_edit, !state.busy) { dismiss(); actions.entry(EntryRequest.Edit(row.id)) }
-            DetailAction("Ulangi", R.drawable.glyph_repeat, !state.busy) { dismiss(); actions.entry(EntryRequest.Repeat(row.id)) }
             if (row.category != null) DetailAction(if (pin == null) "Favorit" else "Lepas", if (pin == null) R.drawable.glyph_star else R.drawable.glyph_starred, !state.busy) {
                 if (pin == null) actions.write("Ditambahkan ke favorit", dismiss) { pinTransaction(row.id, it) }
                 else actions.write("Favorit dilepas", dismiss) { deleteTemplate(pin.id, it) }
@@ -122,7 +122,7 @@ internal fun TransactionDetails(state: ScreenState, actions: AppActions, row: Tr
     }
     if (deleting) AlertDialog(
         onDismissRequest = { deleting = false }, title = { Text("Hapus transaksi?") },
-        text = { Text("${row.description} · ${rupiah(row.amount)}") },
+        text = { Text(if (hidden) row.description else "${row.description} · ${rupiah(row.amount)}") },
         dismissButton = { MotionTextButton(onClick = { tap(); deleting = false }) { Text("Batal") } },
         confirmButton = {
             MotionTextButton(enabled = !state.busy, onClick = {
@@ -139,7 +139,6 @@ private fun RowScope.DetailAction(label: String, icon: Int, enabled: Boolean, on
         "Favorit" -> "Tambahkan ke favorit"
         "Lepas" -> "Lepas dari favorit"
         "Ubah" -> "Ubah atau hapus"
-        "Ulangi" -> "Ulangi transaksi"
         else -> label
     }
     Column(Modifier.weight(1f).semantics { contentDescription = description }

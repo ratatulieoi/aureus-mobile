@@ -7,7 +7,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -134,7 +133,7 @@ internal fun SubscriptionEditor(
             )
         }
         if (name.isNotEmpty() && !validName) InlineError("Isi nama layanan, maksimal 100 karakter.")
-        OutlinedTextField(
+        RollingNumberField(
             cost, { cost = it }, Modifier.fillMaxWidth(), enabled = enabled, prefix = { Text("Rp") },
             label = { Text("Biaya per tagihan") }, placeholder = { Text("0 jika gratis") },
             shape = RoundedCornerShape(14.dp), singleLine = true,
@@ -142,7 +141,7 @@ internal fun SubscriptionEditor(
                 fontSize = 20.sp, fontWeight = FontWeight.ExtraBold),
             isError = cost.isNotEmpty() && amount == null,
             supportingText = {
-                Text(when {
+                RollingText(when {
                     cost.isEmpty() -> "Isi 0 untuk layanan gratis."
                     amount == null -> "Masukkan biaya dalam rupiah bulat, maksimal 15 digit."
                     else -> "${rupiah(amount)} per siklus"
@@ -159,10 +158,10 @@ internal fun SubscriptionEditor(
                 }
                 Choice("Lainnya", custom, enabled) { custom = true }
             }
-            if (custom) OutlinedTextField(
+            if (custom) RollingNumberField(
                 cycle, { cycle = it }, Modifier.fillMaxWidth().revealPanel(Unit), enabled = enabled,
                 label = { Text("Jumlah hari") }, singleLine = true, isError = days == null,
-                supportingText = { Text(if (days == null) "Isi 1 sampai 36.600 hari." else "Berulang setiap $days hari.") },
+                supportingText = { RollingText(if (days == null) "Isi 1 sampai 36.600 hari." else "Berulang setiap ${groupDigits(days.toString())} hari.") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
             )
@@ -182,14 +181,10 @@ internal fun SubscriptionEditor(
                 Icon(Icons.Outlined.ChevronRight, null)
             }
             if (showFirst) {
-                val source = remember { MutableInteractionSource() }
-                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).revealPanel(Unit).pressMotion(source, enabled)
-                    .toggleable(firstPayment, source, LocalIndication.current, enabled, Role.Switch) { tap(); firstPayment = it },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Catat pembayaran pertama", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    Switch(firstPayment, onCheckedChange = null, enabled = enabled)
-                }
+                PreferenceSwitch(
+                    "Catat pembayaran pertama", firstPayment, enabled,
+                    modifier = Modifier.revealPanel(Unit), labelStyle = MaterialTheme.typography.bodyMedium,
+                ) { firstPayment = it }
             }
         }
         if (account == null) InlineError("Akun ini sudah dihapus. Pilih akun lain.")
@@ -201,16 +196,16 @@ internal fun SubscriptionEditor(
         if (dateError != null) InlineError(dateError)
         else {
             if (showFirst && firstPayment && amount != null && start != null && account != null) {
-                Note("Aureus mencatat pengeluaran ${rupiah(amount)} dari ${account.name} pada ${dateLabel(start)}. Tidak ada uang yang ditransfer.")
+                Note("Pembayaran pertama: ${rupiah(amount)} dari ${account.name} pada ${dateLabel(start)}.")
             }
             if (original != null) Note("Mengubah siklus tidak menggeser tagihan berikutnya. Transaksi lama tetap sama.")
             Note(when {
                 paused -> "Pencatatan dijeda."
-                manual -> "Konfirmasi setiap pembayaran di kartu tagihan. Aureus tidak membayar layanan."
-                amount == 0L -> "Jadwal tetap berulang. Aureus tidak mencatat transaksi Rp0."
+                manual -> "Konfirmasi setiap pembayaran di kartu tagihan."
+                amount == 0L -> "Jadwal tetap berulang untuk langganan gratis."
                 overdue -> "Aureus juga akan mencatat semua tagihan yang terlewat sampai hari ini."
-                due != null -> "Aureus mencatat tagihan berikutnya pada ${dateLabel(due)}, tanpa mengirim uang."
-                else -> "Aureus mencatat biaya saat jatuh tempo, tanpa mengirim uang."
+                due != null -> "Tagihan berikutnya akan dicatat otomatis pada ${dateLabel(due)}."
+                else -> "Tagihan akan dicatat otomatis saat jatuh tempo."
             })
         }
     }

@@ -118,7 +118,13 @@ internal fun HomeScreen(
         }
     }
     val loaded = result.value
-    val data = loaded?.getOrNull()
+    // Keep the previous period and its numbers together until the new summary
+    // arrives. Replacing the list with a spinner would reset the digit animation.
+    var previous by remember(snapshot, state.today, state.zone) { mutableStateOf<Pair<LedgerPeriod, HomeData>?>(null) }
+    val current = loaded?.getOrNull()
+    if (current != null) SideEffect { previous = state.period to current }
+    val pending = previous.takeIf { loaded == null }
+    val data = current ?: pending?.second
     val position = rememberLazyListState()
     val background = MaterialTheme.colorScheme.surfaceContainerHigh
     val tap = rememberTapSound()
@@ -144,24 +150,24 @@ internal fun HomeScreen(
         contentPadding = PaddingValues(bottom = bottomPadding + 16.dp),
     ) {
         item(key = "sky") {
-            HomeSky(state, actions, data, seed, hidden, onHide)
+            HomeSky(if (pending == null) state else state.copy(period = pending.first), actions, data, seed, hidden, onHide)
         }
         item(key = "shortcuts") {
             Column(Modifier.fillMaxWidth().background(HomePaper, RoundedCornerShape(bottomStart = 27.dp, bottomEnd = 27.dp))) {
                 FlowCards(data.summary, hidden) { pick(it, false) }
-                QuickEntries(snapshot, actions, { pick(state.activeType, it) }, { actions.open(Page.FAVORITES) }, history)
+                QuickEntries(snapshot, actions, hidden, { pick(state.activeType, it) }, { actions.open(Page.FAVORITES) }, history)
             }
         }
-        item(key = "recent-heading") { RecentHeading(state.today, data, history) }
+        item(key = "recent-heading") { RecentHeading(state.today, data, hidden, history) }
         itemsIndexed(data.todayRows, key = { _, row -> "today:${row.id}" }) { index, row ->
-            HomeRecent(snapshot, row, index == 0, index == data.todayRows.lastIndex) { tap(); detailId = row.id }
+            HomeRecent(snapshot, row, hidden, index == 0, index == data.todayRows.lastIndex) { tap(); detailId = row.id }
         }
         item(key = "accounts-and-budgets") { HomeLinks(state, actions, data.budgets, hidden) }
     }
     if (picker) CategoryPicker(state, actions, voice, { voice = !voice }) { picker = false }
     detailId?.let { id ->
         data.todayRows.find { it.id == id }?.let { row ->
-            TransactionDetails(state, actions, row) { detailId = null }
+            TransactionDetails(state, actions, row, hidden = hidden) { detailId = null }
         }
     }
 }
@@ -196,7 +202,7 @@ private fun HomeLink(icon: Int, title: String, value: String = "", subtitle: Str
             Text(title, style = MaterialTheme.typography.labelLarge)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (value.isNotEmpty()) Text(value, Modifier.widthIn(max = 142.dp), style = MaterialTheme.typography.bodySmall,
+        if (value.isNotEmpty()) RollingText(value, Modifier.widthIn(max = 142.dp), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Icon(painterResource(R.drawable.glyph_right), null, Modifier.size(16.dp))
     }

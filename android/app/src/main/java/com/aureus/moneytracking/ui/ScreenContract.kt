@@ -44,7 +44,6 @@ sealed interface EntryRequest : java.io.Serializable {
     ) : EntryRequest
 
     data class Edit(val id: String) : EntryRequest
-    data class Repeat(val id: String) : EntryRequest
     data class Favorite(val id: String) : EntryRequest
 }
 

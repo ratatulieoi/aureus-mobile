@@ -67,7 +67,7 @@ internal fun BillingCalendar(
                 }
                 MotionTextButton(tapSound = true, onClick = { changeMonth(null) }, modifier = Modifier.weight(1f)
                     .semantics { onClick(label = "Kembali ke bulan ini", action = null) }) {
-                    Text(monthLabel(month), Modifier.revealPanel(month), style = MaterialTheme.typography.titleMedium.copy(
+                    RollingText(monthLabel(month), Modifier.revealPanel(month), style = MaterialTheme.typography.titleMedium.copy(
                         fontFamily = SubscriptionHeadingFont, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold), color = colors.onSurface)
                 }
                 MotionIconButton(tapSound = true, onClick = { changeMonth(month.plusMonths(1)) }, enabled = month < YearMonth.of(9999, 12)) {
@@ -107,21 +107,20 @@ internal fun BillingCalendar(
                                 Box(Modifier.padding(1.dp).widthIn(max = 42.dp).fillMaxWidth()
                                     .heightIn(min = dayHeight - 2.dp).background(fill, dateShape).then(ring),
                                     contentAlignment = Alignment.Center) {
-                                    Text(day.toString(), style = MaterialTheme.typography.titleSmall.copy(
+                                    RollingText(day.toString(), style = MaterialTheme.typography.titleSmall.copy(
                                         fontFamily = SubscriptionHeadingFont, fontSize = 14.sp,
-                                        fontWeight = if (due.isNotEmpty() || date == today) FontWeight.ExtraBold else FontWeight.Bold),
-                                        color = when {
-                                            due.isNotEmpty() -> Color(0xFF243042)
-                                            date < today -> Color(0xFF73808B)
-                                            else -> colors.onSurface
-                                        },
+                                        fontWeight = if (due.isNotEmpty() || date == today) FontWeight.ExtraBold else FontWeight.Bold,
                                         textDecoration = when {
                                             paused -> TextDecoration.LineThrough
                                             date == today -> TextDecoration.Underline
                                             else -> null
+                                        }), color = when {
+                                            due.isNotEmpty() -> Color(0xFF243042)
+                                            date < today -> Color(0xFF73808B)
+                                            else -> colors.onSurface
                                         })
                                 }
-                                if (due.size > 1) Text(due.size.toString(), Modifier.align(Alignment.TopEnd)
+                                if (due.size > 1) RollingText(due.size.toString(), Modifier.align(Alignment.TopEnd)
                                     .background(colors.onSurface, CircleShape).padding(horizontal = 4.dp),
                                     color = colors.surface, style = MaterialTheme.typography.labelSmall)
                             }

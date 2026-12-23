@@ -59,13 +59,11 @@ fun SettingsScreen(state: ScreenState, actions: AppActions) {
         Spacer(Modifier.height(12.dp))
         PreferenceGroup {
             Destination("Penyimpanan lokal", R.drawable.glyph_folder) { actions.open(Page.STORAGE) }
-            PreferenceSwitch("Efek suara", data.soundEnabled, !state.busy) { value ->
+            PreferenceSwitch("Efek suara", data.soundEnabled, !state.busy, feedbackOnCommit = true) { value ->
                 actions.write("") { setSoundEnabled(value, it) }
             }
             HorizontalDivider()
-            val tap = rememberTapSound()
             PreferenceSwitch("Animasi awan", data.cloudMotion, !state.busy) { value ->
-                tap()
                 actions.write("") { setCloudMotion(value, it) }
             }
             HorizontalDivider()
@@ -114,7 +112,7 @@ internal fun Destination(title: String, icon: Int, detail: String? = null, divid
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
         if (detail != null) {
             if (notice) Box(Modifier.size(8.dp).background(Color(0xFFDC2638), CircleShape))
-            Text(detail, Modifier.widthIn(max = 100.dp), style = MaterialTheme.typography.bodySmall,
+            RollingText(detail, Modifier.widthIn(max = 100.dp), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Icon(painterResource(R.drawable.glyph_right), null, Modifier.size(16.dp), MaterialTheme.colorScheme.onSurfaceVariant)

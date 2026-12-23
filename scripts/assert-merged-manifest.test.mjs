@@ -12,7 +12,7 @@ const provider = (name, suffix, xml) => `<provider android:name="${name}" androi
 const permissions = ['INTERNET', 'ACCESS_NETWORK_STATE', 'REQUEST_INSTALL_PACKAGES', 'RECORD_AUDIO',
   'RECEIVE_BOOT_COMPLETED', 'POST_NOTIFICATIONS'];
 const manifest = `<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="${id}" android:versionCode="2005061" android:versionName="0.1.2">
+    package="${id}" android:versionCode="2005061" android:versionName="0.1.3">
   ${permissions.map((name) => `<uses-permission android:name="android.permission.${name}"/>`).join('')}
   <queries><intent><action android:name="android.speech.RecognitionService"/></intent></queries>
   <application android:allowBackup="false" android:fullBackupContent="@xml/backup_rules" android:dataExtractionRules="@xml/data_extraction_rules"

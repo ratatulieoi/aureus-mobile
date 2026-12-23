@@ -70,7 +70,7 @@ fun BudgetsScreen(state: ScreenState, actions: AppActions, hidden: Boolean) {
                 PreferenceGroup {
                     Destination("Awal siklus", R.drawable.glyph_calendar, "Tanggal ${snapshot.monthStartDay}", divider = false) { tap(); payday = true }
                 }
-                Text("${dateLabel(report.start)} sampai ${dateLabel(report.endInclusive)}", Modifier.padding(top = 12.dp),
+                RollingText("${dateLabel(report.start)} sampai ${dateLabel(report.endInclusive)}", Modifier.padding(top = 12.dp),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (report.items.isEmpty()) Text("Belum ada anggaran.", Modifier.padding(top = 12.dp),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -139,12 +139,12 @@ private fun BudgetRow(status: BudgetStatus, art: String, hidden: Boolean, busy: 
             Text(budget.category, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             Icon(painterResource(R.drawable.glyph_edit), "Edit anggaran ${budget.category}", Modifier.size(17.dp))
         }
-        Text(used, style = MaterialTheme.typography.bodySmall,
+        RollingText(used, style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(9.dp)
             .semantics { stateDescription = "Terpakai $used. $remainderLabel" },
             color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.surfaceVariant)
-        Text(remainderLabel, style = MaterialTheme.typography.titleMedium,
+        RollingText(remainderLabel, style = MaterialTheme.typography.titleMedium,
             color = if (exceeded) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
     }
 }
@@ -187,7 +187,7 @@ private fun BudgetForm(
         }
         RupiahField("Batas per siklus", amount, { amount = it }, enabled = !state.busy)
         Text(
-            "Batas ini berulang setiap siklus. Tidak ada transaksi yang dibuat saat menyimpan anggaran.",
+            "Batas ini berlaku untuk setiap siklus.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -213,7 +213,7 @@ private fun PaydayForm(state: ScreenState, actions: AppActions, onDismiss: () ->
             }
         },
     ) {
-        OutlinedTextField(
+        RollingNumberField(
             value = raw,
             onValueChange = { raw = it },
             modifier = Modifier.fillMaxWidth(),

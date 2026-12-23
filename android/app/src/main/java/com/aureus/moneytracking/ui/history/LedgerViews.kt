@@ -1,37 +1,17 @@
 package com.aureus.moneytracking.ui.history
 
-import androidx.compose.ui.res.painterResource
-import com.aureus.moneytracking.R
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import com.aureus.moneytracking.ui.design.Ink
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -48,18 +28,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.aureus.moneytracking.R
 import com.aureus.moneytracking.ui.ScreenState
-import com.aureus.moneytracking.ui.design.InlineError
-import com.aureus.moneytracking.ui.design.PageGutter
-import com.aureus.moneytracking.ui.design.monthLabel
-import com.aureus.moneytracking.ui.design.MotionChoice
-import com.aureus.moneytracking.ui.design.MotionIconButton
-import com.aureus.moneytracking.ui.design.MotionTextButton
-import com.aureus.moneytracking.ui.home.Indonesian
+import com.aureus.moneytracking.ui.design.*
 import java.time.YearMonth
-import java.time.format.TextStyle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -120,7 +98,10 @@ internal fun MonthControl(
 ) {
     var picking by rememberSaveable { mutableStateOf(false) }
     val base = (month ?: current).coerceAtMost(latest)
-    Row(if (compact) Modifier else Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    // Leave room for the ledger title and export action at larger font sizes.
+    val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val width = if (compact) Modifier.widthIn(max = windowWidth * .46f) else Modifier.fillMaxWidth()
+    Row(width, verticalAlignment = Alignment.CenterVertically) {
         if (!compact) MotionIconButton(tapSound = true, onClick = { onMonth(base.minusMonths(1)) }, enabled = base > YearMonth.of(1, 1)) {
             Icon(Icons.Outlined.ChevronLeft, "Bulan sebelumnya")
         }
@@ -129,8 +110,8 @@ internal fun MonthControl(
             contentPadding = PaddingValues(horizontal = if (compact) 4.dp else 12.dp),
             colors = ButtonDefaults.textButtonColors(contentColor = Ink)) {
             Icon(painterResource(R.drawable.glyph_calendar), null, Modifier.size(if (compact) 16.dp else 24.dp))
-            Text(month?.let(::monthLabel) ?: "Semua bulan",
-                Modifier.then(if (compact) Modifier else Modifier.weight(1f, fill = false)).padding(horizontal = 3.dp),
+            RollingText(month?.let(::monthLabel) ?: "Semua bulan",
+                Modifier.weight(1f, fill = false).padding(horizontal = 3.dp), textAlign = TextAlign.Center,
                 style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleMedium)
             Icon(painterResource(R.drawable.glyph_down), null, Modifier.size(if (compact) 14.dp else 24.dp).flipWhen(picking))
         }
@@ -139,82 +120,48 @@ internal fun MonthControl(
         }
     }
     if (!picking) return
-    var year by rememberSaveable { mutableIntStateOf(base.year) }
-    var years by rememberSaveable { mutableStateOf(false) }
     fun pick(value: YearMonth) {
         picking = false
         onMonth(value)
     }
-    AlertDialog(
-        onDismissRequest = { if (years) years = false else picking = false },
-        title = { Text(if (years) "Pilih tahun" else "Pilih bulan") },
-        text = {
-            val panel = Modifier.revealPanel(years)
-            if (years) {
-                LazyVerticalGrid(
-                    modifier = panel,
-                    columns = GridCells.Fixed(3),
-                    state = rememberLazyGridState((latest.year - year - 3).coerceAtLeast(0)),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp),
-                ) {
-                    items(latest.year) { index ->
-                        val value = latest.year - index
-                        MotionChoice(value.toString(), value == year) {
-                            year = value
-                            years = false
-                        }
-                    }
+    PeriodPicker(
+        title = "Pilih bulan",
+        selected = month,
+        initialYear = base.year,
+        onMonth = ::pick,
+        onDismiss = { picking = false },
+        latest = latest,
+        presets = {
+            if (onAll != null) {
+                MotionChoice("Semua bulan", month == null, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    picking = false
+                    onAll()
                 }
-            } else {
-                LazyColumn(panel, verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    item {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            MotionIconButton(tapSound = true, onClick = { year-- }, enabled = year > 1) {
-                                Icon(Icons.Outlined.ChevronLeft, "Tahun sebelumnya")
-                            }
-                            MotionTextButton(tapSound = true, onClick = { years = true }, modifier = Modifier.weight(1f)) {
-                                Text(year.toString(), style = MaterialTheme.typography.titleMedium)
-                                Icon(painterResource(R.drawable.glyph_down), "Pilih tahun")
-                            }
-                            MotionIconButton(tapSound = true, onClick = { year++ }, enabled = year < latest.year) {
-                                Icon(painterResource(R.drawable.glyph_right), "Tahun berikutnya")
-                            }
-                        }
+            }
+        },
+        afterMonths = {
+            if (compact) {
+                Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.medium),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    MotionIconButton(tapSound = true, onClick = { pick(base.minusMonths(1)) }, enabled = base > YearMonth.of(1, 1)) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Bulan sebelumnya")
                     }
-                    if (onAll != null) item {
-                        MotionChoice("Semua bulan", month == null, Modifier.fillMaxWidth()) {
-                            picking = false
-                            onAll()
-                        }
-                    }
-                    items(4) { row ->
-                        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(7.dp)) {
-                            repeat(3) { column ->
-                                val value = YearMonth.of(year, row * 3 + column + 1)
-                                if (value <= latest) MotionChoice(
-                                    value.month.getDisplayName(TextStyle.SHORT, Indonesian), month == value, Modifier.weight(1f),
-                                ) { pick(value) }
-                                else Spacer(Modifier.weight(1f))
-                            }
-                        }
-                    }
-                    if (compact) item {
-                        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(7.dp)) {
-                            MotionTextButton(tapSound = true, onClick = { pick(base.minusMonths(1)) },
-                                enabled = base > YearMonth.of(1, 1), modifier = Modifier.weight(1f)) {
-                                Text("Bulan sebelumnya")
-                            }
-                            MotionTextButton(tapSound = true, onClick = { pick(base.plusMonths(1)) },
-                                enabled = base < latest, modifier = Modifier.weight(1f)) {
-                                Text("Bulan berikutnya")
-                            }
-                        }
+                    RollingText(monthLabel(base), Modifier.weight(1f), textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.titleSmall)
+                    MotionIconButton(tapSound = true, onClick = { pick(base.plusMonths(1)) }, enabled = base < latest) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowForward, "Bulan berikutnya")
                     }
                 }
             }
         },
-        dismissButton = { MotionTextButton(tapSound = true, onClick = { pick(current) }, enabled = current <= latest) { Text("Bulan ini") } },
-        confirmButton = { MotionTextButton(tapSound = true, onClick = { picking = false }) { Text("Batal") } },
-    )
+    ) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            MotionTextButton(tapSound = true, onClick = { pick(current) }, enabled = current <= latest, modifier = Modifier.weight(1f)) {
+                Text("Bulan ini", textAlign = TextAlign.Center)
+            }
+            MotionTextButton(tapSound = true, onClick = { picking = false }, modifier = Modifier.weight(1f)) {
+                Text("Batal")
+            }
+        }
+    }
 }

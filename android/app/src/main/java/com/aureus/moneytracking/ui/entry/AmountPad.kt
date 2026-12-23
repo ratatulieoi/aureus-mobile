@@ -4,6 +4,7 @@ import android.view.KeyEvent as AndroidKey
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.remember
 import com.aureus.moneytracking.ui.design.MotionIconButton
+import com.aureus.moneytracking.ui.design.RollingText
 import com.aureus.moneytracking.ui.design.motionClick
 import com.aureus.moneytracking.ui.design.selectionColor
 import com.aureus.moneytracking.ui.design.pressMotion
@@ -41,8 +42,8 @@ import com.aureus.moneytracking.ui.design.rupiah
 private const val ERASE = "erase"
 private const val CLEAR = "clear"
 private val rows = listOf(
-    listOf("1", "2", "3", "÷"), listOf("4", "5", "6", "×"),
-    listOf("7", "8", "9", "−"), listOf("0", "000", ERASE, "+"),
+    listOf("1", "2", "3", "+"), listOf("4", "5", "6", "−"),
+    listOf("7", "8", "9", "×"), listOf("0", "000", ERASE, "÷"),
 )
 
 internal fun KeyEvent.amountKey(): String? {
@@ -80,19 +81,22 @@ internal fun AmountLine(
     val formatted = when {
         raw.isEmpty() -> rupiah(0L)
         result != null -> rupiah(result)
-        expression -> "Rp…"
         else -> "Rp${AmountExpression.format(raw)}"
     }
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().then(if (fee) Modifier.background(colors.surfaceVariant, RoundedCornerShape(15.dp)) else Modifier), verticalAlignment = Alignment.CenterVertically) {
-            Spacer(Modifier.width(if (fee) 6.dp else 48.dp))
             Column(
                 modifier.weight(1f).semantics { selected = active; contentDescription = label }
                     .motionClick(enabled = enabled, onClickLabel = "Ubah ${label.lowercase()}", onClick = onSelect)
-                    .heightIn(min = 48.dp).padding(vertical = 4.dp),
+                    .heightIn(min = 48.dp).padding(vertical = 4.dp)
+                    // Reserve the clear button's space without leaving a dead tap area when empty.
+                    .padding(start = if (fee) 6.dp else 48.dp, end = if (raw.isEmpty()) 48.dp else 0.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
             ) {
-                BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                // Keep the keypad steady when another thousands group shrinks the amount font.
+                val lineHeight = if (fee) 0.dp else with(density) { 66.sp.toDp() }
+                BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = lineHeight), contentAlignment = Alignment.Center) {
                     val text = AnnotatedString(if (fee) "Biaya $formatted" else formatted)
                     val preferred = if (fee) type.labelMedium else type.displayLarge.copy(
                         fontSize = 51.sp, lineHeight = 66.sp, letterSpacing = (-1.8).sp,
@@ -104,10 +108,10 @@ internal fun AmountLine(
                     val scale = (width / measured.size.width.coerceAtLeast(1))
                         .coerceIn(minimumSize / preferred.fontSize.value, 1f)
                     // Keep large type readable. Amounts that still do not fit can scroll horizontally.
-                    Text(
-                        text = text,
-                        modifier = Modifier.horizontalScroll(rememberScrollState())
-                            .testTag(if (fee) "entry.fee" else "entry.amount"),
+                    RollingText(
+                        text = text, rollEnabled = enabled,
+                        modifier = Modifier.horizontalScroll(rememberScrollState(), reverseScrolling = true)
+                            .widthIn(min = maxWidth).testTag(if (fee) "entry.fee" else "entry.amount"),
                         style = preferred.copy(
                             fontSize = preferred.fontSize * scale,
                             lineHeight = preferred.lineHeight * scale,
@@ -117,12 +121,15 @@ internal fun AmountLine(
                         color = selectionColor(if (fee && active) colors.primary else colors.onSurface),
                     )
                 }
-                if (expression) Text(AmountExpression.format(raw), Modifier.horizontalScroll(rememberScrollState()),
-                    maxLines = 1, softWrap = false, style = type.bodySmall, color = colors.onSurfaceVariant)
+                if (expression && result != null) RollingText(
+                    AmountExpression.format(raw), Modifier.horizontalScroll(rememberScrollState(), reverseScrolling = true),
+                    rollEnabled = enabled, maxLines = 1, softWrap = false,
+                    style = type.bodySmall, color = colors.onSurfaceVariant,
+                )
             }
             if (raw.isNotEmpty()) MotionIconButton(onClick = onClear, enabled = enabled, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Outlined.Clear, "Kosongkan ${label.lowercase()}")
-            } else Spacer(Modifier.width(if (fee) 6.dp else 48.dp))
+            }
         }
         if (result == null && raw.isNotEmpty()) {
             val hint = when {
@@ -146,7 +153,8 @@ internal fun AmountPad(enabled: Boolean, onKey: (String) -> Unit) {
                     val source = remember { MutableInteractionSource() }
                     Surface(
                         onClick = { onKey(key) }, enabled = enabled, interactionSource = source,
-                        modifier = Modifier.weight(if (operator) .8f else 1f).pressMotion(source, enabled),
+                        modifier = (if (operator) Modifier.width(50.dp) else Modifier.weight(1f))
+                            .pressMotion(source, enabled),
                         shape = RoundedCornerShape(15.dp),
                         border = if (operator) BorderStroke(1.dp, colors.outlineVariant) else null,
                         color = if (operator) colors.surfaceBright else colors.surfaceVariant,

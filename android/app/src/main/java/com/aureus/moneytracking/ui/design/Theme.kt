@@ -4,7 +4,9 @@ import androidx.compose.ui.text.font.Font
 import com.aureus.moneytracking.R
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Typography
@@ -102,7 +104,10 @@ private val LedgerShapes = Shapes(
 @Composable
 fun AureusTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = Day, typography = LedgerType, shapes = LedgerShapes) {
-        CompositionLocalProvider(LocalTapSound provides remember { TapSound() }) {
+        CompositionLocalProvider(
+            LocalTapSound provides remember { TapSound() },
+            LocalRippleConfiguration provides remember { RippleConfiguration(rippleAlpha = controlRippleAlpha) },
+        ) {
             Surface(modifier = Modifier.fillMaxSize(), content = content)
         }
     }

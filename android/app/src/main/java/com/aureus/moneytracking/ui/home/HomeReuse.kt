@@ -3,11 +3,13 @@ package com.aureus.moneytracking.ui.home
 import androidx.compose.ui.res.painterResource
 import com.aureus.moneytracking.R
 
+import androidx.compose.animation.core.animateOffsetAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.runtime.remember
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.*
@@ -17,11 +19,15 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -29,6 +35,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -63,8 +70,10 @@ internal fun FlowCards(summary: LedgerSummary, hidden: Boolean, pick: (Transacti
                         Text(if (income) "Pemasukan" else "Pengeluaran", Modifier.padding(end = inner * .28f),
                             style = MaterialTheme.typography.labelMedium, color = if (income) Color(0xFF175A49) else Color(0xFF8F3D20),
                             fontWeight = FontWeight.Bold, fontSize = (inner.value * .097f).coerceIn(11.7f, 13.8f).sp, letterSpacing = (-.02).em)
-                        Text(price, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold,
-                            fontSize = size.sp, lineHeight = 1.17.em, letterSpacing = (-.04).em)
+                        key(hidden) {
+                            RollingText(price, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold,
+                                fontSize = size.sp, lineHeight = 1.17.em, letterSpacing = (-.04).em)
+                        }
                     }
                 }
             }
@@ -78,7 +87,7 @@ private val tiles = listOf(
 )
 
 @Composable
-internal fun QuickEntries(snapshot: LedgerSnapshot, actions: AppActions, pick: (Boolean) -> Unit, favorites: () -> Unit, history: () -> Unit) {
+internal fun QuickEntries(snapshot: LedgerSnapshot, actions: AppActions, hidden: Boolean, pick: (Boolean) -> Unit, favorites: () -> Unit, history: () -> Unit) {
     val compact = LocalConfiguration.current.screenHeightDp <= 805
     val iris = MaterialTheme.colorScheme.primary
     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = if (compact) 7.dp else 10.dp, bottom = if (compact) 13.dp else 18.dp)) {
@@ -106,23 +115,27 @@ internal fun QuickEntries(snapshot: LedgerSnapshot, actions: AppActions, pick: (
                 horizontalArrangement = Arrangement.spacedBy(gap), flingBehavior = rememberSnapFlingBehavior(list, SnapPosition.Start)) {
                 itemsIndexed(snapshot.templates, key = { _, template -> "favorite:${template.id}" }) { index, template ->
                     val (fill, edge) = tiles[index % tiles.size]
-                    Column(Modifier.width(width).motionClick { actions.entry(EntryRequest.Favorite(template.id)) },
+                    val source = remember { MutableInteractionSource() }
+                    Column(Modifier.width(width).clickable(source, LocalIndication.current, role = Role.Button,
+                        onClick = { actions.entry(EntryRequest.Favorite(template.id)) }),
                         horizontalAlignment = Alignment.CenterHorizontally) {
-                        RaisedTile(fill, edge, Modifier.fillMaxWidth().height(height)) {
+                        RaisedTile(fill, edge, Modifier.fillMaxWidth().height(height).tiltOnPress(source)) {
                             AwanArt(categoryArt(snapshot, template.category, template.type), Modifier.offset(x = -width * .04f).size(width * .65f))
                             Icon(painterResource(R.drawable.glyph_plus), null, Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 5.dp)
                                 .size(22.dp).background(SkyInk, CircleShape).padding(3.dp), tint = Color.White)
                         }
                         Text(template.description.ifBlank { template.category }, Modifier.padding(top = 7.dp), maxLines = 1,
                             overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text(rupiah(template.amount), Modifier.padding(top = 2.dp), textAlign = TextAlign.Center,
+                        RollingText(if (hidden) "••••••" else rupiah(template.amount), Modifier.padding(top = 2.dp), textAlign = TextAlign.Center,
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 item(key = "add") {
+                    val source = remember { MutableInteractionSource() }
                     Column(Modifier.width(width).semantics { contentDescription = "Tambah favorit dari riwayat" }
-                        .motionClick(onClick = history), horizontalAlignment = Alignment.CenterHorizontally) {
-                        RaisedTile(Color(0xFFEDF2F4), Color(0xFFDFE6E7), Modifier.fillMaxWidth().height(height)) {
+                        .clickable(source, LocalIndication.current, role = Role.Button, onClick = history),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        RaisedTile(Color(0xFFEDF2F4), Color(0xFFDFE6E7), Modifier.fillMaxWidth().height(height).tiltOnPress(source)) {
                             Icon(painterResource(R.drawable.glyph_star), null, Modifier.size(36.dp), tint = iris)
                         }
                         Text("Tambah", Modifier.padding(top = 7.dp), color = iris, style = MaterialTheme.typography.titleSmall)
@@ -130,6 +143,35 @@ internal fun QuickEntries(snapshot: LedgerSnapshot, actions: AppActions, pick: (
                 }
             }
         }
+    }
+}
+
+// Observe clickable rather than consuming pointer events that belong to the snapping row.
+@Composable
+private fun Modifier.tiltOnPress(source: MutableInteractionSource): Modifier {
+    if (!motionEnabled()) return this
+    var tile by remember { mutableStateOf(IntSize.Zero) }
+    var press by remember(source) { mutableStateOf<PressInteraction.Press?>(null) }
+    LaunchedEffect(source) {
+        source.interactions.collect { event ->
+            when (event) {
+                is PressInteraction.Press -> press = event
+                is PressInteraction.Release -> if (event.press === press) press = null
+                is PressInteraction.Cancel -> if (event.press === press) press = null
+            }
+        }
+    }
+    val point = press?.pressPosition
+    val target = if (point == null || !point.isSpecified || tile.width == 0 || tile.height == 0) Offset.Zero else Offset(
+        (2f * point.x / tile.width - 1f).coerceIn(-1f, 1f),
+        (2f * point.y / tile.height - 1f).coerceIn(-1f, 1f),
+    )
+    val tilt = animateOffsetAsState(target, spring(dampingRatio = .76f, stiffness = 640f,
+        visibilityThreshold = Offset(.005f, .005f)), label = "Catat cepat")
+    return onSizeChanged { tile = it }.graphicsLayer {
+        rotationX = -tilt.value.y * 7f
+        rotationY = tilt.value.x * 7f
+        cameraDistance = 5f
     }
 }
 

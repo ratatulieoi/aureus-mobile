@@ -92,9 +92,9 @@ fun LedgerRow(
                     Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
                 }
                 Column {
-                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    RollingText(title, style = MaterialTheme.typography.titleMedium)
                     if (!subtitle.isNullOrBlank()) {
-                        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        RollingText(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

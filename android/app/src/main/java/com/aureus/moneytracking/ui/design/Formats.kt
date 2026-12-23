@@ -2,11 +2,9 @@ package com.aureus.moneytracking.ui.design
 
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import java.math.BigInteger
@@ -30,7 +28,10 @@ fun rupiah(amount: BigInteger, signed: Boolean = false): String = buildString {
         signed && amount.signum() > 0 -> append('+')
     }
     append("Rp")
-    val digits = amount.abs().toString()
+    append(groupDigits(amount.abs().toString()))
+}
+
+internal fun groupDigits(digits: String): String = buildString {
     digits.forEachIndexed { index, digit ->
         if (index > 0 && (digits.length - index) % 3 == 0) append('.')
         append(digit)
@@ -56,8 +57,8 @@ fun MoneyText(
     color: Color = LocalContentColor.current,
     align: TextAlign = TextAlign.End,
 ) {
-    Text(
-        text = AnnotatedString(rupiah(amount, signed)),
+    RollingText(
+        text = rupiah(amount, signed),
         modifier = modifier,
         style = style.copy(fontFeatureSettings = "tnum"),
         color = color,

@@ -7,7 +7,6 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Folder
@@ -81,7 +80,7 @@ internal fun HomeSky(state: ScreenState, actions: AppActions, data: HomeData, se
                 Spacer(Modifier.height(if (compact) 3.dp else 10.dp))
                 HomePeriodControl(state.period, state.today, hidden, onHide, actions::setPeriod)
                 val net = data.summary.income - data.summary.expense
-                val formatted = rupiah(net, signed = true)
+                val formatted = if (hidden) "" else rupiah(net, signed = true)
                 val digits = formatted.substringAfter("Rp")
                 val amount = buildAnnotatedString {
                     if (hidden) append("••••••••") else {
@@ -94,10 +93,10 @@ internal fun HomeSky(state: ScreenState, actions: AppActions, data: HomeData, se
                 Box(Modifier.fillMaxWidth().zIndex(1f).motionClick(onClickLabel = "Lihat saldo akun") { actions.open(Page.ACCOUNTS) }
                     .semantics { contentDescription = "Selisih ${homePeriodLabel(state.period)}" }
                     .heightIn(min = 44.dp).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-                    val length = digits.length + if (net.signum() == 0) 0 else 1
+                    val length = if (hidden) amount.length else digits.length + if (net.signum() == 0) 0 else 1
                     val fit = width * minOf(.126f, 1.22f / length)
                     val maxSize = minOf(if (!hidden && digits.length > 13) 36f else 58f, fit).coerceAtLeast(16f)
-                    BasicText(amount, style = MaterialTheme.typography.displayLarge.copy(color = SkyInk, fontWeight = FontWeight.ExtraBold,
+                    RollingText(amount, style = MaterialTheme.typography.displayLarge.copy(color = SkyInk, fontWeight = FontWeight.ExtraBold,
                         letterSpacing = (-.057).em, textAlign = TextAlign.Center, lineHeight = 1.18.em), maxLines = 1,
                         autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = maxSize.sp))
                 }

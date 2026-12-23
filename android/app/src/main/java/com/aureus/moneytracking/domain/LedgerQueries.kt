@@ -85,16 +85,6 @@ object LedgerQueries {
         return immutable(rows.sortedByDescending { it.date })
     }
 
-    fun recent(snapshot: LedgerSnapshot, type: TransactionType, category: String): List<Transaction> {
-        if (category == "Langganan") return emptyList()
-        val suggestions = snapshot.transactions.asSequence()
-            .filter { it.type == type && it.category == category }
-            .sortedByDescending { it.date }
-            .distinctBy { it.amount to it.description.jsTrim().folded() }
-            .take(10)
-        return immutable(suggestions.toList())
-    }
-
     fun balances(snapshot: LedgerSnapshot, now: Instant, zone: ZoneId): Map<String, BigInteger> {
         val today = now.atZone(zone).toLocalDate()
         val totals = snapshot.accounts.associateTo(linkedMapOf()) { it.id to it.openingBalance.toBigInteger() }

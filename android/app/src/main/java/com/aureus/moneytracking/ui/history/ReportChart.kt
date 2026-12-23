@@ -11,16 +11,18 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.core.content.edit
 import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
+import android.content.Context
+import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,7 +48,11 @@ import com.aureus.moneytracking.ui.home.ShortDate
 import java.math.BigInteger
 import java.time.LocalDate
 import java.time.YearMonth
+import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 private val palette = listOf(
     Color(0xFF3789DF), Color(0xFF56BB96), Color(0xFFFF8450), Color(0xFFFFBE50),
@@ -62,61 +68,118 @@ internal fun ReportChart(
     val groups = if (type == EXPENSE) report.spending else report.earnings
     val total = if (type == EXPENSE) report.expense else report.income
     val chosen = groups.firstOrNull { it.name == selection }
+    val context = LocalContext.current
+    val display = remember(context) { context.getSharedPreferences("display", Context.MODE_PRIVATE) }
+    var threeD by remember(display) { mutableStateOf(display.getBoolean("report3D", true)) }
+    val tick = rememberSwitchSound()
+    val moving = motionEnabled()
+    val depth by animateFloatAsState(if (threeD) 1f else 0f, tween(if (moving) 260 else 0), label = "Dimensi")
     val ends = remember(groups) {
         var sum = BigInteger.ZERO
-        groups.map { sum += it.amount; 360.0 * sum.toDouble() / total.toDouble() }
+        groups.map { sum += it.amount; if (total.signum() == 0) 0f else (360.0 * sum.toDouble() / total.toDouble()).toFloat() }
     }
-    val currentSelect = rememberUpdatedState(select)
-    // Negative emphasis mutes an arc, positive emphasis widens it. Read frames only in draw.
     val emphasis = key(type, groups) {
         groups.map { group ->
             val target = when (chosen) { null -> 0f; group -> 1f; else -> -1f }
-            animateFloatAsState(target, tween(200), label = "Kategori")
+            animateFloatAsState(target, tween(if (moving) 200 else 0), label = "Kategori")
         }
     }
     val last = if (month == YearMonth.from(today)) today else month.atEndOfMonth()
     val amount = chosen?.amount ?: total
-    val chartSize = (LocalConfiguration.current.screenWidthDp * .6f).coerceIn(215f, 269f).dp
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+    val chartSize = with(LocalDensity.current) {
+        (LocalWindowInfo.current.containerSize.width.toDp() * .66f).coerceIn(215.dp, 280.dp)
+    }
+    val caption: @Composable () -> Unit = {
+        Text(chosen?.name?.categoryLabel ?: type.label, style = MaterialTheme.typography.labelMedium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        MoneyText(amount, align = TextAlign.Center, style = MaterialTheme.typography.titleLarge.copy(
+            fontSize = if (rupiah(amount).length > 10) 15.75.sp else 21.sp))
+        RollingText(if (chosen == null) "1–${last.format(ShortDate)}" else "${percentage(amount, total)} dari total",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    val outside = LocalDensity.current.fontScale > 1.25f || rupiah(amount).length > 16
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.align(Alignment.End)
+                .motionClick(onClickLabel = if (threeD) "Beralih ke 2D" else "Beralih ke 3D") {
+                    tick()
+                    threeD = !threeD
+                    display.edit { putBoolean("report3D", threeD) }
+                }
+                .sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.background(Ink, RoundedCornerShape(8.dp))
+                .sizeIn(minWidth = 30.dp, minHeight = 24.dp).padding(horizontal = 5.dp, vertical = 2.dp),
+                contentAlignment = Alignment.Center) {
+                Text(if (threeD) "3D" else "2D", color = Color.White, style = MaterialTheme.typography.labelSmall)
+            }
+        }
         Box(Modifier.size(chartSize).revealPanel(type), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.matchParentSize().pointerInput(groups, selection) {
-                detectTapGestures { tap ->
-                    val delta = tap - Offset(size.width / 2f, size.height / 2f)
-                    if (delta.getDistance() / size.width !in .35f.. .49f) return@detectTapGestures
-                    val angle = (Math.toDegrees(atan2(delta.x.toDouble(), -delta.y.toDouble())) + 360) % 360
-                    val index = ends.indexOfFirst { angle < it }
-                    if (index >= 0) currentSelect.value(groups[index].name)
+            val currentSelect = rememberUpdatedState(select)
+            // Use the same projected arcs for drawing and input, including the lifted slice and gaps.
+            fun geometry(width: Float) = ends.mapIndexed { index, end ->
+                val start = ends.getOrNull(index - 1) ?: 0f
+                val gap = if (ends.size == 1) 0f else minOf(3.6f, (end - start) * .15f)
+                val level = emphasis[index].value
+                val lift = level.coerceAtLeast(0f)
+                val mid = Math.toRadians(((start + end) / 2f - 90f).toDouble())
+                val offset = Offset(cos(mid).toFloat(), sin(mid).toFloat() * (1f - .18f * depth)) * (width * .025f * lift)
+                val color = lerp(palette[index % palette.size], Color(0xFFC7DCD7), (-level).coerceAtLeast(0f) * .72f)
+                RingSlice(index, start + gap / 2, end - start - gap, color, offset - Offset(0f, width * .022f * lift), lift)
+            }.sortedBy { it.lift }
+            Canvas(Modifier.matchParentSize().pointerInput(groups, type, moving) {
+                detectTapGestures { point ->
+                    val width = size.width.toFloat()
+                    val slices = geometry(width).asReversed()
+                    val layers = (depth * width * .048f).roundToInt()
+                    for (layer in 0..layers) {
+                        val local = point - Offset(width / 2, width / 2 + layer - layers * .5f)
+                        val hit = slices.firstOrNull { it.contains(local, width, depth) } ?: continue
+                        currentSelect.value(groups[hit.index].name)
+                        return@detectTapGestures
+                    }
                 }
             }) {
                 val width = size.minDimension
-                if (groups.isEmpty()) drawCircle(Color(0xFF95B5B4), width * .42f, style = Stroke(width * .105f))
-                var start = 0f
-                groups.forEachIndexed { index, _ ->
-                    val end = ends[index].toFloat()
-                    val gap = if (groups.size == 1) 0f else minOf(3.6f, (end - start) * .15f)
-                    val level = emphasis[index].value
-                    val color = palette[index % palette.size]
-                    drawArc(
-                        color = if (level >= 0f) color else lerp(color, Color(0xFFA6C6C2), -level),
-                        startAngle = start - 90f + gap / 2, sweepAngle = end - start - gap, useCenter = false,
-                        topLeft = Offset(width * .08f, width * .08f), size = Size(width * .84f, width * .84f),
-                        style = Stroke(width * (.11f + .03f * level.coerceAtLeast(0f))),
-                    )
-                    start = end
+                val slices = geometry(width)
+                val layers = (depth * width * .048f).roundToInt()
+                if (slices.isEmpty()) drawCircle(Color(0xFF95B5B4), width * .41f, style = Stroke(width * .115f))
+                for (layer in layers downTo 0) {
+                    val shade = if (layer == 0) 0f else .16f + .25f * layer / layers
+                    for (slice in slices) {
+                        val origin = center + slice.offset + Offset(0f, layer - layers * .5f)
+                        scale(1f, 1f - .18f * depth, origin) {
+                            val radius = .41f * width
+                            drawArc(lerp(slice.color, Ink, shade), slice.start - 90f, slice.sweep, false,
+                                origin - Offset(radius, radius), Size(radius * 2, radius * 2),
+                                style = Stroke(slice.thickness(width)))
+                        }
+                    }
                 }
             }
-            Column(Modifier.fillMaxSize(.69f).clip(CircleShape)
+            Column(Modifier.fillMaxSize(.51f).clip(CircleShape)
                 .motionClick(onClickLabel = "Ganti jenis laporan", onClick = switch),
                 verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(chosen?.name?.categoryLabel ?: type.label, Modifier.fillMaxWidth(.82f), style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-                MoneyText(amount, align = TextAlign.Center, style = if (rupiah(amount).length > 10)
-                    MaterialTheme.typography.titleLarge.copy(fontSize = 15.75.sp) else
-                        MaterialTheme.typography.titleLarge.copy(fontSize = (LocalConfiguration.current.screenWidthDp * .0546f).coerceIn(17.4f, 25.5f).sp))
-                Text(if (chosen == null) "1–${last.format(ShortDate)}" else "${percentage(amount, total)} dari total",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (outside) Text(type.label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+                else caption()
             }
         }
+        if (outside) caption()
+    }
+}
+
+private class RingSlice(
+    val index: Int, val start: Float, val sweep: Float, val color: Color, val offset: Offset, val lift: Float,
+) {
+    fun thickness(width: Float) = width * (.115f + .016f * lift)
+
+    fun contains(point: Offset, width: Float, depth: Float): Boolean {
+        val local = point - offset
+        val flat = Offset(local.x, local.y / (1f - .18f * depth))
+        if (abs(flat.getDistance() - width * .41f) > thickness(width) / 2) return false
+        val angle = (Math.toDegrees(atan2(flat.x.toDouble(), -flat.y.toDouble())) + 360) % 360
+        return angle >= start && angle < start + sweep
     }
 }
 
@@ -142,7 +205,7 @@ internal fun CategoryRank(
         MoneyText(category.amount, Modifier.widthIn(max = 132.dp),
             style = MaterialTheme.typography.titleLarge.copy(fontSize = 14.7.sp),
             color = if (expanded) colors.primary else Ink)
-        Text(percentage(category.amount, total), Modifier.widthIn(min = 36.dp),
+        RollingText(percentage(category.amount, total), Modifier.widthIn(min = 36.dp),
             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp), color = colors.onSurfaceVariant, textAlign = TextAlign.End)
         Icon(Icons.Outlined.ExpandMore, "Rincian $label", Modifier.size(14.dp).flipWhen(expanded))
     }
@@ -173,8 +236,8 @@ internal fun BudgetGoal(budget: BudgetReport, open: () -> Unit) {
                 color = Ink, trackColor = Color(0xFFD9E8E2),
             )
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("${percentage(spent, limit)} terpakai", style = MaterialTheme.typography.bodySmall)
-                Text("dari ${rupiah(limit)}", style = MaterialTheme.typography.bodySmall)
+                RollingText("${percentage(spent, limit)} terpakai", style = MaterialTheme.typography.bodySmall)
+                RollingText("dari ${rupiah(limit)}", style = MaterialTheme.typography.bodySmall)
             }
             if (budget.start.dayOfMonth != 1) Text("${budget.start.format(ShortDate)} – ${budget.endInclusive.format(ShortDate)}",
                 style = MaterialTheme.typography.bodySmall)

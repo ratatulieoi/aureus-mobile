@@ -4,6 +4,7 @@ import androidx.compose.ui.res.painterResource
 import com.aureus.moneytracking.R
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -26,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
@@ -55,8 +57,9 @@ internal fun HistoryScreen(
     val focus = LocalFocusManager.current
     val tap = rememberTapSound()
     var selected by rememberSaveable(state.ready.generation) { mutableStateOf<String?>(null) }
+    // Keep the list position stable while search/filter queries reload the data in place.
     LedgerList(
-        state, query, bottomPadding, background = MaterialTheme.colorScheme.surfaceContainerHigh,
+        state, "history", bottomPadding, background = MaterialTheme.colorScheme.surfaceContainerHigh,
         result = result,
         load = { historyView(state.snapshot, query, state.now, state.zone) },
         header = { data -> HistoryControls(state, actions, data) },
@@ -111,6 +114,7 @@ private fun HistoryControls(state: ScreenState, actions: AppActions, data: Histo
     val focus = LocalFocusManager.current
     val tap = rememberTapSound()
     var filtering by rememberSaveable { mutableStateOf(false) }
+    var searchFocused by remember { mutableStateOf(false) }
     val categories = query.selectedCategories
     val active = categories.size + listOfNotNull(query.type, query.accountId).size
     fun apply(next: HistoryQuery) {
@@ -125,7 +129,9 @@ private fun HistoryControls(state: ScreenState, actions: AppActions, data: Histo
             BasicTextField(
                 value = query.text,
                 onValueChange = { actions.setHistory(query.copy(text = it)) },
-                modifier = Modifier.weight(1f).testTag("history.search").semantics { contentDescription = "Cari transaksi" },
+                modifier = Modifier.weight(1f).testTag("history.search")
+                    .onFocusChanged { searchFocused = it.isFocused }
+                    .semantics { contentDescription = "Cari transaksi" },
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = Ink),
                 decorationBox = { input ->
@@ -149,16 +155,37 @@ private fun HistoryControls(state: ScreenState, actions: AppActions, data: Histo
             val source = remember { MutableInteractionSource() }
             val fill by animateColorAsState(if (active == 0) Color(0xFFCFE7FC) else Ink, tween(180), label = "Filter")
             val text by animateColorAsState(if (active == 0) Color(0xFF164D7A) else Color.White, tween(180), label = "Label")
+            val filterDescription = if (active == 0) "Filter transaksi" else "Filter transaksi, $active aktif"
             Button(
                 onClick = { tap(); focus.clearFocus(); filtering = true }, interactionSource = source,
-                shape = MaterialTheme.shapes.medium, modifier = Modifier.heightIn(min = 48.dp).pressMotion(source),
-                contentPadding = PaddingValues(horizontal = 12.dp),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .widthIn(min = 48.dp)
+                    .then(if (motionEnabled()) Modifier.animateContentSize(tween(180)) else Modifier)
+                    .pressMotion(source)
+                    .semantics { contentDescription = filterDescription },
+                contentPadding = if (searchFocused) PaddingValues(0.dp) else PaddingValues(horizontal = 12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = fill, contentColor = text),
             ) {
-                Icon(painterResource(R.drawable.glyph_filter), null, Modifier.size(18.dp))
-                Text("Filter", Modifier.padding(start = 6.dp))
-                if (active > 0) Text(active.toString(), Modifier.padding(start = 5.dp)
-                    .background(Color(0xFFE4E997), MaterialTheme.shapes.small).padding(horizontal = 6.dp), color = Ink)
+                if (searchFocused) {
+                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                        Icon(painterResource(R.drawable.glyph_filter), null, Modifier.size(18.dp))
+                        if (active > 0) RollingText(
+                            active.toString(),
+                            Modifier.align(Alignment.TopEnd)
+                                .background(Color(0xFFE4E997), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                            color = Ink,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                } else {
+                    Icon(painterResource(R.drawable.glyph_filter), null, Modifier.size(18.dp))
+                    Text("Filter", Modifier.padding(start = 6.dp))
+                    if (active > 0) RollingText(active.toString(), Modifier.padding(start = 5.dp)
+                        .background(Color(0xFFE4E997), MaterialTheme.shapes.small).padding(horizontal = 6.dp), color = Ink)
+                }
             }
         }
         if (active > 0) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -200,7 +227,7 @@ private fun HistoryControls(state: ScreenState, actions: AppActions, data: Histo
                 }
             }
             FlowRow(Modifier.fillMaxWidth().padding(top = 9.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("${data.count} transaksi", style = MaterialTheme.typography.bodySmall, color = Color(0xFF40596B))
+                RollingText("${data.count} transaksi", style = MaterialTheme.typography.bodySmall, color = Color(0xFF40596B))
                 Row(Modifier.semantics(mergeDescendants = true) { }, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Selisih", style = MaterialTheme.typography.bodySmall, color = Color(0xFF40596B))
                     MoneyText(data.net, signed = true, style = MaterialTheme.typography.titleLarge.copy(fontSize = 16.05.sp))
@@ -262,7 +289,7 @@ internal fun TransactionAmount(row: Transaction, detail: Boolean = false) {
             align = if (detail) TextAlign.Start else TextAlign.End,
         )
         if (row.type == TRANSFER && (row.fee > 0 || detail)) {
-            Text("Biaya ${rupiah(row.fee)}", style = MaterialTheme.typography.bodySmall)
+            RollingText("Biaya ${rupiah(row.fee)}", style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -271,5 +298,5 @@ internal fun TransactionAmount(row: Transaction, detail: Boolean = false) {
 internal fun SelectedTransaction(state: ScreenState, actions: AppActions, selected: String?, dismiss: () -> Unit) {
     if (selected == null) return
     val row = state.snapshot.transactions.firstOrNull { it.id == selected } ?: return
-    com.aureus.moneytracking.ui.home.TransactionDetails(state, actions, row, dismiss)
+    com.aureus.moneytracking.ui.home.TransactionDetails(state, actions, row, dismiss = dismiss)
 }

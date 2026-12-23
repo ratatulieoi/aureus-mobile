@@ -25,7 +25,16 @@ export function releaseFiles(apk, env) {
     ...version,
     sha256: env.SIGNED_SHA256,
     sizeBytes: apk.length,
-    notes: `Aureus ${version.versionName} tersedia. Pasang pembaruan untuk mendapatkan perbaikan terbaru.`,
+    notes: version.versionName === '0.1.3'
+      ? [
+          'Pembaruan Aureus 0.1.3',
+          '• Ketuk + untuk memilih jenis transaksi, atau tahan untuk mendikte pengeluaran dan pemasukan.',
+          '• Titik pemisah ribuan muncul saat Anda mengetik. Gunakan Favorit untuk transaksi rutin.',
+          '• Ketuk tombol 3D atau 2D di Laporan untuk mengubah tampilan grafik.',
+          '• Pilih periode dan atur waktu pengingat langganan hingga ke menit.',
+          '• Animasi dan suara baru menandai tindakan seperti menyimpan transaksi. Atur Efek suara di Pengaturan.',
+        ].join('\n')
+      : `Aureus ${version.versionName} tersedia. Pasang pembaruan untuk mendapatkan perbaikan terbaru.`,
   };
   const run = `https://github.com/${repository}/actions/runs/${env.GITHUB_RUN_ID}`;
   const body = `${update.notes}\n\nCommit: ${env.GITHUB_SHA}\n\nBuild: ${run}\n\nSHA-256: \`${update.sha256}\``;

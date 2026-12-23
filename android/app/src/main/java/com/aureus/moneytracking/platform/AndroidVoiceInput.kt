@@ -19,6 +19,7 @@ class AndroidVoiceInput(context: Context) {
     sealed interface Event {
         data object Listening : Event
         data object Processing : Event
+        data class Level(val rmsdB: Float) : Event
         data class Transcript(val text: String, val isFinal: Boolean) : Event
         data class Error(val message: String) : Event
     }
@@ -110,7 +111,7 @@ class AndroidVoiceInput(context: Context) {
         fun deliver(event: Event) {
             val emit = callback ?: return
             when (event) {
-                Event.Listening -> if (processing) return
+                Event.Listening, is Event.Level -> if (processing) return
                 Event.Processing -> {
                     if (processing) return
                     processing = true
@@ -134,7 +135,9 @@ class AndroidVoiceInput(context: Context) {
     private class Listener(private val session: Session) : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) = session.deliver(Event.Listening)
         override fun onBeginningOfSpeech() = Unit
-        override fun onRmsChanged(rmsdB: Float) = Unit
+        override fun onRmsChanged(rmsdB: Float) {
+            if (rmsdB.isFinite()) session.deliver(Event.Level(rmsdB))
+        }
         override fun onBufferReceived(buffer: ByteArray?) = Unit
         override fun onEndOfSpeech() = session.deliver(Event.Processing)
         override fun onEvent(eventType: Int, params: Bundle?) = Unit

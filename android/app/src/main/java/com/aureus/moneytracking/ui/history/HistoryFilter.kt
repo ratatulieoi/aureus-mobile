@@ -1,7 +1,6 @@
 package com.aureus.moneytracking.ui.history
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -9,13 +8,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -23,6 +18,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -100,7 +97,7 @@ internal fun HistoryFilter(
         }
         SectionLabel("Kategori")
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (picked.isEmpty()) "Bisa pilih lebih dari satu" else "${picked.size} dipilih",
+            RollingText(if (picked.isEmpty()) "Bisa pilih lebih dari satu" else "${picked.size} dipilih",
                 Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
             if (picked.isNotEmpty()) MotionTextButton(tapSound = true, onClick = { picked = emptyList() }) { Text("Hapus pilihan") }
         }
@@ -109,15 +106,16 @@ internal fun HistoryFilter(
         val matches = names.filter { it.categoryLabel.contains(search.trim(), ignoreCase = true) }
         if (matches.isEmpty()) Text("Tidak ada kategori yang cocok.")
         val colors = MaterialTheme.colorScheme
-        for (line in matches.chunked(2)) {
+        val moving = motionEnabled()
+        val columns = if (LocalDensity.current.fontScale > 1.3f || LocalConfiguration.current.screenWidthDp < 340) 1 else 2
+        for (line in matches.chunked(columns)) {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
                 for (name in line) key(name) {
                     val active = name in picked
                     val kind = if (name in snapshot.categories.income && name !in snapshot.categories.expense) INCOME else EXPENSE
                     val shape = MaterialTheme.shapes.medium
                     val source = remember { MutableInteractionSource() }
-                    val fill = animateColorAsState(if (active) Color(0xFFDEEFFF) else colors.surface, tween(170), label = "Kategori")
-                    val check = animateFloatAsState(if (active) 1f else 0f, tween(180), label = "Dipilih")
+                    val fill = animateColorAsState(if (active) Color(0xFFDEEFFF) else colors.surface, tween(if (moving) 170 else 0), label = "Kategori")
                     Box(Modifier.weight(1f).fillMaxHeight().pressMotion(source).clip(shape)
                         .drawBehind { drawRect(fill.value) }
                         .border(if (active) 2.dp else 1.dp, if (active) Color(0xFF236CA5) else Color(0xFFD8E1E5), shape)
@@ -125,16 +123,16 @@ internal fun HistoryFilter(
                             tap()
                             picked = if (it) picked + name else picked - name
                         }) {
-                        Row(Modifier.heightIn(min = 54.dp).padding(8.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                        Row(Modifier.heightIn(min = 54.dp).padding(start = 8.dp, end = 22.dp, top = 8.dp, bottom = 8.dp),
+                            Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                             AwanArt(categoryArt(snapshot, name, kind), Modifier.size(32.dp))
                             Text(if (name == "Transfer") "Kategori transfer" else name.categoryLabel, style = MaterialTheme.typography.labelMedium)
                         }
-                        Icon(Icons.Outlined.Check, null, Modifier.align(Alignment.TopEnd)
-                            .graphicsLayer { alpha = check.value; scaleX = .7f + .3f * alpha; scaleY = scaleX }
-                            .background(Color(0xFF236CA5), CircleShape).size(18.dp).padding(2.dp), tint = colors.onPrimary)
+                        AnimatedCheck(active, Color(0xFF236CA5), Modifier.align(Alignment.TopEnd).padding(3.dp).size(18.dp),
+                            mark = colors.onPrimary)
                     }
                 }
-                if (line.size == 1) Spacer(Modifier.weight(1f))
+                if (line.size < columns) Spacer(Modifier.weight(1f))
             }
         }
     }

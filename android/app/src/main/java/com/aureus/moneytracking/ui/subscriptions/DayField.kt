@@ -106,7 +106,7 @@ internal fun CalendarSheet(title: String, selected: LocalDate, today: LocalDate,
                                 else -> MaterialTheme.colorScheme.surface
                             }) {
                             Box(Modifier.heightIn(min = 42.dp), contentAlignment = Alignment.Center) {
-                                Text(n.toString(), style = MaterialTheme.typography.labelLarge)
+                                RollingText(n.toString(), style = MaterialTheme.typography.labelLarge)
                             }
                         }
                     }
@@ -122,21 +122,24 @@ internal fun TimeField(time: String, enabled: Boolean, change: (String) -> Unit)
     val focus = LocalFocusManager.current
     val tap = rememberTapSound()
     val source = remember { MutableInteractionSource() }
-    OutlinedButton(
-        onClick = { tap(); focus.clearFocus(); picking = true }, enabled = enabled, interactionSource = source,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).pressMotion(source, enabled),
-    ) {
-        Icon(Icons.Outlined.Schedule, null)
-        Spacer(Modifier.width(8.dp))
-        Text("Waktu $time")
+    val current = remember(time) { LocalTime.parse(time) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        OutlinedButton(
+            onClick = { tap(); focus.clearFocus(); picking = true }, enabled = enabled, interactionSource = source,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).pressMotion(source, enabled),
+        ) {
+            Icon(Icons.Outlined.Schedule, null)
+            Spacer(Modifier.width(8.dp))
+            RollingText("Waktu $time")
+        }
+        TimeRuler(current, enabled, change)
     }
-    if (picking) {
+    if (picking && enabled) {
         val context = pickerContext()
         DisposableEffect(context) {
-            val initial = LocalTime.parse(time)
             val picker = TimePickerDialog(
                 context, { _, hour, minute -> change(LocalTime.of(hour, minute).toString()) },
-                initial.hour, initial.minute, true,
+                current.hour, current.minute, true,
             )
             picker.setOnDismissListener { picking = false }
             picker.show()

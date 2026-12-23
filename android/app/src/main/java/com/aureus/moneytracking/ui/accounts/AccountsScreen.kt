@@ -122,7 +122,7 @@ fun AccountsScreen(state: ScreenState, actions: AppActions, hidden: Boolean) {
 
 @Composable
 private fun Balance(value: BigInteger, hidden: Boolean, modifier: Modifier) {
-    Text(if (hidden) "Rp •••••" else rupiah(value), modifier, textAlign = TextAlign.Start,
+    RollingText(if (hidden) "Rp •••••" else rupiah(value), modifier, textAlign = TextAlign.Start,
         style = MaterialTheme.typography.headlineSmall.copy(letterSpacing = (-.9).sp))
 }
 
@@ -231,11 +231,10 @@ internal fun AccountForm(
             keyboardActions = KeyboardActions(onNext = { focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }),
         )
         RupiahField("Saldo awal", amount, { amount = it }, enabled = !state.busy, allowZero = true)
-        val tap = rememberTapSound()
-        PreferenceSwitch("Saldo awal negatif", negative, !state.busy) { tap(); negative = it }
+        PreferenceSwitch("Saldo awal negatif", negative, !state.busy) { negative = it }
         Text(
-            if (original == null) "Saldo awal boleh Rp0. Ini bukan transaksi baru."
-            else "Mengubah saldo awal akan mengubah saldo akun, tanpa menambah atau menghapus transaksi.",
+            if (original == null) "Saldo awal boleh Rp0."
+            else "Perubahan saldo awal langsung memengaruhi saldo akun.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

@@ -138,16 +138,6 @@ class LedgerQueriesTest {
         assertTrue(ids(HistoryQuery(type = INCOME, category = "Biaya transfer")).isEmpty())
     }
 
-    @Test fun recentReusesTheNewestPairOnceAcrossAccountsAndKeepsTenWithoutUsingTheDashboardPeriod() {
-        val rows = (1L..12L).map { groceries.copy(id = "id$it", amount = it, date = now.plusSeconds(it)) }
-        val newest = groceries.copy(id = "new", amount = 12, description = "  BELANJA MINGGUAN  ", date = now.plusSeconds(13), accountId = "main")
-        val source = empty.copy(transactions = rows + listOf(newest, salary.copy(category = "Belanja"), renewal, removed))
-        assertEquals(listOf("new", "id11", "id10", "id9", "id8", "id7", "id6", "id5", "id4", "id3"),
-            LedgerQueries.recent(source, EXPENSE, "Belanja").map { it.id })
-        assertTrue(LedgerQueries.recent(source, EXPENSE, "Langganan").isEmpty())
-        assertTrue(LedgerQueries.recent(source, EXPENSE, "Tagihan").isEmpty())
-    }
-
     @Test fun paydayClampsIndependentlyEachMonthAcrossLeapDaysAndYearBoundaries() {
         fun check(day: Int, at: String, start: String, end: String) {
             val report = LedgerQueries.budgets(empty.copy(monthStartDay = day), Instant.parse(at), jakarta)

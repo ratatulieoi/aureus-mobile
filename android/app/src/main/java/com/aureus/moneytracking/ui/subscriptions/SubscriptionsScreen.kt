@@ -41,7 +41,6 @@ import com.aureus.moneytracking.ui.design.*
 import java.math.BigInteger
 import java.time.LocalDate
 import java.time.YearMonth
-import kotlinx.coroutines.launch
 
 internal data class PaymentDate(val day: LocalDate, val recordedOn: LocalDate?)
 
@@ -70,8 +69,8 @@ fun SubscriptionsScreen(state: ScreenState, actions: AppActions, bottomPadding: 
         last
     }
     val list = rememberLazyListState()
-    val scope = rememberCoroutineScope()
     val motion = motionEnabled()
+    var revealTarget by remember { mutableStateOf<String?>(null) }
     var month by rememberSaveable { mutableStateOf<YearMonth?>(null) }
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedDay by rememberSaveable { mutableStateOf<LocalDate?>(null) }
@@ -79,16 +78,17 @@ fun SubscriptionsScreen(state: ScreenState, actions: AppActions, bottomPadding: 
     var adding by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var ordering by rememberSaveable { mutableStateOf(false) }
-    fun collapse() { expanded = null; selectedDay = null }
+    fun collapse() {
+        expanded = null
+        selectedDay = null
+        revealTarget = null
+    }
     fun reveal(item: Subscription, day: LocalDate) {
         if (expanded == item.id && selectedDay == day) return collapse()
         expanded = item.id
         selectedDay = day
         month = YearMonth.from(day)
-        scope.launch {
-            val index = items.indexOf(item) + 1
-            if (motion) list.animateScrollToItem(index) else list.scrollToItem(index)
-        }
+        revealTarget = item.id
     }
     var beforeEdit by remember { mutableStateOf<List<Subscription>?>(null) }
     LaunchedEffect(items, editing, adding) {
@@ -101,8 +101,17 @@ fun SubscriptionsScreen(state: ScreenState, actions: AppActions, bottomPadding: 
             ?: items.firstOrNull { it.id == expanded && it != previous[it.id] } ?: return@LaunchedEffect
         collapse()
         month = YearMonth.from(updated.nextPaymentDate)
-        val index = items.indexOf(updated) + 1
-        if (motion) list.animateScrollToItem(index) else list.scrollToItem(index)
+        revealTarget = updated.id
+    }
+    // Restoring a tab restores its scroll position, not the last reveal request.
+    LaunchedEffect(revealTarget) {
+        val id = revealTarget ?: return@LaunchedEffect
+        try {
+            val index = items.indexOfFirst { it.id == id }
+            if (index >= 0) list.revealSubscription(id, index + 1, motion)
+        } finally {
+            if (revealTarget == id) revealTarget = null
+        }
     }
     val tap = rememberTapSound()
     val add = { beforeEdit = items; adding = true }
@@ -140,7 +149,7 @@ fun SubscriptionsScreen(state: ScreenState, actions: AppActions, bottomPadding: 
                             fontWeight = FontWeight.ExtraBold, lineHeight = 35.sp, letterSpacing = (-1.35).sp),
                         align = TextAlign.Start)
                 }
-                Text("${active.size} aktif", Modifier.rotate(-6f).border(1.5.dp, Color(0xFFBA6B30), RoundedCornerShape(9.dp))
+                RollingText("${active.size} aktif", Modifier.rotate(-6f).border(1.5.dp, Color(0xFFBA6B30), RoundedCornerShape(9.dp))
                     .padding(horizontal = 10.dp, vertical = 5.dp), color = Color(0xFF954416),
                     style = MaterialTheme.typography.labelLarge.copy(fontFamily = SubscriptionHeadingFont,
                         fontSize = 14.sp, fontWeight = FontWeight.ExtraBold))
@@ -163,7 +172,7 @@ fun SubscriptionsScreen(state: ScreenState, actions: AppActions, bottomPadding: 
                 InlineError("Ada perpanjangan yang belum tercatat. Periksa tanggal pada layanan yang ditandai.")
             }
             if (items.isEmpty()) {
-                Note("Catat paket internet, musik, atau layanan lain. Aureus tidak mengirim uang.", Modifier.padding(bottom = 12.dp))
+                Note("Catat paket internet, musik, atau layanan lain.", Modifier.padding(bottom = 12.dp))
                 val source = remember { MutableInteractionSource() }
                 Button(onClick = { tap(); add() }, interactionSource = source,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).pressMotion(source),

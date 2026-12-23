@@ -3,6 +3,8 @@ package com.aureus.moneytracking.ui.entry
 import androidx.compose.ui.res.painterResource
 import com.aureus.moneytracking.R
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
@@ -23,7 +25,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.aureus.moneytracking.contract.*
 import com.aureus.moneytracking.domain.Categories
-import com.aureus.moneytracking.domain.LedgerQueries
 import com.aureus.moneytracking.ui.Page
 import com.aureus.moneytracking.ui.ScreenState
 import com.aureus.moneytracking.ui.design.*
@@ -32,6 +33,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -42,7 +44,7 @@ import com.aureus.moneytracking.ui.accounts.AccountForm
 import androidx.compose.foundation.rememberScrollState
 import java.time.LocalDate
 
-internal enum class Picker { Category, Source, Destination, Date, Patterns, Delete }
+internal enum class Picker { Category, Source, Destination, Date, Delete }
 
 internal val TransactionType.label: String
     get() = when (this) {
@@ -52,39 +54,42 @@ internal val TransactionType.label: String
     }
 
 @Composable
-private fun Modifier.choice(active: Boolean, enabled: Boolean, fill: Color, onClick: () -> Unit): Modifier {
+private fun Modifier.choice(active: Boolean, enabled: Boolean, fill: Color? = null, onClick: () -> Unit): Modifier {
     val source = remember { MutableInteractionSource() }
-    return pressMotion(source, enabled).background(selectionColor(fill))
+    val pressed = pressMotion(source, enabled)
+    return (if (fill == null) pressed else pressed.background(selectionColor(fill)))
         .selectable(active, source, LocalIndication.current, enabled, Role.RadioButton, onClick)
 }
 
 @Composable
 internal fun TypeSelector(selected: TransactionType, enabled: Boolean, onSelect: (TransactionType) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val stack = LocalDensity.current.fontScale > 1.25f
     val types = listOf(TransactionType.EXPENSE, TransactionType.INCOME, TransactionType.TRANSFER)
-    val container = Modifier.fillMaxWidth().selectableGroup()
     val option: @Composable (TransactionType, Modifier) -> Unit = { type, modifier ->
-            val active = type == selected
-            val tint = when (type) {
-                TransactionType.EXPENSE -> Color(0xFFFFE1CE) to Color(0xFF91310E)
-                TransactionType.INCOME -> Color(0xFFC6EFDC) to Color(0xFF075A42)
-                TransactionType.TRANSFER -> Color(0xFFD9ECFF) to Color(0xFF174878)
-            }
-            Box(
-                modifier
-                    .clip(RoundedCornerShape(32.dp))
-                    .choice(active, enabled, if (active) tint.first else tint.first.copy(alpha = 0f)) { onSelect(type) }
-                    .heightIn(min = 48.dp).padding(vertical = 6.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(type.label, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = selectionColor(if (active) tint.second else colors.onSurfaceVariant))
-            }
+        val active = type == selected
+        val tint = when (type) {
+            TransactionType.EXPENSE -> Color(0xFFFFE1CE) to Color(0xFF91310E)
+            TransactionType.INCOME -> Color(0xFFC6EFDC) to Color(0xFF075A42)
+            TransactionType.TRANSFER -> Color(0xFFD9ECFF) to Color(0xFF174878)
+        }
+        Box(
+            modifier.magneticPill(active, tint.first)
+                .clip(RoundedCornerShape(32.dp))
+                .choice(active, enabled) { onSelect(type) }
+                .heightIn(min = 48.dp).padding(vertical = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(type.label, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = selectionColor(if (active) tint.second else colors.onSurfaceVariant))
+        }
     }
-    if (stack) Column(container) { types.forEach { option(it, Modifier.fillMaxWidth()) } }
-    else Row(container, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        types.forEach { option(it, Modifier.weight(if (it == TransactionType.TRANSFER) 0.86f else 1.1f)) }
+    BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
+        val scale = LocalDensity.current.fontScale
+        if (scale > 1.25f || maxWidth < 264.dp * scale) {
+            Column { types.forEach { option(it, Modifier.fillMaxWidth()) } }
+        } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            types.forEach { option(it, Modifier.weight(if (it == TransactionType.TRANSFER) 0.86f else 1.1f)) }
+        }
     }
 }
 
@@ -112,19 +117,12 @@ internal fun EntryDetails(
         else -> dateLabel(form.date)
     }
     if (form.transfer) {
-        val stack = LocalDensity.current.fontScale > 1.3f
-        val accountButtons: @Composable RowScope.() -> Unit = {
-            EntryTool(source?.name ?: "Pilih akun", "Akun asal", Modifier.weight(1f), !state.busy, { onPick(Picker.Source) })
-            MotionIconButton(onClick = onSwap, enabled = !state.busy && destination != null) {
-                AwanArt("transfer", Modifier.size(24.dp).semantics { contentDescription = "Tukar akun" })
-            }
-            EntryTool(destination?.name ?: if (accounts.size < 2) "Tambah akun tujuan" else "Pilih tujuan", "Akun tujuan", Modifier.weight(1f), !state.busy, { onPick(Picker.Destination) })
-        }
-        if (stack) Column(Modifier.revealPanel(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            EntryTool(source?.name ?: "Pilih akun", "Akun asal", Modifier.fillMaxWidth(), !state.busy, { onPick(Picker.Source) })
-            MotionTextButton(onClick = onSwap, enabled = !state.busy && destination != null) { Text("Tukar akun") }
-            EntryTool(destination?.name ?: if (accounts.size < 2) "Tambah akun tujuan" else "Pilih tujuan", "Akun tujuan", Modifier.fillMaxWidth(), !state.busy, { onPick(Picker.Destination) })
-        } else Row(Modifier.fillMaxWidth().revealPanel(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, content = accountButtons)
+        TransferAccounts(
+            source = source?.name ?: "Pilih akun",
+            destination = destination?.name ?: if (accounts.size < 2) "Tambah akun tujuan" else "Pilih tujuan",
+            enabled = !state.busy, canSwap = destination != null && destination.id != form.accountId,
+            onSwap = onSwap, onPick = onPick,
+        )
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (!form.transfer) {
@@ -214,14 +212,53 @@ internal fun EntryDetails(
 }
 
 @Composable
-private fun EntryTool(text: String, label: String, modifier: Modifier, enabled: Boolean, onClick: () -> Unit) {
-    MotionTextButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), enabled = enabled,
-        shape = RoundedCornerShape(15.dp), contentPadding = PaddingValues(horizontal = 8.dp),
-        colors = ButtonDefaults.textButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface)) {
-        Icon(painterResource(R.drawable.awan_account_wallet), label, Modifier.size(20.dp), Color.Unspecified)
-        Spacer(Modifier.width(6.dp))
-        Text(text, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
-        Icon(painterResource(R.drawable.glyph_down), null, Modifier.size(14.dp))
+private fun TransferAccounts(
+    source: String,
+    destination: String,
+    enabled: Boolean,
+    canSwap: Boolean,
+    onSwap: () -> Unit,
+    onPick: (Picker) -> Unit,
+) {
+    val stack = LocalDensity.current.fontScale > 1.3f || LocalConfiguration.current.screenWidthDp < 340
+    var reversed by remember { mutableStateOf(false) }
+    val target = if (reversed) 1f else 0f
+    val turn = if (motionEnabled()) animateFloatAsState(target, tween(280), label = "Tukar akun") else null
+    val remaining = { if (turn == null) 0f else kotlin.math.abs(target - turn.value) }
+    val swap = {
+        if (turn != null) reversed = !reversed
+        onSwap()
+    }
+    val arrow: @Composable () -> Unit = {
+        AwanArt("transfer", Modifier.size(24.dp).graphicsLayer {
+            rotationZ = (turn?.value ?: target) * 180f + (if (stack) 90f else 0f)
+            alpha = if (enabled && canSwap) 1f else .38f
+        })
+    }
+    val account: @Composable (Picker, Modifier) -> Unit = { picker, modifier ->
+        val from = picker == Picker.Source
+        MotionTextButton(onClick = { onPick(picker) }, modifier = modifier.heightIn(min = 48.dp), enabled = enabled,
+            shape = RoundedCornerShape(15.dp), contentPadding = PaddingValues(horizontal = 8.dp),
+            colors = ButtonDefaults.textButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface)) {
+            Icon(painterResource(R.drawable.awan_account_wallet), if (from) "Akun asal" else "Akun tujuan", Modifier.size(20.dp), Color.Unspecified)
+            Spacer(Modifier.width(6.dp))
+            AccountName(source, destination, from, stack, remaining, Modifier.weight(1f))
+            Icon(painterResource(R.drawable.glyph_down), null, Modifier.size(14.dp))
+        }
+    }
+    if (stack) Column(Modifier.revealPanel(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        account(Picker.Source, Modifier.fillMaxWidth())
+        MotionTextButton(onClick = swap, enabled = enabled && canSwap) {
+            arrow()
+            Spacer(Modifier.width(6.dp))
+            Text("Tukar akun")
+        }
+        account(Picker.Destination, Modifier.fillMaxWidth())
+    } else Row(Modifier.fillMaxWidth().revealPanel(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        account(Picker.Source, Modifier.weight(1f))
+        MotionIconButton(onClick = swap, enabled = enabled && canSwap,
+            modifier = Modifier.semantics { contentDescription = "Tukar akun" }, content = arrow)
+        account(Picker.Destination, Modifier.weight(1f))
     }
 }
 
@@ -292,34 +329,4 @@ internal fun ChoiceSheet(
 @Composable
 internal fun DateSheet(form: EntryForm, today: LocalDate, onPick: (LocalDate) -> Unit, dismiss: () -> Unit) {
     CalendarSheet("Tanggal transaksi", minOf(form.date, today), today, false, onPick, dismiss)
-}
-
-@Composable
-internal fun PatternsSheet(
-    state: ScreenState,
-    form: EntryForm,
-    onChange: (EntryForm) -> Unit,
-    dismiss: () -> Unit,
-) {
-    val data = state.snapshot
-    val recent = remember(data, form.type, form.category) { LedgerQueries.recent(data, form.type, form.category) }
-    val pins = data.templates
-    AureusSheet("Gunakan lagi", onDismiss = dismiss) {
-        if (pins.isNotEmpty()) {
-            SectionLabel("Favorit")
-            pins.forEach { item ->
-                LedgerRow(item.description, subtitle = "${item.type.label} · ${item.category}", art = categoryArt(data, item.category, item.type),
-                    onClick = { onChange(item.form(form.date)) }) { MoneyText(item.amount) }
-            }
-        }
-        SectionLabel("Gunakan transaksi sebelumnya")
-        if (form.category.isEmpty()) Text("Pilih kategori untuk melihat transaksi sebelumnya.")
-        else if (recent.isEmpty()) Text("Belum ada transaksi sebelumnya")
-        recent.forEach { item ->
-            LedgerRow(item.description, subtitle = dateLabel(item.date.atZone(state.zone).toLocalDate()),
-                onClick = { onChange(form.copy(amount = item.amount.toString(), description = item.description)) }) {
-                MoneyText(item.amount)
-            }
-        }
-    }
 }

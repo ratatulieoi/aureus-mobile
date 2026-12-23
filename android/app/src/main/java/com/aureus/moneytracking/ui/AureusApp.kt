@@ -38,6 +38,8 @@ import com.aureus.moneytracking.ui.design.AureusTheme
 import com.aureus.moneytracking.ui.design.InlineError
 import com.aureus.moneytracking.ui.design.PageGutter
 import com.aureus.moneytracking.ui.design.motionEnabled
+import com.aureus.moneytracking.ui.dock.AddMode
+import com.aureus.moneytracking.ui.dock.AddTypeChooser
 import com.aureus.moneytracking.ui.dock.AureusDockScaffold
 import com.aureus.moneytracking.ui.dock.DockTab
 import com.aureus.moneytracking.ui.entry.TransactionScreen
@@ -196,7 +198,10 @@ private fun Screens(
     }
     val transition = if (animateTab) {
         val scale = remember(nav.screenKey) { Animatable(1.008f) }
-        LaunchedEffect(scale) { scale.animateTo(1f, tween(175, easing = LinearOutSlowInEasing)) }
+        LaunchedEffect(scale) {
+            val duration = if (nav.visibleTab == DockTab.SUBSCRIPTIONS) 300 else 175
+            scale.animateTo(1f, tween(duration, easing = LinearOutSlowInEasing))
+        }
         Modifier.graphicsLayer {
             scaleX = scale.value
             scaleY = scaleX
@@ -235,11 +240,22 @@ private fun Screens(
             }
         }
     } else {
+        // The gesture only opens a chooser. Never restore a pending voice intent.
+        var addMode by remember(nav.screenKey, state.busy) { mutableStateOf<AddMode?>(null) }
         AureusDockScaffold(
             selected = nav.visibleTab,
             onSelect = { focus.clearFocus(force = true); select(it, true) },
-            onAdd = { focus.clearFocus(force = true); actions.entry(EntryRequest.New(state.activeType)) },
+            onAdd = { focus.clearFocus(force = true); addMode = it },
+            enabled = !state.busy,
             dynamicEffects = motion,
+            addMenu = {
+                addMode?.let { mode ->
+                    AddTypeChooser(mode, onDismiss = { addMode = null }) { request ->
+                        addMode = null
+                        actions.entry(request)
+                    }
+                }
+            },
         ) { clearance ->
             val tab = nav.visibleTab
             Box(Modifier.fillMaxSize().then(transition).pointerInput(tab, imeVisible) {

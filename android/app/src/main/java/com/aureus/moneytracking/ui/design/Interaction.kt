@@ -8,6 +8,7 @@ import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material.ripple.createRippleModifierNode
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.RippleDefaults
@@ -31,13 +32,24 @@ import kotlinx.coroutines.launch
 // The feedback host owns the pool and checks its lifecycle. Taps never enter the commit flow.
 internal class TapSound : () -> Unit {
     var play: (() -> Unit)? = null
+    var switch: (() -> Unit)? = null
     override fun invoke() { play?.invoke() }
+    val tick: () -> Unit = { switch?.invoke() }
 }
 
 internal val LocalTapSound = staticCompositionLocalOf<TapSound?> { null }
 
 @Composable
 internal fun rememberTapSound(): () -> Unit = LocalTapSound.current ?: {}
+
+@Composable
+internal fun rememberSwitchSound(): () -> Unit = LocalTapSound.current?.tick ?: {}
+
+// Use motion for presses without tinting the entire control. Keep the other
+// Material state layers, especially the focus indicator for keyboard navigation.
+internal val controlRippleAlpha = RippleDefaults.RippleAlpha.run {
+    RippleAlpha(draggedAlpha = draggedAlpha, focusedAlpha = focusedAlpha, hoveredAlpha = hoveredAlpha, pressedAlpha = 0f)
+}
 
 // Material buttons and controls with a custom background already have their own ripple.
 internal fun Modifier.pressMotion(source: MutableInteractionSource, enabled: Boolean = true): Modifier =
@@ -56,7 +68,7 @@ private class PressNode(private val source: InteractionSource, withRipple: Boole
     DelegatingNode(), DrawModifierNode, CompositionLocalConsumerModifierNode {
     private val ripple = if (!withRipple) null else delegate(createRippleModifierNode(
         interactionSource = source, bounded = true, radius = Dp.Unspecified,
-        color = { currentValueOf(LocalContentColor) }, rippleAlpha = { RippleDefaults.RippleAlpha },
+        color = { currentValueOf(LocalContentColor) }, rippleAlpha = { controlRippleAlpha },
     )) as? DrawModifierNode
     private var depth = Animatable(0f)
 

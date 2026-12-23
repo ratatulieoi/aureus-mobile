@@ -17,6 +17,16 @@ The paths below start at `android/app/src/main/java/com/aureus/moneytracking/`.
 
 The mockups and artwork in `mockups/` and `public/brand/` are design references. Node.js runs repository tooling only.
 
+## Demo build
+
+From `android/`, run `bash gradlew :app:installDemo` to install Aureus Demo (`com.aureus.moneytracking.demo`). It creates sample records on first launch and keeps your changes on subsequent launches. The demo has its own app data. Debug and release builds exclude the sample records.
+
+## Interaction sounds
+
+The app plays the nine `bencho_*.wav` files in `android/app/src/main/res/raw/` with Android SoundPool. The source revision and both MIT notices are in [bencho_license.txt](android/app/src/main/res/raw/bencho_license.txt). No web code runs in the app.
+
+To regenerate the files, use Node.js 22.22.3, Chromium and FFmpeg. Save [Bencho's pinned sounds.ts](https://github.com/cabralorenzo/bencho/blob/53e336cf19234bfd145efec7172b885182e14640/sounds/sounds.ts) locally. From the repository root, run `node scripts/render-bencho-sounds.mjs /path/to/sounds.ts`. The script checks the source hash before rendering and writes mono 48 kHz PCM16 files. Pass a second argument to render into another directory.
+
 ## Financial data
 
 Use the process-wide repository from `LedgerRepositoryFactory.create`. Forms submit the generation they opened against. A restore requires the exact ledger state that the user reviewed. Restoring a file creates a new generation, even if every record matches. Report a save only after `WriteResult.Committed`. A failed reminder or folder update does not undo that commit.

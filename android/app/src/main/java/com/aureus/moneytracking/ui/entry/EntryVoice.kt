@@ -7,6 +7,7 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,7 +20,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -35,19 +39,26 @@ import com.aureus.moneytracking.platform.AndroidVoiceInput.Event
 import com.aureus.moneytracking.ui.ScreenState
 import com.aureus.moneytracking.ui.design.InlineError
 import com.aureus.moneytracking.ui.design.MotionTextButton
-import com.aureus.moneytracking.ui.design.selectionColor
+import com.aureus.moneytracking.ui.design.RollingText
+import com.aureus.moneytracking.ui.design.motionEnabled
 import com.aureus.moneytracking.ui.design.rememberTapSound
 import com.aureus.moneytracking.ui.design.rupiah
+import com.aureus.moneytracking.ui.design.selectionColor
 
-private enum class Stage(val label: String) {
-    Permission("Menunggu izin mikrofon"), Starting("Menyiapkan mikrofon…"),
-    Listening("Sedang mendengarkan…"), Processing("Memproses suara…"),
+private sealed class Stage(val label: String) {
+    data object Permission : Stage("Menunggu izin mikrofon")
+    data object Starting : Stage("Menyiapkan mikrofon…")
+    class Listening : Stage("Sedang mendengarkan…") {
+        val levels = VoiceLevels()
+    }
+    data object Processing : Stage("Memproses suara…")
 }
 
 internal class EntryVoice(
     val active: Boolean,
     val canStart: Boolean,
     val listening: Boolean,
+    val levels: VoiceLevels?,
     val message: String?,
     val error: String?,
     val start: () -> Unit,
@@ -69,6 +80,7 @@ internal fun rememberEntryVoice(
     val generation = remember { state.ready.generation }
     val current by rememberUpdatedState(state)
     val applyFields by rememberUpdatedState(onFields)
+    val motion by rememberUpdatedState(motionEnabled())
     var stage by remember { mutableStateOf<Stage?>(null) }
     var partial by remember { mutableStateOf<VoiceFields?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -100,7 +112,8 @@ internal fun rememberEntryVoice(
                 return@start
             }
             when (event) {
-                Event.Listening -> stage = Stage.Listening
+                Event.Listening -> if (stage !is Stage.Listening) stage = Stage.Listening()
+                is Event.Level -> if (motion) (stage as? Stage.Listening)?.levels?.add(event.rmsdB)
                 Event.Processing -> stage = Stage.Processing
                 is Event.Transcript -> {
                     val fields = VoiceParser.parse(event.text, current.now, current.zone)
@@ -177,10 +190,12 @@ internal fun rememberEntryVoice(
         }
     }
     val preview = partial?.let { listOfNotNull(it.amount?.let { value -> rupiah(value) }, it.description).joinToString(" · ") }
+    val listening = stage as? Stage.Listening
     return EntryVoice(
         active = stage != null,
         canStart = !outstanding && stage == null && !state.busy,
-        listening = stage == Stage.Listening,
+        listening = listening != null,
+        levels = if (motion) listening?.levels else null,
         message = stage?.let { listOfNotNull(it.label, preview).joinToString("\n") } ?: message,
         error = error,
         start = ::start,
@@ -195,6 +210,37 @@ internal fun rememberEntryVoice(
             }
         }) else null,
     )
+}
+
+// Each listening stage owns its own display history. No audio buffers are requested or retained.
+internal class VoiceLevels {
+    private val bars = FloatArray(16)
+    private var count by mutableIntStateOf(0)
+    private val hasSamples by derivedStateOf { count > 0 }
+
+    fun add(rmsdB: Float) {
+        // Recognizers do not share a calibrated scale. Clamp typical speech levels for display.
+        bars[count % bars.size] = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+        count++
+    }
+
+    @Composable
+    fun Waveform() {
+        // Some services never send RMS. After the first sample, only the draw pass updates.
+        if (!hasSamples) return
+        val ink = MaterialTheme.colorScheme.error
+        Canvas(Modifier.padding(top = 4.dp).size(80.dp, 16.dp).graphicsLayer()) {
+            val end = count
+            val step = size.width / bars.size
+            val stroke = step * .56f
+            for (age in 0 until minOf(end, bars.size)) {
+                val level = bars[(end - 1 - age) % bars.size]
+                val half = (size.height - stroke) * level / 2f
+                val x = size.width - (age + .5f) * step
+                drawLine(ink, Offset(x, center.y - half), Offset(x, center.y + half), stroke, StrokeCap.Round)
+            }
+        }
+    }
 }
 
 @Composable
@@ -216,8 +262,10 @@ internal fun VoiceStatus(voice: EntryVoice) {
                 if (!voice.active && voice.error == null) {
                     Icon(Icons.Outlined.Check, null, Modifier.size(20.dp), tint = colors.tertiary)
                 }
-                Text(message, Modifier.weight(1f).padding(vertical = 10.dp)
-                    .semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleSmall)
+                Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+                    RollingText(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleSmall)
+                    voice.levels?.Waveform()
+                }
                 if (voice.active) {
                     val tap = rememberTapSound()
                     MotionTextButton(onClick = { tap(); voice.cancel() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Batal") }

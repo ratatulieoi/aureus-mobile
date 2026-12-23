@@ -15,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -33,13 +32,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import com.aureus.moneytracking.R
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
@@ -62,7 +61,7 @@ fun PrimaryButton(
             contentColor = MaterialTheme.colorScheme.surface,
         ),
     ) {
-        Text(AnnotatedString(text), textAlign = TextAlign.Center)
+        RollingText(text, textAlign = TextAlign.Center)
     }
 }
 
@@ -93,14 +92,14 @@ fun VoiceButton(
         },
         enabled = enabled,
         colors = IconButtonDefaults.filledIconButtonColors(
-            containerColor = if (listening) colors.primaryContainer else colors.secondaryContainer,
-            contentColor = if (listening) colors.onPrimaryContainer else colors.onSecondaryContainer,
+            containerColor = selectionColor(if (listening) colors.error else Color(0xFFFFCA49)),
+            contentColor = if (listening) colors.onError else Ink,
         ),
     ) {
         if (listening) {
             Icon(Icons.Outlined.Stop, contentDescription = "Berhenti mendengarkan")
         } else {
-            Icon(Icons.Outlined.Mic, contentDescription = "Catat dengan suara")
+            Icon(painterResource(R.drawable.glyph_mic), contentDescription = "Catat dengan suara")
         }
     }
 }

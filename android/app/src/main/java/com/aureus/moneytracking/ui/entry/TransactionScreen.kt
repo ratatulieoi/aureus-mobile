@@ -4,19 +4,14 @@ import androidx.compose.ui.res.painterResource
 import com.aureus.moneytracking.R
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.material3.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -33,7 +28,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -50,19 +44,13 @@ import kotlinx.coroutines.launch
 fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryRequest) = key(request.toString()) {
     val generation = rememberSaveable { state.ready.generation }
     val snapshot = state.snapshot
-    val source = remember(snapshot, request) {
-        when (request) {
-            is EntryRequest.Edit -> snapshot.transactions.find { it.id == request.id }
-            is EntryRequest.Repeat -> snapshot.transactions.find { it.id == request.id }
-            else -> null
-        }
+    val original = remember(snapshot, request) {
+        if (request is EntryRequest.Edit) snapshot.transactions.find { it.id == request.id } else null
     }
-    val original = source.takeIf { request is EntryRequest.Edit }
     val originalDay = original?.date?.atZone(state.zone)?.toLocalDate()
     val seed: EntryForm? = when (request) {
         is EntryRequest.New -> EntryForm.new(request, state.today)
         is EntryRequest.Edit -> original?.let { it.form(it.date.atZone(state.zone).toLocalDate()) }
-        is EntryRequest.Repeat -> source?.form(state.today)
         is EntryRequest.Favorite -> rememberSaveable(request.id, stateSaver = EntryForm.Saver) {
             mutableStateOf(snapshot.templates.find { it.id == request.id }?.form(state.today) ?: EntryForm.new(EntryRequest.New(), state.today))
         }.value
@@ -99,14 +87,17 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
             amountFocus.requestFocus()
         }
         val voice = rememberEntryVoice(
-            state, startOnOpen = request is EntryRequest.New && request.voice,
+            state, startOnOpen = request is EntryRequest.New && request.voice &&
+                request.type != TransactionType.TRANSFER && !form.transfer,
             onStart = {
                 focusAmount()
                 scope.launch { scroll.scrollTo(0) }
             },
             onFields = { fields ->
-                form = form.copy(amount = fields.amount?.toString().orEmpty(), description = fields.description)
-                amountRejected = false
+                if (!form.transfer) {
+                    form = form.copy(amount = fields.amount?.toString().orEmpty(), description = fields.description)
+                    amountRejected = false
+                }
             },
         )
         LaunchedEffect(Unit) {
@@ -154,10 +145,11 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
             }
         }
         fun draft(): TransactionDraft? {
-            if (!enabled || voice.active || amountRejected || form.transfer && feeRejected) return null
+            if (stale || voice.active || amountRejected || form.transfer && feeRejected) return null
             return displayedForm().draft(snapshot, original, state.today, originalDay)
         }
         fun save(another: Boolean) {
+            if (!enabled) return
             val draft = draft() ?: return
             val submitted = form
             manual()
@@ -173,8 +165,9 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
                 if (original != null) updateTransaction(original.id, draft, generation) else addTransaction(draft, generation)
             }
         }
+        // A pending write disables the button without making a pinned draft look unpinned.
         val currentDraft = draft()
-        val canSave = currentDraft != null
+        val canSave = enabled && currentDraft != null
         val pinned = currentDraft?.let { ready -> snapshot.templates.find { it.draft(ready.date) == ready } }
         val compact = LocalDensity.current.fontScale > 1.3f || LocalConfiguration.current.screenWidthDp < 340
         val keypadRowMinimum = with(LocalDensity.current) {
@@ -205,25 +198,10 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
                             }
                             Text(if (original == null) "Catat transaksi" else "Edit transaksi",
                                 Modifier.weight(1f).semantics { heading() }, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge)
-                            val mic = remember { MutableInteractionSource() }
-                            val micEnabled = enabled && (voice.canStart || voice.listening)
-                            FilledIconButton(
-                                onClick = { tap(); if (voice.listening) voice.stop() else voice.start() },
-                                interactionSource = mic, enabled = micEnabled,
-                                modifier = Modifier.pressMotion(mic, micEnabled).semantics {
-                                    if (voice.listening) stateDescription = "Sedang mendengarkan"
-                                },
-                                colors = IconButtonDefaults.filledIconButtonColors(
-                                    containerColor = selectionColor(if (voice.listening) MaterialTheme.colorScheme.error else Color(0xFFFFCA49)),
-                                    contentColor = if (voice.listening) MaterialTheme.colorScheme.onError else Ink,
-                                ),
-                            ) {
-                                if (voice.listening) Icon(Icons.Outlined.Stop, "Berhenti mendengarkan")
-                                else Icon(painterResource(R.drawable.glyph_mic), "Catat dengan suara")
-                            }
+                            Spacer(Modifier.size(48.dp))
                         }
                         if (stale) InlineError("Transaksi ini sudah berubah. Buka lagi sebelum mengedit.")
-                        VoiceStatus(voice)
+                        if (!form.transfer) VoiceStatus(voice)
                         TypeSelector(form.type, enabled) { type ->
                             if (form.type != type) {
                                 tap()
@@ -269,20 +247,15 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
                             ),
                             trailingIcon = {
                                 Row {
-                                    MotionIconButton(onClick = { pick(Picker.Patterns) }, enabled = enabled) {
-                                        Icon(painterResource(R.drawable.glyph_repeat), "Gunakan lagi")
-                                    }
-                                    MotionIconButton(onClick = {
+                                    if (!form.transfer) VoiceButton(
+                                        onClick = { if (voice.listening) voice.stop() else voice.start() },
+                                        listening = voice.listening,
+                                        enabled = enabled && (voice.canStart || voice.listening),
+                                    )
+                                    FavoriteButton(pinned != null, canSave) { onAdded ->
                                         if (pinned != null) actions.write("Favorit dilepas") { deleteTemplate(pinned.id, it) }
-                                        else if (currentDraft != null) actions.write("Ditambahkan ke favorit") {
+                                        else if (currentDraft != null) actions.write("Ditambahkan ke favorit", onCommitted = onAdded) {
                                             if (original != null && initial == form) pinTransaction(original.id, it) else pinDraft(currentDraft, it)
-                                        }
-                                    }, enabled = canSave, modifier = Modifier.semantics {
-                                        contentDescription = if (pinned == null) "Tambahkan ke favorit" else "Lepas dari favorit"
-                                    }) {
-                                        Crossfade(pinned != null, animationSpec = tween(if (motionEnabled()) 120 else 0), label = "Favorit") { saved ->
-                                            Icon(painterResource(if (saved) R.drawable.glyph_starred else R.drawable.glyph_star),
-                                                null, tint = Color.Unspecified)
                                         }
                                     }
                                 }
@@ -357,15 +330,6 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
                 form = form.copy(date = if (datePicked) it else initial.date)
                 dismiss()
             }, ::dismiss)
-            Picker.Patterns -> PatternsSheet(state, form, {
-                if (form != it) tap()
-                form = it
-                amountRejected = false
-                feeRejected = false
-                dismiss()
-                focusAmount()
-                scope.launch { scroll.scrollTo(0) }
-            }, ::dismiss)
             Picker.Delete -> if (original != null) {
                 AlertDialog(
                     onDismissRequest = ::dismiss,
@@ -381,7 +345,7 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
                         MotionTextButton(enabled = enabled, onClick = {
                             dismiss()
                             manual()
-                            actions.write("Transaksi dihapus", onCommitted = actions::back) {
+                            actions.write("Transaksi dihapus", onCommitted = actions::closeSavedTransaction) {
                                 deleteTransaction(original.id, generation)
                             }
                         }) { Text("Hapus", color = MaterialTheme.colorScheme.error) }
