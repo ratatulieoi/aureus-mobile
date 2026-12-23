@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.SoundPool
 import android.os.SystemClock
 import androidx.compose.animation.*
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -115,10 +116,10 @@ private class Sounds(context: Context) {
     fun release() = pool.release()
 }
 
-// Keep the original anchor while a notice fades out, even if navigation has already changed.
+// Keep the original anchor through dismissal, even when navigation changes.
 private class Confirmation(val item: Feedback, route: Navigation?) {
     val screenKey = route?.screenKey
-    val alignment = if (route?.current?.entry != null) Alignment.TopCenter else Alignment.BottomCenter
+    val atTop = route?.current?.entry != null
     val bottom = if (route?.current == null) 88.dp else 18.dp
     var visible by mutableStateOf(true)
 }
@@ -163,8 +164,12 @@ internal fun BoxScope.FeedbackHost(events: Flow<Feedback>, state: StateFlow<Shel
             notice.visible = false
         }
     }
-    NoticeVisibility(notice?.visible == true, Modifier.align(notice?.alignment ?: Alignment.BottomCenter)
-        .safeDrawingPadding().padding(horizontal = 16.dp).padding(top = 10.dp, bottom = notice?.bottom ?: 0.dp)) {
+    NoticeVisibility(
+        visible = notice?.visible == true,
+        atTop = notice?.atTop == true,
+        modifier = Modifier.safeDrawingPadding().padding(horizontal = 16.dp)
+            .padding(top = 10.dp, bottom = notice?.bottom ?: 0.dp),
+    ) {
         if (notice != null) {
             val item = notice.item
             val (icon, color) = when (item.cue) {
@@ -173,13 +178,13 @@ internal fun BoxScope.FeedbackHost(events: Flow<Feedback>, state: StateFlow<Shel
                 else -> Icons.Rounded.Check to Color(0xFFA0EDCB)
             }
             val shape = RoundedCornerShape(21.dp)
-            Row(Modifier.fillMaxWidth().background(Ink, shape).padding(bottom = 3.dp)
+            Row(Modifier.background(Ink, shape).padding(bottom = 3.dp)
                 .background(MaterialTheme.colorScheme.surface, shape).border(1.5.dp, Ink, shape)
                 .padding(start = 10.dp, end = 3.dp, top = 4.dp, bottom = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 Icon(icon, null, Modifier.background(color, CircleShape).size(34.dp).padding(6.dp))
                 val scroll = key(item) { rememberScrollState() }
-                Column(Modifier.weight(1f).verticalScroll(scroll)) {
+                Column(Modifier.weight(1f, fill = false).verticalScroll(scroll)) {
                     Text(item.message, style = MaterialTheme.typography.titleSmall)
                     item.detail?.let { Text(it, color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.labelMedium) }
                 }
@@ -192,20 +197,29 @@ internal fun BoxScope.FeedbackHost(events: Flow<Feedback>, state: StateFlow<Shel
 }
 
 @Composable
-private fun NoticeVisibility(visible: Boolean, modifier: Modifier, content: @Composable AnimatedVisibilityScope.() -> Unit) {
+private fun BoxScope.NoticeVisibility(
+    visible: Boolean, atTop: Boolean, modifier: Modifier, content: @Composable AnimatedVisibilityScope.() -> Unit,
+) {
     val motion = motionEnabled()
-    // One centered card, measured at its final width. Replacements update its content in place.
-    AnimatedVisibility(visible, modifier.widthIn(max = 370.dp).fillMaxWidth(),
-        enter = if (motion) fadeIn(tween(170)) else EnterTransition.None,
-        exit = if (motion) fadeOut(tween(130)) else ExitTransition.None,
-        label = "Notifikasi", content = content)
+    val direction = if (atTop) -1 else 1
+    // Animate one content-sized card around its center, never the width of the host.
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier.align(if (atTop) Alignment.TopCenter else Alignment.BottomCenter).widthIn(max = 320.dp),
+        enter = if (motion) fadeIn(tween(140)) +
+            slideInVertically(spring(.77f, 420f)) { direction * it / 3 } +
+            scaleIn(spring(.72f, 400f), initialScale = .92f) else EnterTransition.None,
+        exit = if (motion) fadeOut(tween(150)) +
+            slideOutVertically(tween(170)) { direction * it / 5 } else ExitTransition.None,
+        label = "Notifikasi", content = content,
+    )
 }
 
 @Composable
 internal fun BoxScope.PromptCard(visible: Boolean, content: @Composable ColumnScope.() -> Unit) {
-    NoticeVisibility(visible, Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(12.dp)) {
+    NoticeVisibility(visible, atTop = true, modifier = Modifier.safeDrawingPadding().padding(16.dp)) {
         val shape = RoundedCornerShape(21.dp)
-        Surface(Modifier.fillMaxWidth().background(Ink, shape).padding(bottom = 3.dp)
+        Surface(Modifier.width(IntrinsicSize.Max).background(Ink, shape).padding(bottom = 3.dp)
             .border(1.5.dp, Ink, shape), shape = shape) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp), content = content)
         }
