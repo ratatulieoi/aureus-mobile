@@ -44,7 +44,10 @@ internal object NativeLedgerCodec {
         }
         val ledger = root.required("ledger", "native").obj("native.ledger")
         val snapshot = LedgerJson.ledger(ledger)
-        if (FinancialJson.ledger(snapshot) != ledger) {
+        // LedgerJson has validated the old array. All other fields must still round-trip exactly.
+        val legacy = ledger.getValue("notifications").jsonArray.isNotEmpty()
+        val expected = if (legacy) JsonObject(ledger + ("notifications" to JsonArray(emptyList()))) else ledger
+        if (FinancialJson.ledger(snapshot) != expected) {
             invalid("native.ledger", "penyimpanan memerlukan perubahan data")
         }
         return NativeLedger(snapshot, id)

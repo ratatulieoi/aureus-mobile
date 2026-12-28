@@ -10,10 +10,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.aureus.moneytracking.contract.BACKUP_VERSION
 import com.aureus.moneytracking.contract.BackupPreview
 import com.aureus.moneytracking.contract.LedgerState
-import com.aureus.moneytracking.contract.NotificationDraft
 import com.aureus.moneytracking.contract.SubscriptionDraft
 import com.aureus.moneytracking.contract.WriteResult
-import com.aureus.moneytracking.domain.NotificationPlanner
 import com.aureus.moneytracking.storage.LedgerRepositoryFactory
 import java.time.Instant
 import java.time.ZoneId
@@ -47,33 +45,26 @@ class ReminderPlatformTest {
             assertNull(ReminderCoordinator.readyLedger(context))
         }
         val now = Instant.now().truncatedTo(ChronoUnit.MINUTES)
-        // Reconciliation and the test alarm must be on the same local day, including near midnight.
-        val future = now.plusSeconds(7_200).atZone(zone).withMinute(15).toInstant()
-        val past = now.minusSeconds(7_200)
+        val today = now.atZone(zone).toLocalDate()
+        val future = today.plusDays(1).atTime(9, 0).atZone(zone).toInstant()
+        val past = today.minusDays(1).atTime(9, 0).atZone(zone).toInstant()
 
         repository.initialize()
         val generation = ready.generation
-        val due = future.atZone(zone)
-        committed(repository.addSubscription(SubscriptionDraft("Musik", 59_000, due.toLocalDate().minusDays(30), 30,
+        committed(repository.addSubscription(SubscriptionDraft("Musik", 59_000, today.minusDays(27), 30,
             createTransactionNow = false), generation))
-        val sub = ready.snapshot.subscriptions.single()
-        committed(repository.addNotification(NotificationDraft("Bayar {name}", "Rp {amount}, {due}", 0,
-            due.toLocalTime().toString(), listOf(sub.id)), generation))
         committed(repository.setNotificationsEnabled(true, generation))
-        val candidate = NotificationPlanner.plan(ready.snapshot, now, zone).first()
+        val candidate = renewalReminders(ready.snapshot, now, zone).single().reminder
         assertEquals(future, candidate.at)
         scheduler.sync(ready.snapshot, now, zone)
 
-        // The foreground has already charged this cycle. The native queue retains today's time.
         val checkpoint = future.minusSeconds(1)
         committed(repository.reconcile(checkpoint, zone))
-        assertTrue(NotificationPlanner.plan(ready.snapshot, checkpoint, zone).none { it.at == future })
         scheduler.sync(ready.snapshot, checkpoint, zone)
         val queued = store.read()
         assertEquals(generation, queued.generation)
         assertEquals(candidate, queued.pending.first().reminder)
-        assertEquals(64, queued.pending.size)
-        assertEquals(64, queued.pending.map { it.reminder.id }.distinct().size)
+        assertEquals(1, queued.pending.size)
         val carried = queued.pending.first()
         assertNotNull(nativeIntent(carried))
         // Simulate lost registrations on reboot. Recovery must use the journal, not just the advanced checkpoint.
@@ -86,15 +77,10 @@ class ReminderPlatformTest {
         assertEquals(1, store.read().pending.count { it.key == carried.key })
 
         // Give Android a due alarm, then replay its original broadcast after the user dismisses it.
-        val delayed = past.atZone(zone)
-        committed(repository.addSubscription(SubscriptionDraft("Tertunda", 20_000, delayed.toLocalDate(), 30,
+        committed(repository.addSubscription(SubscriptionDraft("Tertunda", 20_000, today.minusDays(29), 30,
             createTransactionNow = false), generation))
-        val second = ready.snapshot.subscriptions.last()
-        committed(repository.addNotification(NotificationDraft("Jatuh tempo", "{name}", 30,
-            delayed.toLocalTime().toString(), listOf(second.id)), generation))
         val earlier = past.minusSeconds(1)
-        val plan = NotificationPlanner.plan(ready.snapshot, earlier, zone).single { it.at == past }
-        val entry = PendingReminder(plan, checkNotNull(ReminderCoordinator.signature(ready.snapshot, plan.notificationId, second.id, zone)))
+        val entry = renewalReminders(ready.snapshot, earlier, zone).single { it.reminder.at == past }
         val key = entry.key
         scheduler.sync(ready.snapshot, earlier, zone)
         // Do not rely on the emulator's inexact delivery interval. Use the registered PendingIntent if still pending.

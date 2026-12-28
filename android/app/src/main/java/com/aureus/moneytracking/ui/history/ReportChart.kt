@@ -68,6 +68,11 @@ internal fun ReportChart(
     val groups = if (type == EXPENSE) report.spending else report.earnings
     val total = if (type == EXPENSE) report.expense else report.income
     val chosen = groups.firstOrNull { it.name == selection }
+    val colors = MaterialTheme.colorScheme
+    val night = isNight
+    val captionColor = if (night) colors.onSurfaceVariant else LocalContentColor.current
+    val mutedSlice = if (night) colors.outlineVariant else Color(0xFFC7DCD7)
+    val emptyRing = if (night) colors.outlineVariant else Color(0xFF95B5B4)
     val context = LocalContext.current
     val display = remember(context) { context.getSharedPreferences("display", Context.MODE_PRIVATE) }
     var threeD by remember(display) { mutableStateOf(display.getBoolean("report3D", true)) }
@@ -90,12 +95,12 @@ internal fun ReportChart(
         (LocalWindowInfo.current.containerSize.width.toDp() * .66f).coerceIn(215.dp, 280.dp)
     }
     val caption: @Composable () -> Unit = {
-        Text(chosen?.name?.categoryLabel ?: type.label, style = MaterialTheme.typography.labelMedium,
+        Text(chosen?.name?.categoryLabel ?: type.label, style = MaterialTheme.typography.labelMedium, color = captionColor,
             maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         MoneyText(amount, align = TextAlign.Center, style = MaterialTheme.typography.titleLarge.copy(
             fontSize = if (rupiah(amount).length > 10) 15.75.sp else 21.sp))
         RollingText(if (chosen == null) "1–${last.format(ShortDate)}" else "${percentage(amount, total)} dari total",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
     }
     val outside = LocalDensity.current.fontScale > 1.25f || rupiah(amount).length > 16
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -109,10 +114,11 @@ internal fun ReportChart(
                 .sizeIn(minWidth = 48.dp, minHeight = 48.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.background(Ink, RoundedCornerShape(8.dp))
+            Box(Modifier.background(if (night) colors.secondaryContainer else Ink, RoundedCornerShape(8.dp))
                 .sizeIn(minWidth = 30.dp, minHeight = 24.dp).padding(horizontal = 5.dp, vertical = 2.dp),
                 contentAlignment = Alignment.Center) {
-                Text(if (threeD) "3D" else "2D", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                Text(if (threeD) "3D" else "2D", color = if (night) colors.onSecondaryContainer else Color.White,
+                    style = MaterialTheme.typography.labelSmall)
             }
         }
         Box(Modifier.size(chartSize).revealPanel(type), contentAlignment = Alignment.Center) {
@@ -125,7 +131,7 @@ internal fun ReportChart(
                 val lift = level.coerceAtLeast(0f)
                 val mid = Math.toRadians(((start + end) / 2f - 90f).toDouble())
                 val offset = Offset(cos(mid).toFloat(), sin(mid).toFloat() * (1f - .18f * depth)) * (width * .025f * lift)
-                val color = lerp(palette[index % palette.size], Color(0xFFC7DCD7), (-level).coerceAtLeast(0f) * .72f)
+                val color = lerp(palette[index % palette.size], mutedSlice, (-level).coerceAtLeast(0f) * .72f)
                 RingSlice(index, start + gap / 2, end - start - gap, color, offset - Offset(0f, width * .022f * lift), lift)
             }.sortedBy { it.lift }
             Canvas(Modifier.matchParentSize().pointerInput(groups, type, moving) {
@@ -144,7 +150,7 @@ internal fun ReportChart(
                 val width = size.minDimension
                 val slices = geometry(width)
                 val layers = (depth * width * .048f).roundToInt()
-                if (slices.isEmpty()) drawCircle(Color(0xFF95B5B4), width * .41f, style = Stroke(width * .115f))
+                if (slices.isEmpty()) drawCircle(emptyRing, width * .41f, style = Stroke(width * .115f))
                 for (layer in layers downTo 0) {
                     val shade = if (layer == 0) 0f else .16f + .25f * layer / layers
                     for (slice in slices) {
@@ -161,7 +167,7 @@ internal fun ReportChart(
             Column(Modifier.fillMaxSize(.51f).clip(CircleShape)
                 .motionClick(onClickLabel = "Ganti jenis laporan", onClick = switch),
                 verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                if (outside) Text(type.label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+                if (outside) Text(type.label, style = MaterialTheme.typography.labelMedium, color = captionColor, textAlign = TextAlign.Center)
                 else caption()
             }
         }
@@ -190,6 +196,7 @@ internal fun CategoryRank(
 ) {
     val colors = MaterialTheme.colorScheme
     val label = category.name.categoryLabel
+    val rankColor = if (expanded) colors.primary else colors.onSurface
     val source = remember { MutableInteractionSource() }
     Row(Modifier.fillMaxWidth().pressMotion(source)
         .selectable(expanded, source, LocalIndication.current, role = Role.Button, onClick = toggle)
@@ -199,15 +206,14 @@ internal fun CategoryRank(
         Column(Modifier.weight(1f).motionClick(onClickLabel = "Lihat di Riwayat", onClick = drill)
             .heightIn(min = 48.dp).padding(vertical = 5.dp), verticalArrangement = Arrangement.Center) {
             Text(label, Modifier.semantics { contentDescription = "$label, ${category.count} transaksi" },
-                style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.8.sp),
-                color = if (expanded) colors.primary else Ink)
+                style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.8.sp), color = rankColor)
         }
         MoneyText(category.amount, Modifier.widthIn(max = 132.dp),
-            style = MaterialTheme.typography.titleLarge.copy(fontSize = 14.7.sp),
-            color = if (expanded) colors.primary else Ink)
+            style = MaterialTheme.typography.titleLarge.copy(fontSize = 14.7.sp), color = rankColor)
         RollingText(percentage(category.amount, total), Modifier.widthIn(min = 36.dp),
             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp), color = colors.onSurfaceVariant, textAlign = TextAlign.End)
-        Icon(Icons.Outlined.ExpandMore, "Rincian $label", Modifier.size(14.dp).flipWhen(expanded))
+        Icon(Icons.Outlined.ExpandMore, "Rincian $label", Modifier.size(14.dp).flipWhen(expanded),
+            tint = if (isNight) colors.onSurfaceVariant else LocalContentColor.current)
     }
 }
 
@@ -217,8 +223,11 @@ internal fun BudgetGoal(budget: BudgetReport, open: () -> Unit) {
     val limit = budget.items.sumOf { it.budget.amount.toBigInteger() }
     val spent = budget.items.sumOf { it.spent }
     val left = limit - spent
+    val colors = MaterialTheme.colorScheme
+    val night = isNight
+    val detailColor = if (night) colors.onSurfaceVariant else LocalContentColor.current
     Column(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 24.dp).clip(RoundedCornerShape(18.dp))
-        .background(MaterialTheme.colorScheme.surface).motionClick(onClick = open)
+        .background(ledgerPanel).motionClick(onClick = open)
         .padding(horizontal = 17.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(11.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -233,14 +242,19 @@ internal fun BudgetGoal(budget: BudgetReport, open: () -> Unit) {
                 progress = { progress.value },
                 modifier = Modifier.fillMaxWidth().height(9.dp).clip(RoundedCornerShape(8.dp))
                     .semantics { contentDescription = "Anggaran terpakai" },
-                color = Ink, trackColor = Color(0xFFD9E8E2),
+                color = when {
+                    !night -> Ink
+                    left.signum() < 0 -> colors.error
+                    else -> colors.tertiary
+                },
+                trackColor = if (night) colors.outlineVariant else Color(0xFFD9E8E2),
             )
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                RollingText("${percentage(spent, limit)} terpakai", style = MaterialTheme.typography.bodySmall)
-                RollingText("dari ${rupiah(limit)}", style = MaterialTheme.typography.bodySmall)
+                RollingText("${percentage(spent, limit)} terpakai", style = MaterialTheme.typography.bodySmall, color = detailColor)
+                RollingText("dari ${rupiah(limit)}", style = MaterialTheme.typography.bodySmall, color = detailColor)
             }
             if (budget.start.dayOfMonth != 1) Text("${budget.start.format(ShortDate)} – ${budget.endInclusive.format(ShortDate)}",
-                style = MaterialTheme.typography.bodySmall)
+                style = MaterialTheme.typography.bodySmall, color = detailColor)
         }
     }
 }

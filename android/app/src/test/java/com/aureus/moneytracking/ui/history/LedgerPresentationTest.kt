@@ -28,7 +28,7 @@ class LedgerPresentationTest {
     private val month = YearMonth.of(2026, 1)
     private val empty = LedgerSnapshot(
         emptyList(), emptyList(), CategoryCatalog(listOf("Gaji"), listOf("Belanja", "Tagihan")),
-        emptyList(), NotificationPreferences(false),
+        NotificationPreferences(false),
         accounts = listOf(MoneyAccount("main", "Utama"), MoneyAccount("bank", "Bank")),
     )
     private val salary = Transaction("pay", INCOME, 3_000_000, "Gaji", "Gaji bulanan", Instant.parse("2025-12-31T17:00:00Z"))

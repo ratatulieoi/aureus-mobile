@@ -54,7 +54,7 @@ internal class AtomicLedgerRepository(
             recovery("Pembukaan data dibatalkan. Coba lagi.")
             throw error
         } catch (_: Exception) {
-            recovery("Aureus tidak bisa memeriksa data di perangkat. Data tidak dihapus. Coba lagi atau pulihkan cadangan.")
+            recovery("Aureus tidak bisa memeriksa data di perangkat. Data tidak dihapus. Coba lagi atau pulihkan data.")
         } catch (_: OutOfMemoryError) {
             recovery("Memori tidak cukup untuk membuka data. Tutup aplikasi lain lalu coba lagi.")
         } finally {
@@ -234,19 +234,6 @@ internal class AtomicLedgerRepository(
 
     override suspend fun reorderSubscriptions(activeId: String, overId: String, generation: String) = mutate(generation) {
         SubscriptionEngine.reorder(it, activeId, overId).copy(manualOrder = true)
-    }
-
-    override suspend fun addNotification(draft: NotificationDraft, generation: String) = mutate(generation) { snapshot ->
-        val id = freshId("note") { key -> snapshot.notifications.any { it.id == key } }
-        SubscriptionEngine.addNotification(snapshot, id, draft)
-    }
-
-    override suspend fun updateNotification(id: String, draft: NotificationDraft, generation: String) = mutate(generation) {
-        SubscriptionEngine.updateNotification(it, id, draft)
-    }
-
-    override suspend fun deleteNotification(id: String, generation: String) = mutate(generation) {
-        SubscriptionEngine.deleteNotification(it, id)
     }
 
     override suspend fun setNotificationsEnabled(enabled: Boolean, generation: String) = mutate(generation) {

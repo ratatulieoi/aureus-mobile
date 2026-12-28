@@ -57,12 +57,13 @@ import kotlin.math.ceil
 internal fun modeArt(manual: Boolean) = if (manual) "svc-tap" else "svc-auto"
 
 @Composable
-internal fun ServiceBadge(name: String, icon: String?, size: Dp, tone: Color = Color(0xFFFFC582)) {
-    Box(Modifier.size(size).background(tone, RoundedCornerShape(size * .35f)), contentAlignment = Alignment.Center) {
+internal fun ServiceBadge(name: String, icon: String?, size: Dp, tone: ServiceTone) {
+    Box(Modifier.size(size).background(tone.accent, RoundedCornerShape(size * .35f)), contentAlignment = Alignment.Center) {
         if (icon != null) AwanArt(icon, Modifier.fillMaxSize(.79f))
         else {
             val initial = name.trim().let { if (it.isEmpty()) "+" else it.substring(0, Character.offsetByCodePoints(it, 0, 1)) }
             Text(initial.uppercase(INDONESIAN), Modifier.clearAndSetSemantics {},
+                color = if (isNight) MaterialTheme.colorScheme.onPrimary else Color.Unspecified,
                 style = MaterialTheme.typography.titleLarge.copy(fontFamily = SubscriptionHeadingFont, fontWeight = FontWeight.ExtraBold))
         }
     }
@@ -78,7 +79,6 @@ internal fun SubscriptionCard(
     selected: LocalDate?,
     toggle: () -> Unit,
     edit: () -> Unit,
-    reminders: () -> Unit,
     changed: (LocalDate?) -> Unit,
 ) {
     val open = selected != null
@@ -102,9 +102,10 @@ internal fun SubscriptionCard(
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(18.dp)
     val progress = highlight.value.coerceIn(0f, 1f)
-    val frame = item.tone().copy(alpha = progress)
+    val tone = item.tone()
+    val frame = tone.accent.copy(alpha = progress)
     Column(Modifier.fillMaxWidth().background(frame, shape)
-        .padding(bottom = 3.dp * progress).clip(shape).background(SubscriptionPaper)
+        .padding(bottom = 3.dp * progress).clip(shape).background(tone.card)
         .border(2.dp, frame, shape)) {
         Column(Modifier.fillMaxWidth().motionClick(tapSound = true, onClick = toggle,
             onClickLabel = if (open) "Tutup detail dan tindakan" else "Buka detail dan tindakan")
@@ -113,7 +114,7 @@ internal fun SubscriptionCard(
             BoxWithConstraints {
                 val compact = maxWidth < 290.dp
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 9.dp)) {
-                    ServiceBadge(item.name, item.icon, if (compact) 36.dp else 39.dp, item.tone())
+                    ServiceBadge(item.name, item.icon, if (compact) 36.dp else 39.dp, tone)
                     Column(Modifier.weight(1f)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -139,7 +140,7 @@ internal fun SubscriptionCard(
                 }
             }
             if (!item.paused) Column(Modifier.fillMaxWidth().resizePanel()) {
-                PaymentTimeline(item, paid?.day, state.today, open)
+                PaymentTimeline(item, paid?.day, state.today, open, tone)
             }
             if (item.id in state.blockedSubscriptionIds) {
                 InlineError("Perpanjangan belum tercatat. Ubah tanggal jatuh tempo berikutnya dan periksa riwayat.")
@@ -156,17 +157,23 @@ internal fun SubscriptionCard(
             val controls = Modifier.unfoldActions(this)
             Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Fact("Akun", account, "account-wallet", Color(0xFFE6F2FF))
-                    Fact("Siklus", "${groupDigits(item.cycleDays.toString())} hari", "svc-cycle", Color(0xFFFFF0CF))
+                    val night = isNight
+                    Fact("Akun", account, "account-wallet", if (night) colors.surface else Color(0xFFE6F2FF))
+                    Fact("Siklus", "${groupDigits(item.cycleDays.toString())} hari", "svc-cycle",
+                        if (night) colors.surface else Color(0xFFFFF0CF))
                     Fact("Perpanjangan", if (item.manual) "Manual" else "Otomatis", modeArt(item.manual),
-                        if (item.manual) Color(0xFFFFE7D8) else Color(0xFFDFF5E9), 1.12f)
+                        when {
+                            night -> colors.surface
+                            item.manual -> Color(0xFFFFE7D8)
+                            else -> Color(0xFFDFF5E9)
+                        }, 1.12f)
                 }
                 if (item.paused) Note("Jatuh tempo: ${dateLabel(item.nextPaymentDate)}")
                 if (paid?.recordedOn != null && paid.recordedOn != paid.day) {
                     Note("Pembayaran ${dateLabel(paid.day)} dicatat pada ${dateLabel(paid.recordedOn)}.")
                 }
                 if (day != null && day != item.nextPaymentDate) Note("Jadwal dipilih: ${dateLabel(day)}")
-                SubscriptionActions(item, state, actions, edit, reminders, changed, open, controls)
+                SubscriptionActions(item, state, actions, edit, changed, open, controls)
             }
         }
     }
@@ -175,7 +182,7 @@ internal fun SubscriptionCard(
 private val shortDay = DateTimeFormatter.ofPattern("d MMM", INDONESIAN)
 
 @Composable
-private fun PaymentTimeline(item: Subscription, paid: LocalDate?, today: LocalDate, open: Boolean) {
+private fun PaymentTimeline(item: Subscription, paid: LocalDate?, today: LocalDate, open: Boolean, tone: ServiceTone) {
     val start = paid ?: item.startDate
     val end = item.nextPaymentDate
     val length = ChronoUnit.DAYS.between(start, end)
@@ -190,11 +197,20 @@ private fun PaymentTimeline(item: Subscription, paid: LocalDate?, today: LocalDa
     val progress = if (motionEnabled()) animateFloatAsState(
         elapsed, tween(360, easing = CardEasing), label = "Siklus tagihan",
     ) else null
-    val fill = if (expired) colors.error else Color(0xFF3387CF)
+    val night = isNight
+    val fill = when {
+        expired -> colors.error
+        night -> tone.accent
+        else -> Color(0xFF3387CF)
+    }
+    val bubble = if (night) fill else Ink
+    val track = if (night) Color(0xFF526D89) else Color(0xFFD7E5EE)
+    val pastDot = tone.card
+    val futureDot = if (night) colors.outline else Color(0xFF9EB5C6)
     val marker = today.coerceIn(start, end)
     val measurer = rememberTextMeasurer()
     val label = measurer.measure(marker.dayOfMonth.toString(),
-        MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, color = Color.White))
+        MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, color = if (night) colors.onPrimary else Color.White))
     val bubbleHeight = with(LocalDensity.current) { label.size.height.toDp() + 2.dp }
     val pointer = remember { Path() }
     Canvas(
@@ -213,14 +229,14 @@ private fun PaymentTimeline(item: Subscription, paid: LocalDate?, today: LocalDa
         val fraction = progress?.value ?: elapsed
         val tip = position(fraction)
         val origin = Offset(position(0f), y)
-        drawLine(Color(0xFFD7E5EE), origin, Offset(position(1f), y), stroke, StrokeCap.Round)
+        drawLine(track, origin, Offset(position(1f), y), stroke, StrokeCap.Round)
         if (fraction > 0f) drawLine(fill, origin, Offset(tip, y), stroke, StrokeCap.Round)
 
         // Thin out whole weeks only when their dots would crowd each other.
         val weekStep = 7L * ceil(7.dp.toPx() / (span * 7 / length)).toLong().coerceAtLeast(1L)
         for (day in weekStep until length step weekStep) {
             val at = day.toFloat() / length
-            drawCircle(if (at <= fraction) SubscriptionPaper else Color(0xFF9EB5C6),
+            drawCircle(if (at <= fraction) pastDot else futureDot,
                 1.25.dp.toPx(), Offset(position(at), y))
         }
 
@@ -234,8 +250,8 @@ private fun PaymentTimeline(item: Subscription, paid: LocalDate?, today: LocalDa
         pointer.lineTo(tip, y + 1.dp.toPx())
         pointer.lineTo(centerX + base, height - 2.dp.toPx())
         pointer.close()
-        drawPath(pointer, Ink)
-        drawRoundRect(Ink, Offset(left, 0f), Size(width, height), CornerRadius(6.dp.toPx()))
+        drawPath(pointer, bubble)
+        drawRoundRect(bubble, Offset(left, 0f), Size(width, height), CornerRadius(6.dp.toPx()))
         drawText(label, topLeft = Offset(centerX - label.size.width / 2f, (height - label.size.height) / 2))
     }
     Row {
@@ -264,7 +280,7 @@ private fun RowScope.Fact(label: String, value: String, image: String, color: Co
         AwanArt(image, Modifier.size(33.dp))
         Spacer(Modifier.height(4.dp))
         Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-            textAlign = TextAlign.Center, color = Color(0xFF435665))
+            textAlign = TextAlign.Center, color = if (isNight) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF435665))
         Text(value, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.titleSmall.copy(
             fontFamily = SubscriptionHeadingFont, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp,
             letterSpacing = (-.3).sp), textAlign = TextAlign.Center)
@@ -288,9 +304,7 @@ private fun RenewalAction(
             Button(onClick = { tap(); renewing = true }, enabled = enabled, interactionSource = renew,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).pressMotion(renew, enabled)
                     .semantics { contentDescription = "$label untuk ${item.name}" },
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onSurface,
-                    contentColor = SubscriptionPaper)) {
+                shape = RoundedCornerShape(16.dp), colors = subscriptionButtonColors()) {
                 Icon(Icons.Outlined.Check, null, Modifier.size(19.dp))
                 Spacer(Modifier.width(7.dp))
                 Text(label, textAlign = TextAlign.Center)
@@ -322,7 +336,7 @@ private fun RenewalAction(
 @Composable
 private fun SubscriptionActions(
     item: Subscription, state: ScreenState, actions: AppActions,
-    edit: () -> Unit, reminders: () -> Unit, changed: (LocalDate?) -> Unit,
+    edit: () -> Unit, changed: (LocalDate?) -> Unit,
     open: Boolean, modifier: Modifier,
 ) {
     var more by rememberSaveable { mutableStateOf(false) }
@@ -372,12 +386,10 @@ private fun SubscriptionActions(
         if (!item.paused && !item.expired(state.today)) {
             Note("Sekitar ${rupiah((item.amount * 365 + item.cycleDays / 2) / item.cycleDays)} per tahun")
         }
-        val rules = state.snapshot.notifications.filter { item.id in it.subscriptionIds }
-        if (rules.isNotEmpty()) LedgerRow("Pengingat", subtitle = rules.joinToString("\n") { "H-${groupDigits(it.daysBefore.toString())} · ${it.time}" },
-            icon = Icons.Outlined.NotificationsNone, onClick = { more = false; reminders() })
         MotionTextButton(tapSound = true, onClick = { more = false; deleting = true }, enabled = enabled) {
-            Icon(Icons.Outlined.DeleteOutline, null, tint = MaterialTheme.colorScheme.error)
-            Text(" Hapus langganan", color = MaterialTheme.colorScheme.error)
+            val tint = if (isNight && !enabled) LocalContentColor.current else MaterialTheme.colorScheme.error
+            Icon(Icons.Outlined.DeleteOutline, null, tint = tint)
+            Text(" Hapus langganan", color = tint)
         }
     }
     if (deleting) ConfirmRemoval("Hapus langganan?",

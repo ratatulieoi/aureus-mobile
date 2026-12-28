@@ -3,7 +3,7 @@
 ## Mulai mencatat
 
 1. Unduh [aureus.apk](https://github.com/ratatulieoi/aureus-mobile/releases/latest/download/aureus.apk) dan pasang di perangkat Android Anda.
-2. Buka Aureus. Pilih **Mulai baru**, lalu pilih folder pribadi dan izinkan Aureus mengaksesnya.
+2. Ketuk **Pilih folder**. Pilih folder pribadi dan beri Aureus akses.
 3. Di **Beranda**, ketuk **Pengeluaran**. Pilih **Transportasi** untuk mencatat ongkos perjalanan, misalnya.
 4. Masukkan nominal. Untuk mencatat Rp12.000, ketuk `1`, `2`, lalu `000`.
 5. Periksa akun dan tanggal. Pilih **Simpan** untuk kembali ke Beranda atau **Simpan dan lanjut** untuk mencatat transaksi berikutnya.
@@ -21,26 +21,25 @@ Aureus menyimpan transaksi di perangkat tanpa akun daring. Jika Anda memilih fol
 
 Berkas di folder tidak terenkripsi. Pilih lokasi pribadi. Salinan di perangkat yang sama tidak melindungi data jika perangkat hilang atau rusak.
 
-Jika Anda memilih **Hanya di perangkat ini**, menghapus aplikasi atau data aplikasi akan menghapus catatan Anda. Untuk menyimpan salinan di luar aplikasi, buka **Pengaturan > Penyimpanan lokal > Simpan ke folder**. Sebelum menghapus aplikasi, pastikan muncul pesan **Data dan CSV tersimpan di folder.**
+Jika Anda memilih **Lanjut tanpa folder**, catatan hanya tersimpan di aplikasi. Menghapus aplikasi atau datanya akan menghapus catatan itu. Untuk menyimpan data di folder, buka **Pengaturan > Penyimpanan lokal > Pilih folder**.
 
-Jika folder sudah terhubung, buka **Pengaturan > Penyimpanan lokal**.
+Sebelum menghapus aplikasi, buka **Penyimpanan lokal**. Periksa lokasi folder, waktu terakhir disimpan, jumlah transaksi, dan tanggal transaksi manual terakhir. Perpanjangan otomatis tidak mengubah tanggal transaksi manual. Jika muncul peringatan, pilih **Coba lagi** atau **Simpan salinan**.
 
-- Pilih **Buka CSV** untuk membuka `Transaksi.csv` dari folder aktif dalam mode baca saja. Anda perlu aplikasi pembaca CSV di perangkat.
-- Pilih **Pindah folder** untuk menyinkronkan data ke folder baru. Berkas di folder lama tetap ada.
-
-Jika penyimpanan gagal, periksa ruang kosong dan izin folder. Pilih **Coba lagi** atau **Simpan salinan data**. Jika isi folder berubah di luar Aureus, periksa salinan di folder sebelum mengganti data apa pun.
+- **Lihat Transaksi.csv** membuka laporan dari folder aktif. Anda perlu aplikasi pembaca CSV.
+- **Ganti folder** menyimpan salinan di folder baru. Aureus tidak lagi memperbarui folder lama.
 
 ### Memulihkan data setelah pemasangan ulang
 
-1. Di layar sambutan, pilih **Buka data dari folder**. Pilih folder yang berisi `Data.aureus`.
-2. Bandingkan jumlah transaksi, akun, dan langganan di berkas dengan data di perangkat. Periksa tanggal transaksi terakhir.
-3. Jika isinya benar, pilih **Buka data ini**. Pemulihan mengganti semua data di perangkat. Aureus tidak menggabungkan kedua salinan.
-4. Geser tombol panah sampai ujung lalu lepaskan. Jika Anda tidak bisa menggeser, pilih **Gunakan tombol**, centang pernyataan, lalu pilih **Ya, ganti semua data**.
-5. Periksa **Pengaturan > Pengingat langganan**. Pemulihan menonaktifkan pengiriman pengingat langganan. Aktifkan lagi jika diperlukan.
-
-Jika Anda hanya memiliki berkas `Data.aureus`, buka **Pengaturan > Penyimpanan lokal > Pemulihan data > Pilih berkas cadangan**. Periksa isinya sebelum memilih **Pulihkan cadangan**. Konfirmasi seperti pada langkah 4. Setelah itu, pilih kembali folder penyimpanan. Aureus menerima berkas cadangan format `7.0` hingga 16 MiB. CSV tidak dapat memulihkan data.
+1. Ketuk **Pulihkan data** di layar sambutan atau di **Pengaturan > Penyimpanan lokal**.
+2. Pilih `Data.aureus` (format `7.0`, maksimal 16 MiB). CSV tidak bisa digunakan untuk memulihkan data.
+3. Jika penyimpanan sempat terputus, ketuk **Periksa folder asal** dan pilih folder yang berisi berkas tadi. Aureus akan mencari salinan yang lebih baru. Bandingkan jumlah transaksi dan tanggal transaksi manual terakhir. Pemulihan mengganti seluruh data aplikasi, bukan menggabungkannya.
+4. Jika isinya benar, ketuk **Pulihkan data**. Geser panah sampai ujung lalu lepaskan, atau pilih **Gunakan tombol**, centang pernyataan, lalu ketuk **Ya, ganti semua data**.
+5. Ketuk **Pilih folder** untuk menyimpan perubahan di folder asal atau folder kosong. Jika Anda memilih **Lanjut tanpa folder**, data hanya tersimpan di aplikasi.
+6. Jika perlu, ketuk ikon lonceng di **Langganan** untuk mengaktifkan kembali pengingat.
 
 ## Beranda dan kebiasaan mencatat
+
+Ketuk matahari atau bulan di Beranda untuk mengganti tema. Jika Anda mengaktifkan **Pengaturan > Tema otomatis**, Aureus memakai tema terang mulai pukul 05.00 dan tema gelap mulai pukul 17.00 waktu setempat. Jika Anda mengganti tema secara manual, pilihan itu berlaku sampai pergantian tema berikutnya.
 
 Angka utama menunjukkan pemasukan dikurangi pengeluaran selama periode yang Anda pilih. Ketuk angka itu untuk melihat saldo seluruh akun. Ketuk nama periode untuk memilih bulan, rentang hari, atau **Total**. Rentang **7 hari** mencakup hari ini dan enam hari sebelumnya.
 
@@ -49,6 +48,8 @@ Grafik menunjukkan pengeluaran sejak Senin. Ketuk batang untuk melihat nominal p
 Ketuk tombol di samping judul grafik untuk melihat kalender pencatatan. Jika Anda mencatat transaksi kemarin pada hari ini, kalender menghitung aktivitas hari ini. Transfer dan perpanjangan otomatis tidak dihitung. Pembayaran langganan yang Anda catat sendiri ikut dihitung.
 
 Jika tidak ada transaksi, Anda bisa menandai hari ini tanpa membuat transaksi Rp0. Anda bisa membatalkan tanda itu. Saat Anda mencatat pemasukan atau pengeluaran, catatan tersebut menggantikan tanda hari ini.
+
+Ketuk ikon **Bagikan streak** di samping tombol bulan pada kalender. Pilih aplikasi untuk membagikan kartu PNG berisi jumlah hari beruntun. Kartu tidak memuat nominal, tanggal, atau rincian transaksi.
 
 Di **Pengaturan**, aktifkan **Ingatkan mencatat pukul 20.00**. Pengaturan ini terpisah dari pengingat langganan. Jika kalender belum menunjukkan aktivitas hari ini dan Anda belum menandai hari tanpa transaksi, Aureus menjadwalkan notifikasi Android untuk pukul 20.00 waktu setempat. Android bisa mengirimnya lebih lambat.
 
@@ -64,7 +65,7 @@ Aureus menambahkan titik pemisah ribuan saat Anda mengetik. Misalnya, `125000` t
 
 Kalkulator menerima hingga 128 karakter. Perkalian dan pembagian didahulukan. Contoh, `10.000 + 2 × 5.000` menghasilkan Rp20.000. Aureus tidak membulatkan hasil pecahan. Perbaiki hitungan yang belum selesai atau pembagian dengan nol sebelum menyimpan.
 
-Untuk mendikte pengeluaran atau pemasukan, Anda juga bisa menahan kategori atau mengetuk mikrofon di samping bintang pada kolom catatan. Mulai bicara saat muncul **Sedang mendengarkan**. Jika layanan pengenal ucapan melaporkan tingkat suara, grafik kecil mengikuti suara Anda. Ketuk tombol berhenti atau tunggu sampai Aureus selesai memproses suara. Layanan pengenal ucapan Android dapat mengirim audio ke penyedia layanan. Periksa nominal dan catatan sebelum menyimpan. Anda tetap bisa mengetik jika tidak memberi izin mikrofon.
+Untuk mendikte pengeluaran atau pemasukan, Anda juga bisa menahan kategori atau mengetuk mikrofon di samping bintang pada kolom catatan. Mulai bicara saat muncul **Sedang mendengarkan**. Jika layanan pengenal ucapan melaporkan volume, garis bergelombang mengikuti suara Anda. Ketuk tombol berhenti atau tunggu sampai Aureus selesai memproses suara. Layanan pengenal ucapan Android dapat mengirim audio ke penyedia layanan. Periksa nominal dan catatan sebelum menyimpan. Anda tetap bisa mengetik jika tidak memberi izin mikrofon.
 
 Di **Riwayat**, cari catatan, kategori, atau akun. Gabungkan pencarian dengan filter bulan, jenis, kategori, dan akun. Ketuk transaksi untuk mengubah, menghapus, atau menyimpannya sebagai favorit. Ketuk favorit di **Catat cepat** untuk membuka formulir yang sudah terisi. Periksa isinya, lalu ketuk **Simpan** untuk mencatat transaksi baru.
 
@@ -90,7 +91,7 @@ Pilih akun, biaya, tanggal mulai, dan siklus 1 sampai 36.600 hari. Jika tanggal 
 - Untuk perpanjangan otomatis, Aureus mencatat tagihan yang sudah jatuh tempo saat memeriksa jadwal. Pemeriksaan ulang tidak menggandakan tagihan. Langganan gratis tetap maju tanpa transaksi Rp0. Jika lebih dari 1.000 siklus tertunggak, periksa tanggal dan siklusnya. Aureus tidak mencatat sebagian tagihan.
 - Jika Anda menjeda langganan otomatis lalu mengaktifkannya kembali, Aureus melewati siklus selama jeda. Riwayat pembayaran tetap tersimpan setelah Anda menghapus langganan.
 
-Di **Pengaturan > Pengingat langganan**, aktifkan **Ingatkan 2 hari sebelumnya** untuk menerima pengingat pukul 09.00 waktu setempat. Jadwal khusus menggantikan waktu tersebut untuk langganan yang dipilih. Di editor pengingat, periksa ikon dan jumlah langganan di **Pilih langganan**. Geser penggaris waktu atau ketuk **Waktu** untuk memilih jam dan menit. Android 13 atau lebih baru memerlukan izin notifikasi. Android dapat menunda pengiriman. Isi notifikasi bisa terlihat di layar terkunci.
+Di **Langganan**, ketuk ikon lonceng lalu aktifkan **Ingatkan 2 hari sebelumnya**. Aureus mengingatkan Anda pukul 09.00 waktu setempat untuk semua langganan aktif. Android 13 atau lebih baru memerlukan izin notifikasi. Android dapat menunda pengiriman. Isi notifikasi bisa terlihat di layar terkunci.
 
 ## Suara dan pembaruan
 

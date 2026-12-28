@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.aureus.moneytracking.R
 import com.aureus.moneytracking.ui.design.MotionIconButton
+import com.aureus.moneytracking.ui.design.isNight
 import com.aureus.moneytracking.ui.design.motionEnabled
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -112,7 +114,12 @@ internal fun FavoriteButton(pinned: Boolean, enabled: Boolean, onToggle: (onAdde
                 }
             },
         ) { saved ->
-            Icon(painterResource(if (saved) R.drawable.glyph_starred else R.drawable.glyph_star), null, tint = Color.Unspecified)
+            val tint = when {
+                saved || !isNight -> Color.Unspecified
+                enabled -> MaterialTheme.colorScheme.onSurface
+                else -> LocalContentColor.current
+            }
+            Icon(painterResource(if (saved) R.drawable.glyph_starred else R.drawable.glyph_star), null, tint = tint)
         }
     }
 }

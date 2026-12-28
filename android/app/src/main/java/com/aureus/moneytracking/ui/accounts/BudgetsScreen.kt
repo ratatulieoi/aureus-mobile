@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import com.aureus.moneytracking.R
 import com.aureus.moneytracking.ui.settings.PreferenceGroup
@@ -131,7 +130,7 @@ private fun BudgetRow(status: BudgetStatus, art: String, hidden: Boolean, busy: 
     val progress = status.spent.toBigDecimal().divide(budget.amount.toBigDecimal(), MathContext.DECIMAL64).toFloat().coerceIn(0f, 1f)
     val shape = RoundedCornerShape(21.dp)
     val source = remember { MutableInteractionSource() }
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp).pressMotion(source, !busy).clip(shape).background(Color.White)
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp).pressMotion(source, !busy).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerLowest)
         .clickable(source, LocalIndication.current, enabled = !busy, role = Role.Button, onClick = onEdit).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

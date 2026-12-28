@@ -42,6 +42,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+internal val ledgerPanel: Color
+    @Composable get() = if (isNight) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface
+
 @Composable
 internal fun <T : Any> LedgerList(
     state: ScreenState,
@@ -108,7 +111,7 @@ internal fun MonthControl(
         MotionTextButton(tapSound = true, onClick = { picking = true },
             modifier = if (compact) Modifier.heightIn(min = 44.dp) else Modifier.weight(1f).heightIn(min = 48.dp),
             contentPadding = PaddingValues(horizontal = if (compact) 4.dp else 12.dp),
-            colors = ButtonDefaults.textButtonColors(contentColor = Ink)) {
+            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)) {
             Icon(painterResource(R.drawable.glyph_calendar), null, Modifier.size(if (compact) 16.dp else 24.dp))
             RollingText(month?.let(::monthLabel) ?: "Semua bulan",
                 Modifier.weight(1f, fill = false).padding(horizontal = 3.dp), textAlign = TextAlign.Center,

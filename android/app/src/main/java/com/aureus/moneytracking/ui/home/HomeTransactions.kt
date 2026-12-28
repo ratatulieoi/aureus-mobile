@@ -83,7 +83,7 @@ internal fun HomeRecent(snapshot: LedgerSnapshot, row: Transaction, hidden: Bool
             val price = row.price(hidden)
             Column(Modifier.widthIn(max = 132.dp), horizontalAlignment = Alignment.End) {
                 RollingText(price, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.End, fontWeight = FontWeight.ExtraBold,
-                    color = if (row.type == INCOME) MaterialTheme.colorScheme.tertiary else SkyInk,
+                    color = if (row.type == INCOME) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface,
                     fontSize = if (price.length > 14) 13.sp else 15.sp, lineHeight = 1.25.em)
                 if (!hidden && row.fee > 0) RollingText("Biaya ${rupiah(row.fee)}", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End)
             }
@@ -145,7 +145,11 @@ private fun RowScope.DetailAction(label: String, icon: Int, enabled: Boolean, on
         .motionClick(enabled = enabled, onClick = onClick).padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Icon(painterResource(icon), null, Modifier.size(44.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape).padding(11.dp),
-            tint = if (icon == R.drawable.glyph_trash) MaterialTheme.colorScheme.error else Color.Unspecified)
+            tint = when {
+                icon == R.drawable.glyph_trash -> MaterialTheme.colorScheme.error
+                isNight && icon != R.drawable.glyph_starred -> MaterialTheme.colorScheme.onSurface
+                else -> Color.Unspecified
+            })
         Text(label, style = MaterialTheme.typography.labelMedium)
     }
 }

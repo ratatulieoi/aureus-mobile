@@ -36,14 +36,14 @@ internal fun renewalSignature(sub: Subscription, zone: ZoneId) = buildJsonArray 
     add(sub.name); add(sub.manual); add(sub.cycleDays); add(sub.nextPaymentDate.toString()); add(sub.startDate.toString()); add(zone.id)
 }.toString()
 
-internal fun renewalReminders(data: LedgerSnapshot, now: Instant, zone: ZoneId): List<PlannedReminder> {
-    val assigned = data.notifications.flatMap { it.subscriptionIds }.toSet()
+internal fun renewalReminders(data: LedgerSnapshot, now: Instant, zone: ZoneId): List<PendingReminder> {
+    val horizon = now.atZone(zone).toLocalDate().plusDays(2)
     return data.subscriptions.mapNotNull { sub ->
-        if (sub.paused || sub.id in assigned) return@mapNotNull null
+        if (sub.paused) return@mapNotNull null
         val first = sub.nextPaymentDate
         val cycle = sub.cycleDays.toLong()
         // Delivery refills the queue even when the ledger has not been opened since the last renewal.
-        val delta = ChronoUnit.DAYS.between(first, now.atZone(zone).toLocalDate().plusDays(2))
+        val delta = ChronoUnit.DAYS.between(first, horizon)
         var due = CalendarDates.plus(first, maxOf(0L, delta / cycle) * cycle) ?: return@mapNotNull null
         if (due == sub.startDate || renewalAt(due, zone) <= now) {
             due = CalendarDates.plus(due, cycle) ?: return@mapNotNull null
@@ -51,8 +51,9 @@ internal fun renewalReminders(data: LedgerSnapshot, now: Instant, zone: ZoneId):
         if (sub.manual && due != first) return@mapNotNull null
         val at = renewalAt(due, zone)
         val message = if (sub.manual) "Perpanjang ${sub.name} dalam 2 hari." else "${sub.name} akan diperpanjang 2 hari lagi."
-        PlannedReminder(100_000_000 + Math.floorMod(sub.id.hashCode(), 1_900_000_000), at,
+        val reminder = PlannedReminder(100_000_000 + Math.floorMod(sub.id.hashCode(), 1_900_000_000), at,
             "Pengingat langganan", message, RENEWAL, sub.id)
+        PendingReminder(reminder, renewalSignature(sub, zone))
     }
 }
 

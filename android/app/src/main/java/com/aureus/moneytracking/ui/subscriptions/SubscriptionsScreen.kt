@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -35,7 +34,6 @@ import androidx.compose.ui.unit.sp
 import com.aureus.moneytracking.contract.Subscription
 import com.aureus.moneytracking.contract.TransactionType
 import com.aureus.moneytracking.ui.AppActions
-import com.aureus.moneytracking.ui.Page
 import com.aureus.moneytracking.ui.ScreenState
 import com.aureus.moneytracking.ui.design.*
 import java.math.BigInteger
@@ -115,10 +113,12 @@ fun SubscriptionsScreen(state: ScreenState, actions: AppActions, bottomPadding: 
     }
     val tap = rememberTapSound()
     val add = { beforeEdit = items; adding = true }
-    val reminders = { actions.open(Page.REMINDERS) }
+    var showReminder by rememberSaveable { mutableStateOf(false) }
+    val night = isNight
+    val background = if (night) MaterialTheme.colorScheme.background else Color(0xFFFFF3CE)
     LazyColumn(
         state = list,
-        modifier = Modifier.fillMaxSize().background(Color(0xFFFFF3CE)).windowInsetsPadding(
+        modifier = Modifier.fillMaxSize().background(background).windowInsetsPadding(
             WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
         ),
         contentPadding = PaddingValues(start = PageGutter, top = 22.dp, end = PageGutter, bottom = bottomPadding + 16.dp),
@@ -131,7 +131,7 @@ fun SubscriptionsScreen(state: ScreenState, actions: AppActions, bottomPadding: 
                     style = MaterialTheme.typography.headlineSmall.copy(fontFamily = SubscriptionHeadingFont,
                         fontSize = 25.sp, lineHeight = 30.sp, letterSpacing = (-1.1).sp))
                 val enabled = snapshot.notificationPreferences.enabled
-                MotionIconButton(onClick = reminders, modifier = Modifier.size(44.dp).background(SubscriptionPaper, CircleShape).semantics {
+                MotionIconButton(tapSound = true, onClick = { showReminder = true }, modifier = Modifier.size(44.dp).background(SubscriptionPaper, CircleShape).semantics {
                     stateDescription = if (enabled) "Aktif" else "Nonaktif"
                 }) {
                     if (enabled) Icon(Icons.Filled.Notifications, null, tint = Color(0xFFFFCA49))
@@ -149,8 +149,9 @@ fun SubscriptionsScreen(state: ScreenState, actions: AppActions, bottomPadding: 
                             fontWeight = FontWeight.ExtraBold, lineHeight = 35.sp, letterSpacing = (-1.35).sp),
                         align = TextAlign.Start)
                 }
-                RollingText("${active.size} aktif", Modifier.rotate(-6f).border(1.5.dp, Color(0xFFBA6B30), RoundedCornerShape(9.dp))
-                    .padding(horizontal = 10.dp, vertical = 5.dp), color = Color(0xFF954416),
+                RollingText("${active.size} aktif", Modifier.rotate(-6f)
+                    .border(1.5.dp, if (night) Mist.income.label else Color(0xFFBA6B30), RoundedCornerShape(9.dp))
+                    .padding(horizontal = 10.dp, vertical = 5.dp), color = if (night) Mist.income.label else Color(0xFF954416),
                     style = MaterialTheme.typography.labelLarge.copy(fontFamily = SubscriptionHeadingFont,
                         fontSize = 14.sp, fontWeight = FontWeight.ExtraBold))
             }
@@ -163,9 +164,14 @@ fun SubscriptionsScreen(state: ScreenState, actions: AppActions, bottomPadding: 
                     style = MaterialTheme.typography.titleLarge.copy(fontFamily = SubscriptionHeadingFont,
                         fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp))
                 if (items.size > 1) MotionTextButton(tapSound = true, onClick = { ordering = true }, enabled = !state.busy) {
-                    Icon(Icons.Outlined.SwapVert, null, Modifier.size(17.dp), tint = Color(0xFF245477))
+                    val tint = when {
+                        !night -> Color(0xFF245477)
+                        state.busy -> LocalContentColor.current
+                        else -> MaterialTheme.colorScheme.onSecondaryContainer
+                    }
+                    Icon(Icons.Outlined.SwapVert, null, Modifier.size(17.dp), tint = tint)
                     Spacer(Modifier.width(6.dp))
-                    Text("Urutkan", color = Color(0xFF245477), style = MaterialTheme.typography.bodySmall)
+                    Text("Urutkan", color = tint, style = MaterialTheme.typography.bodySmall)
                 }
             }
             if (state.blockedSubscriptionIds.isNotEmpty()) {
@@ -176,8 +182,7 @@ fun SubscriptionsScreen(state: ScreenState, actions: AppActions, bottomPadding: 
                 val source = remember { MutableInteractionSource() }
                 Button(onClick = { tap(); add() }, interactionSource = source,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).pressMotion(source),
-                    shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.onSurface, contentColor = SubscriptionPaper)) {
+                    shape = RoundedCornerShape(16.dp), colors = subscriptionButtonColors()) {
                     Text("Tambah langganan")
                 }
             }
@@ -187,9 +192,14 @@ fun SubscriptionsScreen(state: ScreenState, actions: AppActions, bottomPadding: 
             SubscriptionCard(item, accounts.getValue(item.accountId), payments[item.id], state, actions,
                 selected = if (open) selectedDay else null,
                 toggle = { if (open) collapse() else reveal(item, item.nextPaymentDate) },
-                edit = { beforeEdit = items; editing = item.id }, reminders = reminders,
+                edit = { beforeEdit = items; editing = item.id },
                 changed = { next -> collapse(); if (next != null) month = YearMonth.from(next) },
             )
+        }
+    }
+    if (showReminder) {
+        AureusSheet("Pengingat langganan", onDismiss = { showReminder = false }) {
+            DeliveryControl(state, actions)
         }
     }
     picking?.let { day ->

@@ -25,7 +25,6 @@ class HomeDataTest {
         transactions = emptyList(),
         subscriptions = emptyList(),
         categories = CategoryCatalog(listOf("Gaji"), listOf("Transportasi", "Belanja")),
-        notifications = emptyList(),
         notificationPreferences = NotificationPreferences(false),
     )
 

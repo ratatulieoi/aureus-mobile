@@ -8,6 +8,12 @@ import com.aureus.moneytracking.domain.jsTrim
 import com.aureus.moneytracking.ui.EntryRequest
 import java.time.LocalDate
 
+internal sealed interface EntryCheck {
+    data object Incomplete : EntryCheck
+    data object NeedsCategory : EntryCheck
+    class Ready(val draft: TransactionDraft) : EntryCheck
+}
+
 internal data class EntryForm(
     val type: TransactionType,
     val category: String,
@@ -29,21 +35,25 @@ internal data class EntryForm(
         },
     )
 
-    fun draft(snapshot: LedgerSnapshot, original: Transaction?, today: LocalDate, originalDay: LocalDate?): TransactionDraft? {
-        val value = AmountExpression.evaluate(amount) ?: return null
-        val source = snapshot.accounts.find { it.id == accountId } ?: return null
+    fun validate(snapshot: LedgerSnapshot, original: Transaction?, today: LocalDate, originalDay: LocalDate?): EntryCheck {
+        val value = AmountExpression.evaluate(amount) ?: return EntryCheck.Incomplete
+        val source = snapshot.accounts.find { it.id == accountId } ?: return EntryCheck.Incomplete
         val destination = if (transfer) {
-            snapshot.accounts.find { it.id == toAccountId && it.id != accountId } ?: return null
+            snapshot.accounts.find { it.id == toAccountId && it.id != accountId } ?: return EntryCheck.Incomplete
         } else null
-        val charge = if (transfer && fee.isNotEmpty()) AmountExpression.evaluate(fee, allowZero = true) ?: return null else 0L
-        if (date > today && date != originalDay) return null
-        val retained = original?.type == type && original.category == category
-        if (!retained && category !in Categories.list(snapshot.categories, type)) return null
+        val charge = if (transfer && fee.isNotEmpty()) {
+            AmountExpression.evaluate(fee, allowZero = true) ?: return EntryCheck.Incomplete
+        } else 0L
+        if (date > today && date != originalDay) return EntryCheck.Incomplete
         val note = description.jsTrim().ifEmpty {
-            if (original != null) return null
+            if (original != null) return EntryCheck.Incomplete
             if (destination != null) "Transfer dari ${source.name} ke ${destination.name}" else category
         }
-        return TransactionDraft(type, value, category, note, date, source.id, destination?.id, charge)
+        val retained = original?.type == type && original.category == category
+        if (!retained && category !in Categories.list(snapshot.categories, type)) {
+            return if (transfer) EntryCheck.Incomplete else EntryCheck.NeedsCategory
+        }
+        return EntryCheck.Ready(TransactionDraft(type, value, category, note, date, source.id, destination?.id, charge))
     }
 
     companion object {

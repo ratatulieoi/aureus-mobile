@@ -10,6 +10,7 @@ import com.aureus.moneytracking.contract.BackupValidationException
 import com.aureus.moneytracking.contract.LedgerSnapshot
 import com.aureus.moneytracking.domain.BackupCodec
 import com.aureus.moneytracking.domain.LedgerQueries
+import com.aureus.moneytracking.storage.sha256
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -42,8 +43,9 @@ internal fun readBackupBytes(input: InputStream): ByteArray {
     return bytes.toByteArray()
 }
 
-internal fun readBackupText(input: InputStream): String {
-    val bytes = readBackupBytes(input)
+internal fun readBackupText(input: InputStream): String = decodeBackupText(readBackupBytes(input))
+
+internal fun decodeBackupText(bytes: ByteArray): String {
     val text = try {
         bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
     } catch (_: CharacterCodingException) {
@@ -65,10 +67,21 @@ class BackupFiles(context: Context) {
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 
-    suspend fun read(uri: Uri): String = fileIO {
+    private fun open(uri: Uri): InputStream {
         checkDocument(uri)
-        val input = context.contentResolver.openInputStream(uri) ?: throw IOException("Berkas tidak dapat dibuka.")
-        input.use(::readBackupText)
+        return context.contentResolver.openInputStream(uri) ?: throw IOException("Berkas tidak dapat dibuka.")
+    }
+
+    suspend fun read(uri: Uri): String = fileIO { open(uri).use(::readBackupText) }
+
+    // Bind the review to the bytes we read, including any UTF-8 byte-order mark.
+    internal suspend fun readForRestore(uri: Uri) = fileIO {
+        val bytes = open(uri).use(::readBackupBytes)
+        BackupCodec.decode(decodeBackupText(bytes)) to bytes.sha256()
+    }
+
+    internal suspend fun matchesRevision(uri: Uri, revision: String) = fileIO {
+        open(uri).use(::readBackupBytes).sha256() == revision
     }
 
     suspend fun shareBackup(snapshot: LedgerSnapshot): Intent = fileIO {
@@ -77,6 +90,10 @@ class BackupFiles(context: Context) {
 
     suspend fun shareCsv(snapshot: LedgerSnapshot, month: YearMonth, zone: ZoneId = ZoneId.systemDefault()): Intent = fileIO {
         share(csv(snapshot, month, zone), "laporan-$month-", ".csv", "text/csv", "Bagikan CSV")
+    }
+
+    internal suspend fun shareStreak(days: Int): Intent = fileIO {
+        share(streakCardPng(context, days), "streak-", ".png", "image/png", "Bagikan streak")
     }
 
     suspend fun saveBackup(uri: Uri, snapshot: LedgerSnapshot) = fileIO { save(uri, backup(snapshot)) }

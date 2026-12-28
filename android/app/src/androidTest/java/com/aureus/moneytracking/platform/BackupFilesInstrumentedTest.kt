@@ -32,7 +32,7 @@ class BackupFilesInstrumentedTest {
     private val authority = "${context.packageName}.fileprovider"
     private val created = mutableListOf<Uri>()
     private val snapshot = LedgerSnapshot(
-        emptyList(), emptyList(), CategoryCatalog(emptyList(), emptyList()), emptyList(), NotificationPreferences(false),
+        emptyList(), emptyList(), CategoryCatalog(emptyList(), emptyList()), NotificationPreferences(false),
     )
     private val month = YearMonth.of(2026, 3)
     private val zone = ZoneId.of("Asia/Jakarta")

@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.dp
 internal fun PreferenceSwitch(
     label: String, checked: Boolean, enabled: Boolean, modifier: Modifier = Modifier,
     feedbackOnCommit: Boolean = false, labelStyle: TextStyle = MaterialTheme.typography.labelLarge,
-    change: (Boolean) -> Unit,
+    description: String? = null, change: (Boolean) -> Unit,
 ) {
     val tick = rememberSwitchSound()
     Row(modifier.fillMaxWidth().heightIn(min = 56.dp)
@@ -34,7 +34,11 @@ internal fun PreferenceSwitch(
             change(value)
         }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-        Text(label, Modifier.weight(1f), style = labelStyle)
+        Column(Modifier.weight(1f)) {
+            Text(label, style = labelStyle)
+            if (description != null) Text(description, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         LiquidSwitch(checked, enabled)
     }
 }
@@ -47,10 +51,12 @@ private fun LiquidSwitch(checked: Boolean, enabled: Boolean) {
     val position = if (motionEnabled()) animateFloatAsState(
         target, spring(dampingRatio = .82f, stiffness = 260f), label = "Sakelar",
     ) else null
+    val off = if (isNight) Color(0xFF586F82) else Color(0xFF8497A2)
+    val on = if (isNight) Color(0xFF228063) else Color(0xFF197357)
     Canvas(Modifier.size(46.dp, 27.dp)) {
         val progress = position?.value?.coerceIn(0f, 1f) ?: target
         val travel = if (layoutDirection == LayoutDirection.Rtl) 1f - progress else progress
-        val track = lerp(Color(0xFF8497A2), Color(0xFF197357), progress)
+        val track = lerp(off, on, progress)
         drawRoundRect(track, cornerRadius = CornerRadius(size.height / 2), alpha = if (enabled) 1f else .55f)
         val stretch = 1f + .72f * progress * (1f - progress)
         val diameter = size.height - 6.dp.toPx()

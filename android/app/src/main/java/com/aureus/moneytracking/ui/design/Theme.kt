@@ -2,6 +2,7 @@ package com.aureus.moneytracking.ui.design
 
 import androidx.compose.ui.text.font.Font
 import com.aureus.moneytracking.R
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalRippleConfiguration
@@ -10,11 +11,13 @@ import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.Color
@@ -57,6 +60,59 @@ private val Day = lightColorScheme(
     outline = Color(0xFF697F91), outlineVariant = Color(0xFFDFE6E7),
     inverseSurface = Ink, inverseOnSurface = Paper, inversePrimary = Color(0xFF8FC9FC),
 )
+
+internal data class FlowColors(val fill: Color, val edge: Color, val label: Color, val amount: Color = Ink)
+
+private val dayIncome = FlowColors(Color(0xFFCCF1DE), Color(0xFF94D3B6), Color(0xFF175A49))
+private val dayExpense = FlowColors(Color(0xFFFFE0CB), Color(0xFFF4B68F), Color(0xFF8F3D20))
+
+internal object Mist {
+    val income = FlowColors(Color(0xFF153B4D), Color(0xFF225569), Color(0xFF86E8DE), Color(0xFFEFFCFF))
+    val expense = FlowColors(Color(0xFF293557), Color(0xFF3D4E7B), Color(0xFFB9C9FF), Color(0xFFF6F7FF))
+    val incomeTab = income.fill to income.label
+    val expenseTab = Color(0xFF2B395E) to Color(0xFFC0CEFF)
+    val transferTab = Color(0xFF243F60) to Color(0xFF8ACBFF)
+    val selection = Color(0xFF2A4669)
+    val selectionBorder = Color(0xFF9ECFFF)
+    val link = Color(0xFFA8D6FF)
+    val add = Color(0xFF10243A)
+    val plus = Color(0xFFCCE6FF)
+    val raised = Color(0xFF203753)
+}
+
+@Composable
+internal fun flowColors(income: Boolean): FlowColors = when {
+    isNight -> if (income) Mist.income else Mist.expense
+    income -> dayIncome
+    else -> dayExpense
+}
+
+private val Midnight = Color(0xFF0C1522)
+private val NightPaper = Color(0xFF101C2B)
+private val Panel = Color(0xFF19293D)
+private val Moonlight = Color(0xFFF0F6FF)
+private val Night = darkColorScheme(
+    background = Midnight, onBackground = Moonlight,
+    surface = NightPaper, onSurface = Moonlight, surfaceTint = Color.Transparent,
+    primary = Color(0xFF89C9FF), onPrimary = Color(0xFF09243D),
+    primaryContainer = Mist.selection, onPrimaryContainer = Moonlight,
+    secondary = Mist.link, onSecondary = Color(0xFF09243D),
+    secondaryContainer = Color(0xFF1D4060), onSecondaryContainer = Color(0xFF8ACBFF),
+    tertiary = Color(0xFF70E1B0), onTertiary = Color(0xFF092A1F),
+    tertiaryContainer = Color(0xFF153F39), onTertiaryContainer = Mist.income.label,
+    error = Color(0xFFFF9484), onError = Color(0xFF3C0E08),
+    errorContainer = Color(0xFF472D29), onErrorContainer = Color(0xFFFFD7CD),
+    surfaceVariant = Color(0xFF203146), onSurfaceVariant = Color(0xFFB3C4D7),
+    surfaceBright = Panel, surfaceDim = Midnight,
+    surfaceContainerLowest = Panel, surfaceContainerLow = NightPaper,
+    surfaceContainer = Panel, surfaceContainerHigh = Midnight, surfaceContainerHighest = Color(0xFF213449),
+    outline = Color(0xFF98AFC7), outlineVariant = Color(0xFF354B61),
+    inverseSurface = Moonlight, inverseOnSurface = NightPaper, inversePrimary = Day.primary,
+)
+
+private val LocalNight = staticCompositionLocalOf { false }
+internal val isNight: Boolean
+    @Composable get() = LocalNight.current
 
 internal val Headings = FontFamily(Font(R.font.manrope_750, FontWeight.Bold), Font(R.font.manrope_800, FontWeight.ExtraBold))
 private val Body = FontFamily(
@@ -102,9 +158,11 @@ private val LedgerShapes = Shapes(
 )
 
 @Composable
-fun AureusTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = Day, typography = LedgerType, shapes = LedgerShapes) {
+fun AureusTheme(night: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = if (night) Night else Day, typography = LedgerType, shapes = LedgerShapes) {
         CompositionLocalProvider(
+            LocalNight provides night,
+            LocalNightArt provides if (night) rememberNightArt() else null,
             LocalTapSound provides remember { TapSound() },
             LocalRippleConfiguration provides remember { RippleConfiguration(rippleAlpha = controlRippleAlpha) },
         ) {

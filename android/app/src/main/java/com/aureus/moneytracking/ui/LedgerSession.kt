@@ -56,8 +56,8 @@ internal class LedgerSession(
         if (result is WriteResult.Rejected) {
             frame = frame.copy(ledger = current)
         } else if (current is LedgerState.Ready && before != null && current.generation == before.generation &&
-            current.snapshot.showStreak != before.snapshot.showStreak) {
-            // A chart switch only changes the display preference, never a reminder or payment date.
+            (current.snapshot.showStreak != before.snapshot.showStreak || current.snapshot.theme != before.snapshot.theme)) {
+            // Display preferences belong in the folder copy but cannot change alarms or payment dates.
             storage?.schedule(current, frame.clock.zone)
             frame = frame.copy(ledger = current)
         } else {

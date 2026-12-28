@@ -73,7 +73,7 @@ def prove_history(name):
 try:
     adb('install', source)
     start()
-    wait_for(r'^Hanya di perangkat ini$', tap=True)
+    wait_for(r'^(?:Hanya di perangkat ini|Lanjut tanpa folder)$', tap=True)
     wait_for(r'^Pengeluaran$', tap=True)
     wait_for(r'^Transportasi\b', tap=True)
     for digit in '12345':

@@ -26,7 +26,7 @@ class CsvExportTest {
     )
     private val ledger = LedgerSnapshot(
         transactions = emptyList(), subscriptions = emptyList(), categories = CategoryCatalog(emptyList(), emptyList()),
-        notifications = emptyList(), notificationPreferences = NotificationPreferences(false),
+        notificationPreferences = NotificationPreferences(false),
         accounts = listOf(MoneyAccount("main", "Utama", 5_000), MoneyAccount("bank", "Bank")), monthStartDay = 27,
     )
 

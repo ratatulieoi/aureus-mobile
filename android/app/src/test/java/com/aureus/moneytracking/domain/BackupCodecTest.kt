@@ -100,7 +100,7 @@ class BackupCodecTest {
         val root = FinancialJson.parse(text).jsonObject
         for (key in listOf("transactionCount", "subscriptionCount", "notificationCount", "accountCount", "templateCount", "budgetCount")) {
             rejects(JsonObject(root - key).toString())
-            rejects(JsonObject(root + (key to JsonPrimitive(0))).toString())
+            rejects(JsonObject(root + (key to JsonPrimitive(root.getValue(key).jsonPrimitive.int + 1))).toString())
         }
         for (key in listOf("theme", "accounts", "templates", "monthStartDay", "budgets")) rejects(JsonObject(root - key).toString())
         rejects(JsonObject(root + ("nativeSchemaVersion" to JsonPrimitive(2))).toString())
@@ -114,7 +114,6 @@ class BackupCodecTest {
             data.copy(transactions = listOf(data.transactions.first().copy(fee = -1))),
             data.copy(transactions = listOf(data.transactions.first().copy(toAccountId = "missing"))),
             data.copy(subscriptions = listOf(data.subscriptions.single().copy(accountId = "missing"))),
-            data.copy(notifications = listOf(data.notifications.single().copy(subscriptionIds = listOf("gone")))),
             data.copy(budgets = listOf(CategoryBudget("gone", 1))),
             data.copy(monthStartDay = 32),
         )) {
@@ -150,8 +149,7 @@ class BackupCodecTest {
         assertEquals(50_001, data.transactions.size)
         assertEquals("tx-50000", data.transactions.last().id)
         assertEquals(5_001, data.subscriptions.size)
-        assertEquals(5_001, data.notifications.size)
-        assertEquals(listOf("sub-5000"), data.notifications.last().subscriptionIds)
+        assertEquals("sub-5000", data.subscriptions.last().id)
     }
 
     @Test fun escapedKeysAndUtf16DataSurviveTheUtf8FileBoundary() {

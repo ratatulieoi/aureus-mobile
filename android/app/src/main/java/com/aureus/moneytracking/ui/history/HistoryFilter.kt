@@ -39,8 +39,11 @@ import kotlinx.coroutines.withContext
 private fun HistoryChoice(label: String, active: Boolean, onClick: () -> Unit) {
     val tap = rememberTapSound()
     val source = remember { MutableInteractionSource() }
-    val fill by animateColorAsState(if (active) Ink else Color(0xFFEDF2F4), tween(165), label = "Pilihan")
-    val text by animateColorAsState(if (active) MaterialTheme.colorScheme.surface else Ink, tween(165), label = "Label")
+    val colors = MaterialTheme.colorScheme
+    val selectedFill = if (isNight) colors.primary else colors.onSurface
+    val selectedText = if (isNight) colors.onPrimary else colors.surface
+    val fill by animateColorAsState(if (active) selectedFill else colors.surfaceVariant, tween(165), label = "Pilihan")
+    val text by animateColorAsState(if (active) selectedText else colors.onSurface, tween(165), label = "Label")
     Box(Modifier.pressMotion(source).clip(RoundedCornerShape(14.dp)).background(fill)
         .selectable(active, source, LocalIndication.current, role = Role.RadioButton) { tap(); onClick() }
         .heightIn(min = 44.dp).padding(horizontal = 10.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
@@ -106,6 +109,9 @@ internal fun HistoryFilter(
         val matches = names.filter { it.categoryLabel.contains(search.trim(), ignoreCase = true) }
         if (matches.isEmpty()) Text("Tidak ada kategori yang cocok.")
         val colors = MaterialTheme.colorScheme
+        val night = isNight
+        val selectedFill = if (night) Mist.selection else Color(0xFFDEEFFF)
+        val selectedBorder = if (night) Mist.selectionBorder else Color(0xFF236CA5)
         val moving = motionEnabled()
         val columns = if (LocalDensity.current.fontScale > 1.3f || LocalConfiguration.current.screenWidthDp < 340) 1 else 2
         for (line in matches.chunked(columns)) {
@@ -113,22 +119,26 @@ internal fun HistoryFilter(
                 for (name in line) key(name) {
                     val active = name in picked
                     val kind = if (name in snapshot.categories.income && name !in snapshot.categories.expense) INCOME else EXPENSE
+                    val art = categoryArt(snapshot, name, kind)
+                    val tone = categoryTone(art)
+                    val idleFill = if (night) tone.night else colors.surface
+                    val idleBorder = if (night) tone.edge else Color(0xFFD8E1E5)
                     val shape = MaterialTheme.shapes.medium
                     val source = remember { MutableInteractionSource() }
-                    val fill = animateColorAsState(if (active) Color(0xFFDEEFFF) else colors.surface, tween(if (moving) 170 else 0), label = "Kategori")
+                    val fill = animateColorAsState(if (active) selectedFill else idleFill, tween(if (moving) 170 else 0), label = "Kategori")
                     Box(Modifier.weight(1f).fillMaxHeight().pressMotion(source).clip(shape)
                         .drawBehind { drawRect(fill.value) }
-                        .border(if (active) 2.dp else 1.dp, if (active) Color(0xFF236CA5) else Color(0xFFD8E1E5), shape)
+                        .border(if (active) 2.dp else 1.dp, if (active) selectedBorder else idleBorder, shape)
                         .toggleable(active, source, LocalIndication.current, role = Role.Checkbox) {
                             tap()
                             picked = if (it) picked + name else picked - name
                         }) {
                         Row(Modifier.heightIn(min = 54.dp).padding(start = 8.dp, end = 22.dp, top = 8.dp, bottom = 8.dp),
                             Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                            AwanArt(categoryArt(snapshot, name, kind), Modifier.size(32.dp))
+                            AwanArt(art, Modifier.size(32.dp))
                             Text(if (name == "Transfer") "Kategori transfer" else name.categoryLabel, style = MaterialTheme.typography.labelMedium)
                         }
-                        AnimatedCheck(active, Color(0xFF236CA5), Modifier.align(Alignment.TopEnd).padding(3.dp).size(18.dp),
+                        AnimatedCheck(active, selectedBorder, Modifier.align(Alignment.TopEnd).padding(3.dp).size(18.dp),
                             mark = colors.onPrimary)
                     }
                 }

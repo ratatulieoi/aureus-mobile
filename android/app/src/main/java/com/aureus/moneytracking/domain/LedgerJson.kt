@@ -8,7 +8,8 @@ private val transactionFields = templateFields + setOf("date", "recordedOn", "su
 private val subscriptionFields = setOf(
     "id", "name", "amount", "startDate", "cycleDays", "nextPaymentDate", "color", "accountId", "manual", "paused", "icon",
 )
-private val notificationFields = setOf("id", "title", "message", "daysBefore", "time", "subscriptionIds")
+private val legacyFields = setOf("id", "title", "message", "daysBefore", "time", "subscriptionIds")
+private val legacyTime = Regex("(?:[01][0-9]|2[0-3]):[0-5][0-9]")
 
 internal object LedgerJson {
     fun ledger(root: JsonObject, backup: Boolean = false): LedgerSnapshot {
@@ -46,7 +47,6 @@ internal object LedgerJson {
             transactions = records("transactions", ::transaction),
             subscriptions = records("subscriptions", ::subscription),
             categories = categories(root.required("categories", "ledger")),
-            notifications = records("notifications", ::notification),
             notificationPreferences = NotificationPreferences(enabled),
             accounts = records("accounts") { row, path ->
                 row.only(setOf("id", "name", "openingBalance"), path)
@@ -83,6 +83,8 @@ internal object LedgerJson {
             },
         )
         validateLedger(snapshot)
+        val legacy = array("notifications")
+        if (legacy.isNotEmpty()) validateLegacy(legacy, snapshot.subscriptions, backup)
         return snapshot.frozen()
     }
 
@@ -146,15 +148,31 @@ internal object LedgerJson {
         return CategoryCatalog(names("income"), names("expense"))
     }
 
-    private fun notification(row: JsonObject, path: String): AppNotification {
-        row.only(notificationFields, path)
-        val links = row.required("subscriptionIds", path).array("$path.subscriptionIds").mapIndexed { index, value ->
-            value.text("$path.subscriptionIds[$index]")
+    // Version 7 files can contain retired reminders. Validate them at the boundary, but
+    // never load their messages, times or assignments into the active ledger.
+    private fun validateLegacy(rows: JsonArray, subscriptions: List<Subscription>, backup: Boolean) {
+        val valid = subscriptions.mapTo(hashSetOf()) { it.id }
+        val seen = hashSetOf<String>()
+        rows.forEachIndexed { index, value ->
+            val path = "ledger.notifications[$index]"
+            val row = value.obj(path)
+            row.only(legacyFields, path)
+            val id = row.string("id", path)
+            checkId(id, "$path.id")
+            if (!seen.add(id)) invalid("$path.id", "ID duplikat")
+            checkText(row.string("title", path), "$path.title", 100)
+            checkText(row.string("message", path), "$path.message", 500)
+            val days = row.number("daysBefore", path, 0, 36_600)
+            if (!backup && row["daysBefore"] != JsonPrimitive(days)) invalid("$path.daysBefore", "bilangan tidak valid")
+            if (!legacyTime.matches(row.string("time", path))) invalid("$path.time", "waktu tidak valid")
+            val links = row.required("subscriptionIds", path).array("$path.subscriptionIds")
+            val assigned = hashSetOf<String>()
+            links.forEachIndexed { i, link ->
+                val key = "$path.subscriptionIds[$i]"
+                val sub = link.text(key)
+                if (sub !in valid || !assigned.add(sub)) invalid(key, "langganan tidak ditemukan atau duplikat")
+            }
         }
-        return AppNotification(
-            row.string("id", path), row.string("title", path), row.string("message", path),
-            row.number("daysBefore", path, 0, 36_600).toInt(), row.string("time", path), links,
-        )
     }
 }
 
@@ -276,16 +294,7 @@ internal object FinancialJson {
             put("income", JsonArray(snapshot.categories.income.map { JsonPrimitive(it) }))
             put("expense", JsonArray(snapshot.categories.expense.map { JsonPrimitive(it) }))
         }
-        putJsonArray("notifications") {
-            snapshot.notifications.forEach { note -> addJsonObject {
-                put("id", note.id)
-                put("title", note.title)
-                put("message", note.message)
-                put("daysBefore", note.daysBefore)
-                put("time", note.time)
-                put("subscriptionIds", JsonArray(note.subscriptionIds.map { JsonPrimitive(it) }))
-            } }
-        }
+        putJsonArray("notifications") {} // Retain the required v7 field, always empty.
         putJsonObject("notificationPreferences") { put("enabled", snapshot.notificationPreferences.enabled) }
         putJsonArray("accounts") {
             snapshot.accounts.forEach { account -> addJsonObject {

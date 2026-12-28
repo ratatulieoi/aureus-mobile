@@ -18,10 +18,9 @@ class ValidationTest {
     private val pin = TransactionTemplate("pin", TRANSFER, 150_000, "Transfer", "Isi dompet", "bank", "main", 2_500)
     private val day = LocalDate.of(2026, 1, 1)
     private val sub = Subscription("sub", "Musik", 0, day, 30, day.plusDays(30), "biru", "bank")
-    private val note = AppNotification("note", "Tagihan", "{name}", 0, "09:30", listOf("sub"))
     private val budget = CategoryBudget("Tagihan", 50_000)
     private val ledger = LedgerSnapshot(
-        listOf(transfer), listOf(sub), Categories.defaults(), listOf(note), NotificationPreferences(false),
+        listOf(transfer), listOf(sub), Categories.defaults(), NotificationPreferences(false),
         listOf(main, bank), listOf(pin), listOf(budget), monthStartDay = 31,
     )
 
@@ -43,7 +42,7 @@ class ValidationTest {
 
     @Test fun theMainAccountIsRequiredAndEveryReferenceProtectsItsAccountFromDeletion() {
         validateLedger(ledger)
-        val empty = ledger.copy(transactions = emptyList(), templates = emptyList(), subscriptions = emptyList(), notifications = emptyList())
+        val empty = ledger.copy(transactions = emptyList(), templates = emptyList(), subscriptions = emptyList())
         rejects(empty.copy(accounts = listOf(bank)))
         for (bad in listOf(
             bank.copy(id = "main"), bank.copy(id = " "), bank.copy(id = " bad "), bank.copy(name = " "),
@@ -78,9 +77,6 @@ class ValidationTest {
         rejects(ledger.copy(transactions = listOf(transfer, transfer)))
         rejects(ledger.copy(templates = listOf(pin, pin)))
         rejects(ledger.copy(subscriptions = listOf(sub, sub)))
-        rejects(ledger.copy(notifications = listOf(note, note)))
-        rejects(ledger.copy(notifications = listOf(note.copy(subscriptionIds = listOf("missing")))))
-        rejects(ledger.copy(notifications = listOf(note.copy(subscriptionIds = listOf("sub", "sub")))))
     }
 
     @Test fun removingACategoryRequiresDeletingItsBudgetButNotItsHistory() {
@@ -99,17 +95,15 @@ class ValidationTest {
         rejects(ledger.copy(categories = CategoryCatalog(emptyList(), listOf("Tagihan", "Langganan"))))
     }
 
-    @Test fun freezingCopiesAllSourceListsIncludingNestedAssignmentsAndExposesNoMutableView() {
-        val links = mutableListOf("sub")
+    @Test fun freezingCopiesAllSourceListsAndExposesNoMutableView() {
         val mutable = ledger.copy(
             transactions = mutableListOf(transfer), subscriptions = mutableListOf(sub),
             categories = CategoryCatalog(mutableListOf("Gaji"), mutableListOf("Tagihan")),
-            notifications = mutableListOf(note.copy(subscriptionIds = links)), accounts = mutableListOf(main, bank),
+            accounts = mutableListOf(main, bank),
             templates = mutableListOf(pin), budgets = mutableListOf(budget),
         )
         fun lists(snapshot: LedgerSnapshot) = with(snapshot) {
-            listOf(transactions, subscriptions, categories.income, categories.expense, notifications, accounts, templates,
-                budgets, notifications.single().subscriptionIds)
+            listOf(transactions, subscriptions, categories.income, categories.expense, accounts, templates, budgets)
         }
         val frozen = mutable.frozen()
         lists(mutable).forEach { (it as MutableList<*>).clear() }

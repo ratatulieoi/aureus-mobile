@@ -6,145 +6,130 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.aureus.moneytracking.contract.*
-import com.aureus.moneytracking.domain.BackupCodec
+import com.aureus.moneytracking.contract.LedgerState
 import com.aureus.moneytracking.platform.BackupFiles
+import com.aureus.moneytracking.storage.FolderProblem
+import com.aureus.moneytracking.storage.LocalStorage
+import com.aureus.moneytracking.storage.RestoreReview
 import com.aureus.moneytracking.ui.AppActions
 import com.aureus.moneytracking.ui.design.*
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
-internal class RestoreReview(val preview: BackupPreview, val expected: LedgerState) {
-    fun appliesTo(current: LedgerState) = current === expected
-}
-
-private const val CHANGED = "Data berubah. Pilih kembali berkas cadangan untuk memeriksanya."
-private const val INTERRUPTED = "Proses terputus. Ulangi pemilihan berkas."
-private const val PICKER_ERROR = "Pemilih berkas tidak bisa dibuka. Periksa aplikasi berkas di perangkat ini."
-private const val INVALID_BACKUP = "Cadangan tidak valid. Pilih Data.aureus yang utuh, maksimal 16 MiB. Data belum diubah."
+private const val CHANGED = "Data berubah. Pilih ulang berkas."
 
 @Composable
-internal fun BackupPage(state: LedgerState, actions: AppActions, busy: Boolean, onBack: (() -> Unit)? = null) {
-    val context = LocalContext.current
+internal fun BackupPage(state: LedgerState.Recovery, actions: AppActions, busy: Boolean) {
     val tap = rememberTapSound()
+    RestoreFlow(state, actions, busy) { enabled, restoreButton ->
+        Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())
+            .padding(horizontal = PageGutter, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            ScreenHeader("Pulihkan data", showLogo = true)
+            InlineError(state.message)
+            SupportingText("Jangan hapus aplikasi atau datanya. Coba lagi sebelum memulihkan data.")
+            PrimaryButton("Coba lagi", { tap(); actions.retry() }, enabled = enabled)
+            restoreButton()
+        }
+    }
+}
+
+// The welcome, settings and recovery screens launch the same read-only document picker.
+@Composable
+internal fun RestoreFlow(
+    state: LedgerState,
+    actions: AppActions,
+    busy: Boolean,
+    content: @Composable (enabled: Boolean, restoreButton: @Composable () -> Unit) -> Unit,
+) {
+    val context = LocalContext.current
     val files = remember(context) { BackupFiles(context) }
+    val storage = LocalStorage.get(context)
     val scope = rememberCoroutineScope()
-    val list = rememberLazyListState()
     // A recreated picker may return without its original snapshot. Never substitute the new one.
     var importing by remember { mutableStateOf<LedgerState?>(null, referentialEqualityPolicy()) }
     var review by remember { mutableStateOf<RestoreReview?>(null) }
-    var working by remember { mutableStateOf(false) }
+    var reading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    val enabled = !busy && !working && importing == null
-
-    fun runFile(failure: String, block: suspend () -> Unit) {
-        if (working) return
+    val enabled = !busy && !reading && importing == null
+    fun read(block: suspend () -> RestoreReview) {
+        reading = true
         error = null
-        working = true
         scope.launch {
             try {
-                block()
+                review = block()
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: SecurityException) {
-                error = "Akses berkas ditolak. Pilih berkas atau lokasi lain."
+            } catch (problem: FolderProblem) {
+                error = problem.message
             } catch (_: Exception) {
-                error = failure
-            } catch (_: OutOfMemoryError) {
-                error = "Memori tidak cukup untuk memproses berkas. Tutup aplikasi lain lalu coba lagi."
+                error = "Berkas tidak terbaca. Periksa lalu coba lagi."
             } finally {
-                working = false
+                reading = false
             }
         }
     }
-
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val expected = importing
         importing = null
         if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
         val uri = result.data?.data
         when {
-            expected == null -> error = INTERRUPTED
+            expected == null -> error = "Proses terputus. Pilih ulang berkas."
             expected !== state -> error = CHANGED
-            uri == null -> error = "Berkas tidak ditemukan. Pilih kembali cadangan Anda."
-            else -> runFile("Cadangan tidak bisa dibaca. Periksa berkas lalu coba lagi.") {
-                try {
-                    val text = files.read(uri)
-                    val preview = withContext(Dispatchers.Default) { BackupCodec.decode(text) }
-                    review = RestoreReview(preview, expected)
-                } catch (_: BackupValidationException) {
-                    error = INVALID_BACKUP
-                }
-            }
+            uri == null -> error = "Berkas tidak ditemukan. Pilih ulang berkas."
+            else -> read { storage.reviewFile(uri, expected) }
+        }
+    }
+    val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        val expected = importing
+        importing = null
+        if (tree == null) return@rememberLauncherForActivityResult
+        val current = review
+        if (expected == null || expected !== state || current == null || !current.appliesTo(state)) {
+            error = CHANGED
+        } else {
+            // Never leave a stale file available for confirmation after a failed folder check.
+            review = null
+            read { storage.checkFolder(tree, current) }
         }
     }
     val current = review
     if (current != null && current.appliesTo(state)) {
-        PreviewPage(current, actions, busy, onCancel = { review = null })
+        PreviewPage(current, actions, !enabled, onCancel = { review = null }, checkFolder = {
+            importing = state
+            try {
+                folder.launch(null)
+            } catch (_: Exception) {
+                importing = null
+                review = null
+                error = "Pemilih folder Android tidak tersedia."
+            }
+        })
         return
     }
-    if (current != null) {
-        SideEffect {
-            review = null
-            error = CHANGED
-        }
+    if (current != null) SideEffect {
+        review = null
+        error = CHANGED
     }
-    BackHandler(enabled = onBack != null || working) { if (!working) onBack?.invoke() }
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (error != null) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 8.dp)) {
-                Column(Modifier.weight(1f).heightIn(max = 160.dp).verticalScroll(rememberScrollState())) {
-                    error?.let { InlineError(it) }
-                }
-                MotionIconButton(onClick = { tap(); error = null }) { Icon(Icons.Outlined.Close, "Tutup pesan") }
-            }
-        }
-        LazyColumn(
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            state = list,
-            contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (state is LedgerState.Ready) {
-                item {
-                    ScreenHeader("Pemulihan data", onBack = { if (!working && onBack != null) { tap(); onBack() } })
-                    SectionLabel("Data saat ini", Modifier.padding(top = 20.dp, bottom = 8.dp))
-                    SnapshotSummary(state.snapshot)
-                }
-                item { SupportingText("Setelah pemulihan, pilih kembali folder penyimpanan. Aureus tidak menimpa data di folder.") }
-            } else if (state is LedgerState.Recovery) {
-                gate(state, actions, enabled)
-            }
-            item {
-                SectionLabel("Pulihkan dari cadangan", Modifier.padding(top = 12.dp, bottom = 8.dp))
-                SupportingText("Pilih Data.aureus. Periksa isinya sebelum mengganti semua data.")
-            }
-            item {
-                FileButton("Pilih berkas cadangan", enabled) {
-                    review = null
-                    error = null
-                    importing = state
-                    try {
-                        importer.launch(files.importIntent())
-                    } catch (_: Exception) {
-                        importing = null
-                        error = PICKER_ERROR
-                    }
-                }
+    BackHandler(enabled = reading) {}
+    content(enabled) {
+        if (reading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        error?.let { InlineError(it) }
+        FileButton("Pulihkan data", enabled) {
+            error = null
+            importing = state
+            try {
+                importer.launch(files.importIntent())
+            } catch (_: Exception) {
+                importing = null
+                error = "Pemilih berkas tidak tersedia."
             }
         }
     }

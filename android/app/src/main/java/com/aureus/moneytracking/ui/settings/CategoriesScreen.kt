@@ -70,7 +70,7 @@ private fun CategoryList(state: ScreenState, actions: AppActions) {
             val top = if (index == 0) 21.dp else 0.dp
             val bottom = if (index == names.lastIndex) 21.dp else 0.dp
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(top, top, bottom, bottom))
-                .background(Color.White).padding(horizontal = 16.dp)) {
+                .background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 16.dp)) {
                 if (index > 0) HorizontalDivider()
                 Row(Modifier.fillMaxWidth().motionClick(enabled = !state.busy) { tap(); editing = name }
                     .heightIn(min = 56.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
@@ -140,11 +140,21 @@ private fun CategoryType(type: TransactionType, enabled: Boolean = true, onSelec
         for (option in listOf(TransactionType.EXPENSE, TransactionType.INCOME)) {
             val active = type == option
             val source = remember { MutableInteractionSource() }
-            val background = selectionColor(if (active) Ink else MaterialTheme.colorScheme.surfaceVariant)
+            val tint = if (option == TransactionType.INCOME) Mist.incomeTab else Mist.expenseTab
+            val background = selectionColor(when {
+                isNight -> if (active) tint.first else MaterialTheme.colorScheme.surfaceContainer
+                active -> Ink
+                else -> MaterialTheme.colorScheme.surfaceVariant
+            })
+            val label = when {
+                !isNight -> if (active) Color.White else Ink
+                !active -> MaterialTheme.colorScheme.onSurfaceVariant
+                else -> tint.second
+            }
             Box(Modifier.weight(1f).pressMotion(source, enabled).clip(RoundedCornerShape(14.dp)).background(background)
                 .selectable(active, source, LocalIndication.current, enabled, Role.RadioButton) { tap(); onSelect(option) }
                 .heightIn(min = 44.dp).padding(5.dp), contentAlignment = Alignment.Center) {
-                Text(option.label, style = MaterialTheme.typography.labelMedium, color = selectionColor(if (active) Color.White else Ink))
+                Text(option.label, style = MaterialTheme.typography.labelMedium, color = selectionColor(label))
             }
         }
     }

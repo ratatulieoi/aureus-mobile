@@ -23,7 +23,7 @@ import org.junit.rules.TemporaryFolder
 class LedgerSessionTest {
     @get:Rule val folder = TemporaryFolder()
     private val now = Instant.parse("2026-04-03T12:00:00Z")
-    private val empty = LedgerSnapshot(emptyList(), emptyList(), Categories.defaults(), emptyList(), NotificationPreferences(false))
+    private val empty = LedgerSnapshot(emptyList(), emptyList(), Categories.defaults(), NotificationPreferences(false))
     private val synced = mutableListOf<LedgerSnapshot>()
     private var failSync = false
     private val scheduler = object : ReminderScheduler {

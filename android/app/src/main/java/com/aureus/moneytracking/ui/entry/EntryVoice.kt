@@ -20,9 +20,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -40,10 +41,15 @@ import com.aureus.moneytracking.ui.ScreenState
 import com.aureus.moneytracking.ui.design.InlineError
 import com.aureus.moneytracking.ui.design.MotionTextButton
 import com.aureus.moneytracking.ui.design.RollingText
+import com.aureus.moneytracking.ui.design.isNight
 import com.aureus.moneytracking.ui.design.motionEnabled
 import com.aureus.moneytracking.ui.design.rememberTapSound
 import com.aureus.moneytracking.ui.design.rupiah
 import com.aureus.moneytracking.ui.design.selectionColor
+import kotlin.math.PI
+import kotlin.math.exp
+import kotlin.math.sin
+import kotlinx.coroutines.isActive
 
 private sealed class Stage(val label: String) {
     data object Permission : Stage("Menunggu izin mikrofon")
@@ -212,33 +218,55 @@ internal fun rememberEntryVoice(
     )
 }
 
-// Each listening stage owns its own display history. No audio buffers are requested or retained.
+// Only the current listening session sees these level readings. There is no audio buffer.
 internal class VoiceLevels {
-    private val bars = FloatArray(16)
-    private var count by mutableIntStateOf(0)
-    private val hasSamples by derivedStateOf { count > 0 }
+    private var received by mutableStateOf(false)
+    private var level = 0f
+    private var sampledAt = 0L
 
     fun add(rmsdB: Float) {
-        // Recognizers do not share a calibrated scale. Clamp typical speech levels for display.
-        bars[count % bars.size] = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
-        count++
+        level = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+        sampledAt = System.nanoTime()
+        received = true
     }
 
     @Composable
     fun Waveform() {
-        // Some services never send RMS. After the first sample, only the draw pass updates.
-        if (!hasSamples) return
+        if (!received) return // Some recognizers never report volume.
+        val path = remember { Path() }
+        var phase by remember { mutableFloatStateOf(0f) }
+        var head by remember { mutableFloatStateOf(0f) }
+        var tail by remember { mutableFloatStateOf(0f) }
+        // Smooth on the display clock, not the irregular recognizer callback clock.
+        LaunchedEffect(this) {
+            var previous = withFrameNanos { it }
+            while (isActive) withFrameNanos { now ->
+                val seconds = ((now - previous) / 1_000_000_000f).coerceIn(0f, .1f)
+                previous = now
+                val target = if (System.nanoTime() - sampledAt > 200_000_000L) 0f else level
+                val response = if (target > head) 24f else 12f
+                head += (target - head) * (1f - exp(-seconds * response))
+                tail += (head - tail) * (1f - exp(-seconds * 10f))
+                phase = (phase + seconds * 11f) % (2f * PI.toFloat())
+            }
+        }
         val ink = MaterialTheme.colorScheme.error
         Canvas(Modifier.padding(top = 4.dp).size(80.dp, 16.dp).graphicsLayer()) {
-            val end = count
-            val step = size.width / bars.size
-            val stroke = step * .56f
-            for (age in 0 until minOf(end, bars.size)) {
-                val level = bars[(end - 1 - age) % bars.size]
-                val half = (size.height - stroke) * level / 2f
-                val x = size.width - (age + .5f) * step
-                drawLine(ink, Offset(x, center.y - half), Offset(x, center.y + half), stroke, StrokeCap.Round)
+            val stroke = 1.8.dp.toPx()
+            val start = head
+            val end = tail
+            val angle = phase
+            val halfHeight = (size.height - stroke) / 2f
+            path.rewind()
+            path.moveTo(stroke / 2, center.y)
+            for (i in 1..112) {
+                val x = i / 112f
+                val volume = start + (end - start) * x
+                // Just over four crests, tapering to still endpoints.
+                val wave = sin(x * 8.5f * PI.toFloat() - angle) * sin(PI.toFloat() * x)
+                path.lineTo(stroke / 2 + x * (size.width - stroke), center.y + halfHeight * volume * wave)
             }
+            drawPath(path, ink, style = Stroke(width = stroke, cap = StrokeCap.Round))
         }
     }
 }
@@ -249,7 +277,7 @@ internal fun VoiceStatus(voice: EntryVoice) {
         voice.message?.let { message ->
             val colors = MaterialTheme.colorScheme
             val background = when {
-                voice.listening -> Color(0xFFFFF3CE)
+                voice.listening -> if (isNight) colors.errorContainer else Color(0xFFFFF3CE)
                 !voice.active && voice.error == null -> colors.tertiaryContainer
                 else -> colors.secondaryContainer
             }

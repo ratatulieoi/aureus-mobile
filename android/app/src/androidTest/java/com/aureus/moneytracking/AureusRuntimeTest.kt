@@ -53,10 +53,10 @@ class AureusRuntimeTest {
         assertEquals("en-US", Resources.getSystem().configuration.locales[0].toLanguageTag())
         assertEquals("id-ID", ui.activity.resources.configuration.locales[0].toLanguageTag())
         ui.waitUntil(TIMEOUT) {
-            ui.onAllNodes(hasText("Hanya di perangkat ini") or hasText("Beranda")).fetchSemanticsNodes().isNotEmpty()
+            ui.onAllNodes(hasText("Lanjut tanpa folder") or hasText("Beranda")).fetchSemanticsNodes().isNotEmpty()
         }
-        if (ui.onAllNodesWithText("Hanya di perangkat ini").fetchSemanticsNodes().isNotEmpty()) {
-            scroll(hasText("Hanya di perangkat ini")).performClick()
+        if (ui.onAllNodesWithText("Lanjut tanpa folder").fetchSemanticsNodes().isNotEmpty()) {
+            scroll(hasText("Lanjut tanpa folder")).performClick()
         }
         visible(hasText("Aureus"))
         visible(hasText("Beranda") and isSelected())
@@ -108,7 +108,7 @@ class AureusRuntimeTest {
         visible(hasText("0 aktif"))
         tap("Pengingat langganan")
         visible(hasText("Ingatkan 2 hari sebelumnya")).assertIsOff().assertIsEnabled()
-        tap("Kembali")
+        tap("Tutup")
         tab("Riwayat")
         checkHistory()
         val search = visible(hasTestTag("history.search"))
@@ -249,9 +249,7 @@ class AureusRuntimeTest {
         visible(hasText("Versi terpasang ", substring = true))
         tap("Kembali")
         scroll(hasText("Penyimpanan lokal")).performClick()
-        scroll(hasText("Pemulihan data")).performClick()
         previewBackup()
-        tap("Kembali")
         tap("Kembali")
         scroll(hasText("Kategori"))
     }
@@ -268,24 +266,22 @@ class AureusRuntimeTest {
             // A different row count makes an accidental restore observable after cancellation.
             val json = BackupCodec.encode(emptyLedger(), Instant.now())
             checkNotNull(resolver.openOutputStream(uri)).use { it.write(json.toByteArray()) }
-            visible(hasText("2 transaksi, 1 akun", substring = true))
-            ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Pilih berkas cadangan"))
-            tap("Pilih berkas cadangan")
+            visible(hasText("2 transaksi"))
+            scroll(hasText("Pulihkan data")).performClick()
             device.pickBackup(app, uri)
-            visible(hasText("Isi cadangan 7.0"))
+            visible(hasText("Isi berkas"))
             visible(hasText("0 transaksi, 1 akun", substring = true))
             visible(hasText("2 transaksi, 1 akun", substring = true))
-            ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Pulihkan cadangan"))
-            tap("Pulihkan cadangan")
+            ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Pulihkan data"))
+            tap("Pulihkan data")
             visible(hasText("Ganti semua data?"))
             visible(hasText("Batal") and hasAnyAncestor(isDialog())).performClick()
             ui.waitUntil("Confirmation dismissed", TIMEOUT) {
                 ui.onAllNodesWithText("Ganti semua data?").fetchSemanticsNodes().isEmpty()
             }
             scroll(hasText("Batal")).performClick()
-            ui.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
-            visible(hasText("Data saat ini"))
-            visible(hasText("2 transaksi, 1 akun", substring = true))
+            visible(hasText("Penyimpanan lokal"))
+            visible(hasText("2 transaksi"))
         } finally {
             resolver.delete(uri, null, null)
         }

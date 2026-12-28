@@ -139,14 +139,14 @@ internal fun ReportsScreen(
         actions.showHistory(HistoryQuery(month = month, type = type, category = name))
     }
     LedgerList(
-        state, month, bottomPadding, background = Color(0xFFE4F4EC),
+        state, month, bottomPadding, background = if (isNight) Color(0xFF0C1D26) else Color(0xFFE4F4EC),
         result = result,
         load = { monthReport(state.snapshot, month, state.now, state.zone) },
         header = { report ->
             Column {
                 LedgerHeader("Laporan", month, YearMonth.from(state.today), actions::setReportMonth) {
                     MotionIconButton(tapSound = true, onClick = { csv = true }, modifier = Modifier.size(40.dp)
-                        .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(20.dp))) {
+                        .background(ledgerPanel, RoundedCornerShape(20.dp))) {
                         Icon(painterResource(R.drawable.glyph_download), "Ekspor CSV", Modifier.size(20.dp))
                     }
                 }
@@ -174,7 +174,9 @@ internal fun ReportsScreen(
                 FilledTonalButton(onClick = ::switch, shape = RoundedCornerShape(14.dp),
                     interactionSource = source, modifier = Modifier.pressMotion(source),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xFFEDF2F4), contentColor = Ink)) {
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface,
+                    )) {
                     Text(type.label)
                     Icon(Icons.Outlined.SwapVert, "Ganti jenis laporan", Modifier.size(18.dp).flipWhen(type == INCOME))
                 }
@@ -189,7 +191,7 @@ internal fun ReportsScreen(
                 bottomStart = if (index == groups.lastIndex) 20.dp else 0.dp,
                 bottomEnd = if (index == groups.lastIndex) 20.dp else 0.dp,
             )
-            Column(Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surface)
+            Column(Modifier.fillMaxWidth().clip(shape).background(ledgerPanel)
                 .animateContentSize(tween(200))) {
                 if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 15.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 CategoryRank(index, category, total, selected == name, { select(name) }, { drill(name) })
@@ -260,7 +262,7 @@ private fun ReportTotals(report: MonthReport) {
                 Text(type.label, style = MaterialTheme.typography.bodyMedium)
                 MoneyText(if (income) report.income else report.expense,
                     Modifier.testTag(if (income) "report.income" else "report.expense"),
-                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 15.sp), color = Ink)
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 15.sp), color = MaterialTheme.colorScheme.onSurface)
             }
         }
         HorizontalDivider()

@@ -17,13 +17,10 @@ import com.aureus.moneytracking.R
 import com.aureus.moneytracking.contract.LedgerSnapshot
 import com.aureus.moneytracking.contract.LedgerState
 import com.aureus.moneytracking.contract.ReminderScheduler
-import com.aureus.moneytracking.domain.NotificationPlanner
 import com.aureus.moneytracking.storage.LedgerRepositoryFactory
 import java.io.IOException
 import java.time.Instant
-import java.time.LocalTime
 import java.time.ZoneId
-import java.time.temporal.ChronoUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -32,8 +29,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.add
-import kotlinx.serialization.json.buildJsonArray
 
 class AndroidReminderScheduler(context: Context) : ReminderScheduler {
     private val context = context.applicationContext
@@ -98,14 +93,11 @@ internal object ReminderCoordinator {
             val enabled = snapshot.notificationPreferences.enabled
             val allowed = enabled && AndroidReminderScheduler.canNotify(context)
             val planned = if (enabled) {
-                // Reconciliation advances nextPaymentDate before today's alarm fires.
+                // Keep valid delayed renewals. The cancellation pass below removes obsolete alarms.
                 val carried = state.pending.filter {
                     (allowed || it.reminder.at > now) && isCurrent(it, snapshot, zone)
                 }
-                val future = (NotificationPlanner.plan(snapshot, now, zone) + renewalReminders(snapshot, now, zone)).map { reminder ->
-                    PendingReminder(reminder, checkNotNull(signature(snapshot, reminder.notificationId, reminder.subscriptionId, zone)))
-                }
-                state.select(carried + future)
+                state.select(carried + renewalReminders(snapshot, now, zone))
             } else emptyList()
 
             if (repository.state.value !== ready) continue
@@ -172,31 +164,11 @@ internal object ReminderCoordinator {
         syncLocked(context, Instant.now(), ZoneId.systemDefault())
     }
 
-    fun signature(snapshot: LedgerSnapshot, notificationId: String, subscriptionId: String, zone: ZoneId): String? {
-        val subscription = snapshot.subscriptions.firstOrNull { it.id == subscriptionId && !it.paused } ?: return null
-        if (notificationId == RENEWAL && snapshot.notifications.none { subscriptionId in it.subscriptionIds }) {
-            return renewalSignature(subscription, zone)
-        }
-        val rule = snapshot.notifications.firstOrNull { it.id == notificationId && subscriptionId in it.subscriptionIds } ?: return null
-        return buildJsonArray {
-            add(rule.title); add(rule.message); add(rule.daysBefore); add(rule.time)
-            add(subscription.name); add(subscription.amount); add(subscription.startDate.toString()); add(subscription.cycleDays)
-            add(zone.id)
-        }.toString()
-    }
-
     fun isCurrent(entry: PendingReminder, snapshot: LedgerSnapshot, zone: ZoneId): Boolean {
-        if (!snapshot.notificationPreferences.enabled || signature(snapshot, entry.reminder.notificationId, entry.reminder.subscriptionId, zone) != entry.signature) return false
-        val subscription = snapshot.subscriptions.first { it.id == entry.reminder.subscriptionId }
-        if (entry.reminder.notificationId == RENEWAL && snapshot.notifications.none { subscription.id in it.subscriptionIds }) {
-            return matchesRenewal(subscription, entry.reminder.at, zone)
-        }
-        val rule = snapshot.notifications.firstOrNull { it.id == entry.reminder.notificationId } ?: return false
-        val at = entry.reminder.at.atZone(zone)
-        val due = at.toLocalDate().plusDays(rule.daysBefore.toLong())
-        val expected = at.toLocalDate().atTime(LocalTime.parse(rule.time)).atZone(zone).toInstant()
-        return entry.reminder.at == expected && due >= subscription.startDate && (!subscription.manual || due == subscription.nextPaymentDate) &&
-            Math.floorMod(ChronoUnit.DAYS.between(due, subscription.nextPaymentDate), subscription.cycleDays.toLong()) == 0L
+        val reminder = entry.reminder
+        if (!snapshot.notificationPreferences.enabled || reminder.notificationId != RENEWAL) return false
+        val subscription = snapshot.subscriptions.firstOrNull { it.id == reminder.subscriptionId && !it.paused } ?: return false
+        return entry.signature == renewalSignature(subscription, zone) && matchesRenewal(subscription, reminder.at, zone)
     }
 
     suspend fun readyLedger(context: Context): LedgerState.Ready? {

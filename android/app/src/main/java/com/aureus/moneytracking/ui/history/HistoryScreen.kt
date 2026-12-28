@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -115,6 +116,8 @@ private fun HistoryControls(state: ScreenState, actions: AppActions, data: Histo
     val tap = rememberTapSound()
     var filtering by rememberSaveable { mutableStateOf(false) }
     var searchFocused by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    val night = isNight
     val categories = query.selectedCategories
     val active = categories.size + listOfNotNull(query.type, query.accountId).size
     fun apply(next: HistoryQuery) {
@@ -133,15 +136,16 @@ private fun HistoryControls(state: ScreenState, actions: AppActions, data: Histo
                     .onFocusChanged { searchFocused = it.isFocused }
                     .semantics { contentDescription = "Cari transaksi" },
                 singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Ink),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+                cursorBrush = SolidColor(if (night) colors.primary else Color.Black),
                 decorationBox = { input ->
-                    Row(Modifier.background(MaterialTheme.colorScheme.surface, RoundedCornerShape(16.dp))
+                    Row(Modifier.background(ledgerPanel, RoundedCornerShape(16.dp))
                         .heightIn(min = 46.dp).padding(horizontal = 13.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(painterResource(R.drawable.glyph_search), null, Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(painterResource(R.drawable.glyph_search), null, Modifier.size(19.dp), tint = colors.onSurfaceVariant)
                         Box(Modifier.weight(1f)) {
                             if (query.text.isEmpty()) Text("Cari transaksi", style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                color = colors.onSurfaceVariant)
                             input()
                         }
                         if (query.text.isNotEmpty()) MotionIconButton(tapSound = true, onClick = { actions.setHistory(query.copy(text = "")) }) {
@@ -153,8 +157,12 @@ private fun HistoryControls(state: ScreenState, actions: AppActions, data: Histo
                 keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
             )
             val source = remember { MutableInteractionSource() }
-            val fill by animateColorAsState(if (active == 0) Color(0xFFCFE7FC) else Ink, tween(180), label = "Filter")
-            val text by animateColorAsState(if (active == 0) Color(0xFF164D7A) else Color.White, tween(180), label = "Label")
+            val idleFill = if (night) Mist.selection else Color(0xFFCFE7FC)
+            val idleText = if (night) colors.onSecondaryContainer else Color(0xFF164D7A)
+            val activeFill = if (night) colors.primary else Ink
+            val fill by animateColorAsState(if (active == 0) idleFill else activeFill, tween(180), label = "Filter")
+            val text by animateColorAsState(if (active == 0) idleText else colors.onPrimary, tween(180), label = "Label")
+            val badge = if (night) colors.onPrimary else Color(0xFFE4E997)
             val filterDescription = if (active == 0) "Filter transaksi" else "Filter transaksi, $active aktif"
             Button(
                 onClick = { tap(); focus.clearFocus(); filtering = true }, interactionSource = source,
@@ -174,9 +182,9 @@ private fun HistoryControls(state: ScreenState, actions: AppActions, data: Histo
                         if (active > 0) RollingText(
                             active.toString(),
                             Modifier.align(Alignment.TopEnd)
-                                .background(Color(0xFFE4E997), RoundedCornerShape(10.dp))
+                                .background(badge, RoundedCornerShape(10.dp))
                                 .padding(horizontal = 5.dp, vertical = 1.dp),
-                            color = Ink,
+                            color = activeFill,
                             style = MaterialTheme.typography.labelSmall,
                         )
                     }
@@ -184,7 +192,7 @@ private fun HistoryControls(state: ScreenState, actions: AppActions, data: Histo
                     Icon(painterResource(R.drawable.glyph_filter), null, Modifier.size(18.dp))
                     Text("Filter", Modifier.padding(start = 6.dp))
                     if (active > 0) RollingText(active.toString(), Modifier.padding(start = 5.dp)
-                        .background(Color(0xFFE4E997), MaterialTheme.shapes.small).padding(horizontal = 6.dp), color = Ink)
+                        .background(badge, MaterialTheme.shapes.small).padding(horizontal = 6.dp), color = activeFill)
                 }
             }
         }
@@ -207,9 +215,11 @@ private fun HistoryControls(state: ScreenState, actions: AppActions, data: Histo
                     val shape = MaterialTheme.shapes.large
                     val amount = if (income) data.income else data.expense
                     val source = remember { MutableInteractionSource() }
-                    val outline by animateColorAsState(if (chosen) Ink else Ink.copy(alpha = 0f), tween(170), label = "Jenis")
+                    val border = if (night) Mist.selectionBorder else Ink
+                    val outline by animateColorAsState(if (chosen) border else border.copy(alpha = 0f), tween(170), label = "Jenis")
+                    val tone = flowColors(income)
                     Column(Modifier.weight(1f).fillMaxHeight().pressMotion(source).clip(shape)
-                        .background(if (income) Color(0xFFCCF1DE) else Color(0xFFFFE0CB))
+                        .background(tone.fill)
                         .border(2.dp, outline, shape)
                         .selectable(chosen, source, LocalIndication.current, role = Role.Button) {
                             tap()
@@ -217,26 +227,27 @@ private fun HistoryControls(state: ScreenState, actions: AppActions, data: Histo
                         }
                         .padding(horizontal = 12.dp, vertical = 10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(type.label, Modifier.weight(1f),  style = MaterialTheme.typography.labelMedium,
-                                color = if (income) Color(0xFF175A49) else Color(0xFF8F3D20))
+                            Text(type.label, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = tone.label)
                             AwanArt(if (income) "flow-in" else "flow-out", Modifier.size(34.dp))
                         }
                         MoneyText(amount, style = if (rupiah(amount).length > 11) MaterialTheme.typography.titleMedium
-                            else MaterialTheme.typography.titleLarge, align = TextAlign.Start)
+                            else MaterialTheme.typography.titleLarge, align = TextAlign.Start,
+                            color = tone.amount)
                     }
                 }
             }
+            val detailColor = if (night) colors.onSurfaceVariant else Color(0xFF40596B)
             FlowRow(Modifier.fillMaxWidth().padding(top = 9.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                RollingText("${data.count} transaksi", style = MaterialTheme.typography.bodySmall, color = Color(0xFF40596B))
+                RollingText("${data.count} transaksi", style = MaterialTheme.typography.bodySmall, color = detailColor)
                 Row(Modifier.semantics(mergeDescendants = true) { }, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Selisih", style = MaterialTheme.typography.bodySmall, color = Color(0xFF40596B))
+                    Text("Selisih", style = MaterialTheme.typography.bodySmall, color = detailColor)
                     MoneyText(data.net, signed = true, style = MaterialTheme.typography.titleLarge.copy(fontSize = 16.05.sp))
                 }
             }
             if (data.hasTransfers) Text(
                 "Hanya biaya transfer yang mengurangi jumlah bersih.",
                 Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = colors.onSurfaceVariant,
             )
         }
     }

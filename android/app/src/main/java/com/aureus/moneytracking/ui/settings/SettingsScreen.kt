@@ -10,11 +10,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.em
@@ -30,6 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aureus.moneytracking.storage.LocalStorage
 import com.aureus.moneytracking.ui.AppActions
 import com.aureus.moneytracking.ui.Page
 import com.aureus.moneytracking.ui.ScreenState
@@ -39,6 +41,7 @@ import com.aureus.moneytracking.ui.updates.UpdateSettings
 @Composable
 fun SettingsScreen(state: ScreenState, actions: AppActions) {
     val data = state.snapshot
+    val storage by LocalStorage.get(LocalContext.current).status.collectAsStateWithLifecycle()
     val pending = remember(data.transactions) { data.transactions.count { it.category == null } }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHigh).safeDrawingPadding()
         .verticalScroll(rememberScrollState()).padding(horizontal = PageGutter).padding(bottom = 30.dp)) {
@@ -51,17 +54,18 @@ fun SettingsScreen(state: ScreenState, actions: AppActions) {
                 actions.open(Page.UNCATEGORIZED)
             }
             Destination("Favorit", R.drawable.glyph_star, data.templates.size.takeIf { it > 0 }?.toString()) { actions.open(Page.FAVORITES) }
-            Destination("Pengingat langganan", R.drawable.glyph_bell,
-                if (data.notifications.isNotEmpty()) "${data.notifications.size} aturan pengingat"
-                else if (data.notificationPreferences.enabled) "Aktif" else "Nonaktif") { actions.open(Page.REMINDERS) }
             DeliveryControl(state, actions, daily = true)
         }
         Spacer(Modifier.height(12.dp))
         PreferenceGroup {
-            Destination("Penyimpanan lokal", R.drawable.glyph_folder) { actions.open(Page.STORAGE) }
+            Destination("Penyimpanan lokal", R.drawable.glyph_folder, storage?.backupState(state.ready)?.summary,
+                notice = storage?.issue != null) { actions.open(Page.STORAGE) }
             PreferenceSwitch("Efek suara", data.soundEnabled, !state.busy, feedbackOnCommit = true) { value ->
                 actions.write("") { setSoundEnabled(value, it) }
             }
+            HorizontalDivider()
+            PreferenceSwitch("Tema otomatis", state.automaticTheme, !state.busy && !state.savingTheme,
+                description = "Terang pukul 05.00, gelap pukul 17.00.", change = actions::setAutomaticTheme)
             HorizontalDivider()
             PreferenceSwitch("Animasi awan", data.cloudMotion, !state.busy) { value ->
                 actions.write("") { setCloudMotion(value, it) }
@@ -78,13 +82,13 @@ internal fun PreferenceHeader(title: String, onBack: () -> Unit, addLabel: Strin
     val width = LocalConfiguration.current.screenWidthDp
     Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 19.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        MotionIconButton(onClick = onBack, modifier = Modifier.size(44.dp).background(Color.White, CircleShape)) {
+        MotionIconButton(onClick = onBack, modifier = Modifier.size(44.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest, CircleShape)) {
             Icon(painterResource(R.drawable.glyph_back), "Kembali")
         }
         Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineMedium,
             fontSize = (width * .063f).coerceIn(20.25f, 27.75f).sp, lineHeight = 1.17.em, letterSpacing = (-.043).em)
         if (addLabel != null) MotionIconButton(onClick = { add?.invoke() }, enabled = add != null,
-            modifier = Modifier.size(44.dp).background(Color.White, CircleShape)) {
+            modifier = Modifier.size(44.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest, CircleShape)) {
             Icon(painterResource(R.drawable.glyph_plus), addLabel)
         }
     }
@@ -93,13 +97,13 @@ internal fun PreferenceHeader(title: String, onBack: () -> Unit, addLabel: Strin
 @Composable
 internal fun PreferencePanel(content: @Composable ColumnScope.() -> Unit) {
     val resize = if (motionEnabled()) Modifier.animateContentSize(tween(180)) else Modifier
-    Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(21.dp)).then(resize).padding(16.dp),
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest, RoundedCornerShape(21.dp)).then(resize).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
 }
 
 @Composable
 internal fun PreferenceGroup(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(21.dp))
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest, RoundedCornerShape(21.dp))
         .padding(horizontal = 16.dp, vertical = 3.dp), content = content)
 }
 
@@ -111,7 +115,7 @@ internal fun Destination(title: String, icon: Int, detail: String? = null, divid
             tint = if (icon == R.drawable.awan_account_wallet) Color.Unspecified else MaterialTheme.colorScheme.primary)
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
         if (detail != null) {
-            if (notice) Box(Modifier.size(8.dp).background(Color(0xFFDC2638), CircleShape))
+            if (notice) Box(Modifier.size(8.dp).background(if (isNight) MaterialTheme.colorScheme.error else Color(0xFFDC2638), CircleShape))
             RollingText(detail, Modifier.widthIn(max = 100.dp), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -150,7 +154,7 @@ internal fun FavoritesPage(state: ScreenState, actions: AppActions) {
 }
 
 @Composable
-internal fun About(version: String, onBack: () -> Unit) {
+internal fun About(onBack: () -> Unit) {
     val context = LocalContext.current
     var linkError by remember { mutableStateOf(false) }
     val tap = rememberTapSound()
@@ -171,36 +175,15 @@ internal fun About(version: String, onBack: () -> Unit) {
     ) {
         PreferenceHeader("Tentang Aureus", onBack)
         PreferencePanel {
-            Surface(shape = MaterialTheme.shapes.large, color = BrandInk) {
-                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AwanArt("aureus", Modifier.size(52.dp))
-                    Column(Modifier.padding(start = 10.dp)) {
-                        Text("Aureus", color = BrandLime, style = MaterialTheme.typography.headlineSmall)
-                        Text("Versi $version", color = BrandPaper, style = MaterialTheme.typography.labelLarge)
-                    }
-                }
-            }
-            SupportingText("Aureus adalah aplikasi sumber terbuka untuk mencatat keuangan pribadi.")
-
-            SectionLabel("Data dan privasi", Modifier.padding(top = 12.dp))
-            SupportingText(
-                "Anda bisa mencatat transaksi tanpa internet. Aureus menyimpan data keuangan di perangkat ini. " +
-                    "Hubungkan folder lokal dan periksa status penyimpanan sebelum menghapus aplikasi.",
-            )
-            SupportingText("Saat memeriksa pembaruan, Aureus menghubungi GitHub tanpa mengirim data keuangan.")
-            SupportingText(
-                "Jika Anda memilih input suara, layanan pengenal ucapan di perangkat bisa mengirim audio ke server penyedia layanan.",
-            )
-
+            SupportingText("Aureus membantu Anda mencatat transaksi, mengatur anggaran, dan memantau tagihan.")
             SectionLabel("Proyek dan pembuat", Modifier.padding(top = 12.dp))
-            LedgerRow(
-                "Aureus di GitHub", subtitle = "Kode sumber dan laporan masalah",
-                onClick = { open("https://github.com/ratatulieoi/aureus-mobile") },
-            ) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, "Buka tautan eksternal") }
-            LedgerRow("Instagram", subtitle = "@rmeydani_", onClick = { open("https://instagram.com/rmeydani_") }) {
-                Icon(Icons.AutoMirrored.Outlined.OpenInNew, "Buka tautan eksternal")
+            Column {
+                LedgerRow("GitHub", icon = ImageVector.vectorResource(R.drawable.glyph_github),
+                    onClick = { open("https://github.com/ratatulieoi/aureus-mobile") })
+                LedgerRow("Instagram", icon = ImageVector.vectorResource(R.drawable.glyph_instagram),
+                    onClick = { open("https://instagram.com/rmeydani_") })
             }
-            if (linkError) InlineError("Tautan tidak bisa dibuka. Pastikan ada peramban di perangkat ini.")
+            if (linkError) InlineError("Tautan tidak bisa dibuka.")
         }
     }
 }

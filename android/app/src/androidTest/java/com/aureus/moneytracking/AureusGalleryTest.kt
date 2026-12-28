@@ -3,6 +3,7 @@ package com.aureus.moneytracking
 import android.Manifest
 import android.content.ContentValues
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.provider.MediaStore
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -56,10 +57,10 @@ class AureusGalleryTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity = it }
             ui.waitUntil(TIMEOUT) {
-                ui.onAllNodes(hasText("Hanya di perangkat ini") or hasText("Beranda")).fetchSemanticsNodes().isNotEmpty()
+                ui.onAllNodes(hasText("Lanjut tanpa folder") or hasText("Beranda")).fetchSemanticsNodes().isNotEmpty()
             }
-            if (ui.onAllNodesWithText("Hanya di perangkat ini").fetchSemanticsNodes().isNotEmpty()) {
-                scroll(hasText("Hanya di perangkat ini")).performClick()
+            if (ui.onAllNodesWithText("Lanjut tanpa folder").fetchSemanticsNodes().isNotEmpty()) {
+                scroll(hasText("Lanjut tanpa folder")).performClick()
             }
             visible(hasText("Beranda") and isSelected())
             block()
@@ -80,7 +81,6 @@ class AureusGalleryTest {
                 Subscription("gallery-cloud", "Penyimpanan foto", 25_000, today, 30, today.plusDays(30), "bg-red-200 text-red-800"),
             ),
             categories = Categories.defaults(),
-            notifications = listOf(AppNotification("gallery-reminder", "Ingat {name}", "Siapkan Rp {amount}.", 3, "08:00", listOf("gallery-music"))),
             notificationPreferences = NotificationPreferences(false),
             accounts = listOf(MoneyAccount(DEFAULT_ACCOUNT_ID, "Utama", 1_000_000), MoneyAccount("gallery-wallet", "Dompet")),
             templates = listOf(TransactionTemplate("gallery-favorite", TransactionType.EXPENSE, 18_000, "Transportasi", "Tiket favorit")),
@@ -102,11 +102,9 @@ class AureusGalleryTest {
         scroll(hasContentDescription("Transfer dari Dompet")); shot("accounts-bottom")
         tap("Kembali"); tap("Anggaran"); visible(hasContentDescription("Tambah anggaran")); shot("budgets")
         scroll(hasText("Sisa Rp482.000")); shot("budgets-bottom")
-        tap("Kembali"); scroll(hasText("Pengingat langganan") and hasClickAction()).performClick(); visible(hasText("Jadwal khusus")); shot("reminders")
         tap("Kembali"); scroll(hasText("Kategori") and hasClickAction()).performClick(); visible(hasContentDescription("Tambah kategori")); shot("categories")
-        tap("Kembali"); scroll(hasText("Penyimpanan lokal")).performClick(); scroll(hasText("Pemulihan data")).performClick(); visible(hasText("Data saat ini")); shot("backup-primary")
-        tap("Kembali")
-        tap("Kembali"); scroll(hasText("Tentang Aureus")).performClick(); visible(hasText("Data dan privasi")); shot("about-primary")
+        tap("Kembali"); scroll(hasText("Penyimpanan lokal")).performClick(); scroll(hasText("Pulihkan data")); shot("backup-primary")
+        tap("Kembali"); scroll(hasText("Tentang Aureus")).performClick(); visible(hasText("Proyek dan pembuat")); shot("about-primary")
         tap("Kembali"); scroll(hasText("Pembaruan")).performClick(); scroll(hasText("Periksa pembaruan")); shot("updater-primary")
     }
 
@@ -222,14 +220,6 @@ class AureusGalleryTest {
         scroll(hasText("Tagihan berikutnya") and hasClickAction()); shot("subscription-edit-dates"); back(hasText("Ubah langganan") and isHeading(), hasContentDescription("Pengingat langganan") and hasClickAction())
         scroll(hasContentDescription("Opsi lainnya")).performClick(); tap(" Hapus langganan"); visible(hasText("Hapus langganan?")); shot("subscription-delete-confirm"); tap("Batal")
         scroll(hasText("Urutkan") and hasClickAction()).performClick(); visible(hasText("Urutkan tagihan")); shot("subscription-reorder"); back(hasText("Urutkan tagihan"), hasText("Langganan") and isSelected())
-        scroll(hasContentDescription("Opsi lainnya")).performClick(); visible(hasText("Pengingat") and hasClickAction()); shot("subscription-reminder-menu"); back(hasText("Pengingat") and hasClickAction(), hasText("Langganan") and isSelected())
-        scroll(hasContentDescription("Pengingat langganan") and hasClickAction()).performClick()
-        tap("Ubah"); visible(hasText("Hari lebih awal") and hasSetTextAction()); shot("reminder-timing")
-        tap("Pilih langganan"); visible(hasText("Terapkan")); shot("reminder-assignment"); back(hasText("Terapkan"), hasText("Hari lebih awal") and hasSetTextAction())
-        scroll(hasText("Pesan") and hasSetTextAction()); shot("reminder-message"); back(hasText("Pesan") and hasSetTextAction(), hasText("Jadwal khusus"))
-        tap("Ubah"); visible(hasText("Ubah pengingat")); shot("reminder-edit"); back(hasText("Ubah pengingat") and isHeading(), hasText("Jadwal khusus"))
-        scroll(hasContentDescription("Hapus pengingat Ingat {name}, H-3 pukul 08:00")).performClick()
-        visible(hasText("Hapus pengingat?")); shot("reminder-delete-confirm")
     }
 
     @Test fun settingsDetails() = gallery {
@@ -237,17 +227,18 @@ class AureusGalleryTest {
         tap("Kategori"); visible(hasContentDescription("Tambah kategori")); shot("categories-expense")
         tap("Pemasukan"); shot("categories-income"); tap("Tambah kategori")
         visible(hasText("Nama kategori") and hasSetTextAction()); shot("category-add"); back(hasText("Nama kategori") and hasSetTextAction(), hasContentDescription("Tambah kategori") and hasClickAction())
-        tap("Pengeluaran"); scroll(hasContentDescription("Edit kategori Transportasi")).performClick(); scroll(hasContentDescription("Hapus kategori Transportasi")).performClick()
-        visible(hasText("Masih ada anggaran")); shot("category-budget-warning"); tap("Batal"); back(hasText("Edit kategori") and isHeading(), hasContentDescription("Tambah kategori"))
-        scroll(hasContentDescription("Edit kategori Belanja")).performClick(); scroll(hasContentDescription("Hapus kategori Belanja")).performClick(); visible(hasText("Hapus kategori Belanja?")); shot("category-delete-confirm"); tap("Batal"); back(hasText("Edit kategori") and isHeading(), hasContentDescription("Tambah kategori"))
-        tap("Kembali"); scroll(hasText("Tentang Aureus")).performClick(); visible(hasText("Data dan privasi")); shot("about")
+        tap("Pengeluaran"); scroll(hasContentDescription("Edit kategori Transportasi")).performClick(); visible(hasContentDescription("Hapus kategori Transportasi")).performClick()
+        visible(hasText("Masih ada anggaran")); shot("category-budget-warning"); tap("Batal"); tap("Tutup")
+        scroll(hasContentDescription("Edit kategori Belanja")).performClick(); visible(hasContentDescription("Hapus kategori Belanja")).performClick()
+        visible(hasText("Hapus kategori Belanja?")); shot("category-delete-confirm"); tap("Batal"); tap("Tutup")
+        tap("Kembali"); scroll(hasText("Tentang Aureus")).performClick(); visible(hasText("Proyek dan pembuat")); shot("about")
         scroll(hasText("Instagram")); shot("about-bottom"); tap("Kembali")
         scroll(hasText("Pembaruan")).performClick(); scroll(hasText("Periksa pembaruan")); visible(hasText("Pembaruan Aureus")); shot("updater-idle")
     }
 
     @Test fun backupPreview() = gallery {
         settings(); scroll(hasText("Penyimpanan lokal")).performClick()
-        scroll(hasText("Pemulihan data")).performClick(); visible(hasText("Data saat ini")); shot("backup")
+        visible(hasText("Penyimpanan lokal")); shot("backup")
         val resolver = app.contentResolver
         val uri = checkNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, "aureus-gallery-preview.json")
@@ -257,18 +248,17 @@ class AureusGalleryTest {
             checkNotNull(resolver.openOutputStream(uri)).use {
                 it.write(BackupCodec.encode(emptyLedger(), Instant.now()).toByteArray())
             }
-            scroll(hasText("Pilih berkas cadangan")).performClick()
+            scroll(hasText("Pulihkan data")).performClick()
             device.pickBackup(app, uri)
-            visible(hasText("Isi cadangan 7.0")); shot("restore-preview")
-            scroll(hasText("Pulihkan cadangan")).performClick(); visible(hasText("Ganti semua data?")); shot("restore-confirm")
+            visible(hasText("Isi berkas")); shot("restore-preview")
+            scroll(hasText("Pulihkan data")).performClick(); visible(hasText("Ganti semua data?")); shot("restore-confirm")
             tap(hasText("Batal") and hasAnyAncestor(isDialog()))
             ui.waitUntil("Confirmation dismissed", TIMEOUT) {
                 ui.onAllNodesWithText("Ganti semua data?").fetchSemanticsNodes().isEmpty()
             }
             scroll(hasText("Batal")).performClick()
-            ui.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
-            visible(hasText("Data saat ini"))
-            scroll(hasText("Pilih berkas cadangan")); shot("backup-file")
+            visible(hasText("Penyimpanan lokal"))
+            scroll(hasText("Pulihkan data")); shot("backup-file")
         } finally {
             resolver.delete(uri, null, null)
         }
@@ -329,7 +319,9 @@ class AureusGalleryTest {
             ui.runOnUiThread { ViewCompat.getRootWindowInsets(checkNotNull(activity).window.decorView) != null }
         }
         assertEquals(app.packageName, device.currentPackageName)
-        val dark = if (name == "home" || name == "home-populated") false else null
+        val dark = if (name == "home" || name == "home-populated") {
+            (app.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        } else null
         ScreenshotEvidence.capture(instrumentation, evidence, name, dark)
     }
     private companion object { const val TIMEOUT = 15_000L }

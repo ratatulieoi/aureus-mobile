@@ -178,11 +178,12 @@ internal fun BoxScope.FeedbackHost(events: Flow<Feedback>, state: StateFlow<Shel
                 else -> Icons.Rounded.Check to Color(0xFFA0EDCB)
             }
             val shape = RoundedCornerShape(21.dp)
-            Row(Modifier.background(Ink, shape).padding(bottom = 3.dp)
-                .background(MaterialTheme.colorScheme.surface, shape).border(1.5.dp, Ink, shape)
+            val rim = if (isNight) MaterialTheme.colorScheme.outline else Ink
+            Row(Modifier.background(rim, shape).padding(bottom = 3.dp)
+                .background(MaterialTheme.colorScheme.surface, shape).border(1.5.dp, rim, shape)
                 .padding(start = 10.dp, end = 3.dp, top = 4.dp, bottom = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                Icon(icon, null, Modifier.background(color, CircleShape).size(34.dp).padding(6.dp))
+                Icon(icon, null, Modifier.background(color, CircleShape).size(34.dp).padding(6.dp), tint = Ink)
                 val scroll = key(item) { rememberScrollState() }
                 Column(Modifier.weight(1f, fill = false).verticalScroll(scroll)) {
                     Text(item.message, style = MaterialTheme.typography.titleSmall)
@@ -219,8 +220,9 @@ private fun BoxScope.NoticeVisibility(
 internal fun BoxScope.PromptCard(visible: Boolean, content: @Composable ColumnScope.() -> Unit) {
     NoticeVisibility(visible, atTop = true, modifier = Modifier.safeDrawingPadding().padding(16.dp)) {
         val shape = RoundedCornerShape(21.dp)
-        Surface(Modifier.width(IntrinsicSize.Max).background(Ink, shape).padding(bottom = 3.dp)
-            .border(1.5.dp, Ink, shape), shape = shape) {
+        val rim = if (isNight) MaterialTheme.colorScheme.outline else Ink
+        Surface(Modifier.width(IntrinsicSize.Max).background(rim, shape).padding(bottom = 3.dp)
+            .border(1.5.dp, rim, shape), shape = shape) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp), content = content)
         }
     }

@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.*
 import com.aureus.moneytracking.ui.design.AwanArt
 import com.aureus.moneytracking.ui.design.Ink
 import com.aureus.moneytracking.ui.design.PageGutter
+import com.aureus.moneytracking.ui.design.isNight
 import com.aureus.moneytracking.ui.design.motionEnabled
 import com.aureus.moneytracking.ui.design.rememberTapSound
 import kotlin.math.abs
@@ -145,8 +146,9 @@ private fun AddButton(add: (AddMode) -> Unit, diameter: Dp, motion: Boolean, ena
         rotationZ = -5f * lift - 3f * wave
         translationY = -3.dp.toPx() * lift
     }.glass(backdrop), contentAlignment = Alignment.Center) {
+        val plus = if (isNight) MaterialTheme.colorScheme.onPrimary else Color(0xFF17384E)
         Canvas(Modifier.size(31.dp).graphicsLayer { scaleX = 1f + .13f * lift; scaleY = scaleX; rotationZ = 15f * lift }) {
-            val ink = Color(0xFF17384E).copy(alpha = if (enabled) 1f else .38f)
+            val ink = plus.copy(alpha = if (enabled) 1f else .38f)
             val x = Offset(size.width / 3f, 0f)
             val y = Offset(0f, size.height / 3f)
             drawLine(ink, center - x, center + x, size.width * 3.2f / 24f, StrokeCap.Round)
@@ -312,6 +314,8 @@ private fun ColumnScope.TabRows(
     selected: DockTab, slots: DockSlots, style: TextStyle, icon: Dp, enabled: Boolean,
     lensInRoot: () -> Rect, zoom: State<Float>?, onSelect: (DockTab) -> Unit,
 ) {
+    val activeLabel = if (isNight) Color(0xFFF5FAFF) else Color(0xFF102F48)
+    val label = if (isNight) Color(0xFFD6E4F3) else Ink
     repeat(slots.rows) { row ->
         Row(Modifier.weight(1f)) {
             for (tab in slots.tabsIn(row)) {
@@ -323,7 +327,7 @@ private fun ColumnScope.TabRows(
                     }, horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically)) {
                     AwanArt(tab.art, Modifier.size(icon).magnifyUnderGlass(lensInRoot, zoom))
-                    Text(AnnotatedString(tab.label), color = if (current) Color(0xFF102F48) else Ink,
+                    Text(AnnotatedString(tab.label), color = if (current) activeLabel else label,
                         maxLines = 1, softWrap = false, style = style,
                         fontWeight = if (current) FontWeight.ExtraBold else FontWeight.SemiBold)
                 }

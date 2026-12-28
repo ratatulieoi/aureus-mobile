@@ -119,11 +119,15 @@ internal fun SubscriptionEditor(
         },
     ) {
         val focus = LocalFocusManager.current
+        val night = isNight
+        val colors = MaterialTheme.colorScheme
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-            Box(Modifier.motionClick(enabled, tapSound = true) { focus.clearFocus(); pickingIcon = true }) {
-                ServiceBadge(name, icon, 50.dp, original?.tone() ?: Color(0xFFFFC582))
+            Box(Modifier.dimWhenDisabled(enabled)
+                .motionClick(enabled, tapSound = true) { focus.clearFocus(); pickingIcon = true }) {
+                ServiceBadge(name, icon, 50.dp, original.tone())
                 Icon(Icons.Outlined.Edit, "Pilih ikon layanan", Modifier.align(Alignment.BottomEnd).size(20.dp)
-                    .background(MaterialTheme.colorScheme.onSurface, CircleShape).padding(4.dp), tint = Color.White)
+                    .background(if (night) colors.primary else colors.onSurface, CircleShape).padding(4.dp),
+                    tint = if (night) colors.onPrimary else Color.White)
             }
             OutlinedTextField(
                 name, { name = it }, Modifier.weight(1f), enabled = enabled,
@@ -166,15 +170,16 @@ internal fun SubscriptionEditor(
                 keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
             )
         }
-        Column(Modifier.fillMaxWidth().background(Color(0xFFF1F6FA), RoundedCornerShape(17.dp))
+        Column(Modifier.fillMaxWidth().background(if (night) colors.surfaceContainer else Color(0xFFF1F6FA), RoundedCornerShape(17.dp))
             .padding(horizontal = 12.dp, vertical = 6.dp).resizePanel()) {
             DayField(if (original == null) "Tagihan pertama" else "Tanggal mulai", startText, state.today, enabled) { startText = it }
             if (original != null && dueText != null) {
                 DayField("Tagihan berikutnya", dueText, original.nextPaymentDate, enabled) { chosenDue = it }
             }
-            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).motionClick(enabled, tapSound = true) {
-                focus.clearFocus(); pickingAccount = true
-            }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).dimWhenDisabled(enabled)
+                .motionClick(enabled, tapSound = true) {
+                    focus.clearFocus(); pickingAccount = true
+                }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 AwanArt("account-wallet", Modifier.size(24.dp))
                 Text("Akun pembayaran", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                 Text(account?.name ?: "Pilih akun", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.End)
@@ -230,7 +235,7 @@ internal fun SubscriptionEditor(
                     tap(); accountId = item.id; pickingAccount = false
                 }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     RadioButton(selected, onClick = null, enabled = enabled)
-                    Text(item.name)
+                    Text(item.name, Modifier.dimWhenDisabled(enabled))
                 }
             }
         }
@@ -240,25 +245,26 @@ internal fun SubscriptionEditor(
 @Composable
 private fun RowScope.Choice(label: String, selected: Boolean, enabled: Boolean, manual: Boolean? = null, select: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val night = isNight
     val shape = RoundedCornerShape(14.dp)
     val fill = when (manual) {
-        true -> Color(0xFFFFE7D8)
-        false -> Color(0xFFD9F5E8)
-        null -> Color(0xFFD4EBFF)
+        true -> if (night) Mist.expense.fill else Color(0xFFFFE7D8)
+        false -> if (night) Mist.income.fill else Color(0xFFD9F5E8)
+        null -> if (night) colors.primaryContainer else Color(0xFFD4EBFF)
     }
     val edge = when (manual) {
-        true -> Color(0xFFE8915C)
-        false -> Color(0xFF54B590)
-        null -> Color(0xFF4D95CE)
+        true -> if (night) Mist.expense.label else Color(0xFFE8915C)
+        false -> if (night) Mist.income.label else Color(0xFF54B590)
+        null -> if (night) Mist.selectionBorder else Color(0xFF4D95CE)
     }
-    val text = when (manual) {
+    val text = if (night) edge else when (manual) {
         true -> Color(0xFF823E1B)
         false -> Color(0xFF154C3C)
         null -> Color(0xFF144D7D)
     }
     val source = remember { MutableInteractionSource() }
     val tap = rememberTapSound()
-    Row(Modifier.weight(1f).pressMotion(source, enabled).clip(shape)
+    Row(Modifier.weight(1f).pressMotion(source, enabled).dimWhenDisabled(enabled).clip(shape)
         .background(selectionColor(if (selected) fill else colors.surfaceVariant))
         .border(1.5.dp, selectionColor(if (selected) edge else edge.copy(alpha = 0f)), shape)
         .selectable(selected, source, LocalIndication.current, enabled, Role.RadioButton) {

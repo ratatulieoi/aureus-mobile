@@ -58,20 +58,20 @@ internal fun FlowCards(summary: LedgerSummary, hidden: Boolean, pick: (Transacti
                 val wide = price.length > 12
                 val size = if (wide) (inner.value * .113f).coerceIn(12.5f, 16.8f) else (inner.value * .15f).coerceIn(15.75f, 21.75f)
                 val shape = RoundedCornerShape(20.dp)
-                val edge = if (income) Color(0xFF94D3B6) else Color(0xFFF4B68F)
-                val fill = if (income) Color(0xFFCCF1DE) else Color(0xFFFFE0CB)
+                val tone = flowColors(income)
                 val source = remember { MutableInteractionSource() }
-                Box(Modifier.weight(1f).fillMaxHeight().pressMotion(source).background(edge, shape).padding(bottom = 3.dp).clip(shape)
-                    .background(fill).clickable(source, LocalIndication.current, role = Role.Button, onClickLabel = "Pilih kategori") { pick(type) }) {
+                Box(Modifier.weight(1f).fillMaxHeight().pressMotion(source).background(tone.edge, shape).padding(bottom = 3.dp).clip(shape)
+                    .background(tone.fill).clickable(source, LocalIndication.current, role = Role.Button, onClickLabel = "Pilih kategori") { pick(type) }) {
                     AwanArt(if (income) "flow-in" else "flow-out", Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 10.dp)
                         .size((inner * .26f).coerceIn(32.dp, 39.dp)))
                     Column(Modifier.fillMaxWidth().padding(horizontal = gap * 1.13f).padding(top = 14.dp, bottom = 13.dp),
                         verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Text(if (income) "Pemasukan" else "Pengeluaran", Modifier.padding(end = inner * .28f),
-                            style = MaterialTheme.typography.labelMedium, color = if (income) Color(0xFF175A49) else Color(0xFF8F3D20),
+                            style = MaterialTheme.typography.labelMedium, color = tone.label,
                             fontWeight = FontWeight.Bold, fontSize = (inner.value * .097f).coerceIn(11.7f, 13.8f).sp, letterSpacing = (-.02).em)
                         key(hidden) {
                             RollingText(price, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold,
+                                color = tone.amount,
                                 fontSize = size.sp, lineHeight = 1.17.em, letterSpacing = (-.04).em)
                         }
                     }
@@ -89,7 +89,8 @@ private val tiles = listOf(
 @Composable
 internal fun QuickEntries(snapshot: LedgerSnapshot, actions: AppActions, hidden: Boolean, pick: (Boolean) -> Unit, favorites: () -> Unit, history: () -> Unit) {
     val compact = LocalConfiguration.current.screenHeightDp <= 805
-    val iris = MaterialTheme.colorScheme.primary
+    val night = isNight
+    val iris = if (night) Mist.link else MaterialTheme.colorScheme.primary
     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = if (compact) 7.dp else 10.dp, bottom = if (compact) 13.dp else 18.dp)) {
         val narrow = maxWidth < 365.dp
         val gap = (maxWidth * .03f).coerceIn(9.dp, 13.dp)
@@ -114,7 +115,10 @@ internal fun QuickEntries(snapshot: LedgerSnapshot, actions: AppActions, hidden:
             LazyRow(Modifier.fillMaxWidth().padding(top = 4.dp), state = list, contentPadding = PaddingValues(horizontal = PageGutter),
                 horizontalArrangement = Arrangement.spacedBy(gap), flingBehavior = rememberSnapFlingBehavior(list, SnapPosition.Start)) {
                 itemsIndexed(snapshot.templates, key = { _, template -> "favorite:${template.id}" }) { index, template ->
-                    val (fill, edge) = tiles[index % tiles.size]
+                    val (fill, edge) = if (night) {
+                        val tone = mistTiles[index % mistTiles.size]
+                        tone.night to tone.edge
+                    } else tiles[index % tiles.size]
                     val source = remember { MutableInteractionSource() }
                     Column(Modifier.width(width).clickable(source, LocalIndication.current, role = Role.Button,
                         onClick = { actions.entry(EntryRequest.Favorite(template.id)) }),
@@ -122,7 +126,8 @@ internal fun QuickEntries(snapshot: LedgerSnapshot, actions: AppActions, hidden:
                         RaisedTile(fill, edge, Modifier.fillMaxWidth().height(height).tiltOnPress(source)) {
                             AwanArt(categoryArt(snapshot, template.category, template.type), Modifier.offset(x = -width * .04f).size(width * .65f))
                             Icon(painterResource(R.drawable.glyph_plus), null, Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 5.dp)
-                                .size(22.dp).background(SkyInk, CircleShape).padding(3.dp), tint = Color.White)
+                                .size(22.dp).background(if (night) Mist.add else Ink, CircleShape).padding(3.dp),
+                                tint = if (night) Mist.plus else Color.White)
                         }
                         Text(template.description.ifBlank { template.category }, Modifier.padding(top = 7.dp), maxLines = 1,
                             overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
@@ -135,7 +140,8 @@ internal fun QuickEntries(snapshot: LedgerSnapshot, actions: AppActions, hidden:
                     Column(Modifier.width(width).semantics { contentDescription = "Tambah favorit dari riwayat" }
                         .clickable(source, LocalIndication.current, role = Role.Button, onClick = history),
                         horizontalAlignment = Alignment.CenterHorizontally) {
-                        RaisedTile(Color(0xFFEDF2F4), Color(0xFFDFE6E7), Modifier.fillMaxWidth().height(height).tiltOnPress(source)) {
+                        RaisedTile(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.outlineVariant,
+                            Modifier.fillMaxWidth().height(height).tiltOnPress(source)) {
                             Icon(painterResource(R.drawable.glyph_star), null, Modifier.size(36.dp), tint = iris)
                         }
                         Text("Tambah", Modifier.padding(top = 7.dp), color = iris, style = MaterialTheme.typography.titleSmall)

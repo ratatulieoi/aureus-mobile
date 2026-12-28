@@ -8,9 +8,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,6 +16,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -41,16 +39,16 @@ import kotlin.random.Random
 internal fun HomeSky(state: ScreenState, actions: AppActions, data: HomeData, seed: Int, hidden: Boolean, onHide: () -> Unit) {
     val compact = LocalConfiguration.current.screenHeightDp <= 805
     val animate = state.snapshot.cloudMotion && motionEnabled()
-    CompositionLocalProvider(LocalContentColor provides SkyInk) {
-        BoxWithConstraints(Modifier.fillMaxWidth().background(SkyBlue).windowInsetsPadding(
+    val night = isNight
+    val ink = MaterialTheme.colorScheme.onSurface
+    CompositionLocalProvider(LocalContentColor provides ink) {
+        BoxWithConstraints(Modifier.fillMaxWidth().skyBackground().windowInsetsPadding(
             WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).clipToBounds()) {
-            val unit = maxWidth / 390
             val narrow = maxWidth < 365.dp
             val width = maxWidth.value
-            AwanArt("sky-sun", Modifier.offset(unit * 316, unit * 58).size(unit * 62, unit * 38))
-            AwanArt("sky-ridge", Modifier.offset(unit * 270.8f, unit * 72).size(unit * 124.2f, unit * 40.8f)
-                .graphicsLayer { scaleX = -1f })
-            AwanArt("sky-ridge", Modifier.offset(unit * -6, unit * 82).size(unit * 113.4f, unit * 37.4f))
+            val tight = maxWidth < 324.dp * LocalDensity.current.fontScale
+            val skyUnit = (maxWidth / 390).coerceIn(.86.dp, 1.16.dp)
+            AwanArt("sky-ridge", Modifier.offset(skyUnit * -6, skyUnit * 82).size(skyUnit * 113.4f, skyUnit * 37.4f))
             CloudStrip(seed, "pwp", 60, 28000, animate, Modifier.offset(y = 8.dp))
             CloudStrip(seed + 1, "wpp", 78, 36000, animate, Modifier.align(Alignment.BottomStart).offset(y = (-137).dp))
             AwanArt("bank", Modifier.align(Alignment.BottomStart).offset(y = 1.dp).fillMaxWidth().height(156.dp))
@@ -72,13 +70,26 @@ internal fun HomeSky(state: ScreenState, actions: AppActions, data: HomeData, se
                                 if (update) append(", pembaruan tersedia")
                             }
                             Icon(painterResource(R.drawable.glyph_gear), label, Modifier.size(20.dp))
-                            if (update || data.uncategorized > 0) Box(Modifier.align(Alignment.TopEnd).size(10.dp).background(Color.White, CircleShape)
-                                .padding(1.dp).background(Color(0xFFDC2638), CircleShape))
+                            if (update || data.uncategorized > 0) Box(Modifier.align(Alignment.TopEnd).size(10.dp)
+                                .background(if (night) Color(0xFF122142) else Color.White, CircleShape)
+                                .padding(1.dp).background(if (night) Color(0xFFFF6272) else Color(0xFFDC2638), CircleShape))
                         }
                     }
                 }
-                Spacer(Modifier.height(if (compact) 3.dp else 10.dp))
-                HomePeriodControl(state.period, state.today, hidden, onHide, actions::setPeriod)
+                Spacer(Modifier.height(if (compact) 2.dp else 6.dp))
+                // Keep the sun beside the period, out of both the settings and balance hit targets.
+                val inset = skyUnit * 43
+                val reserved = inset + 24.dp
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Box(Modifier.align(Alignment.CenterEnd).padding(end = inset - 24.dp)) {
+                        SunToggle(skyUnit)
+                    }
+                    AwanArt("sky-ridge", Modifier.align(Alignment.CenterEnd)
+                        .offset(skyUnit * 5, skyUnit * 15.4f).size(skyUnit * 124.2f, skyUnit * 40.8f)
+                        .graphicsLayer { scaleX = -1f })
+                    HomePeriodControl(state.period, state.today, hidden, onHide, actions::setPeriod,
+                        Modifier.padding(start = if (tight) 0.dp else reserved, end = reserved))
+                }
                 val net = data.summary.income - data.summary.expense
                 val formatted = if (hidden) "" else rupiah(net, signed = true)
                 val digits = formatted.substringAfter("Rp")
@@ -96,7 +107,7 @@ internal fun HomeSky(state: ScreenState, actions: AppActions, data: HomeData, se
                     val length = if (hidden) amount.length else digits.length + if (net.signum() == 0) 0 else 1
                     val fit = width * minOf(.126f, 1.22f / length)
                     val maxSize = minOf(if (!hidden && digits.length > 13) 36f else 58f, fit).coerceAtLeast(16f)
-                    RollingText(amount, style = MaterialTheme.typography.displayLarge.copy(color = SkyInk, fontWeight = FontWeight.ExtraBold,
+                    RollingText(amount, style = MaterialTheme.typography.displayLarge.copy(color = ink, fontWeight = FontWeight.ExtraBold,
                         letterSpacing = (-.057).em, textAlign = TextAlign.Center, lineHeight = 1.18.em), maxLines = 1,
                         autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = maxSize.sp))
                 }

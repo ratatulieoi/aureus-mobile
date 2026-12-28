@@ -119,13 +119,6 @@ private fun sampleLedger(now: ZonedDateTime): LedgerSnapshot {
             CategoryBudget("Kesehatan", 400_000), CategoryBudget("Tagihan", 2_500_000),
         ),
         subscriptions = subscriptions,
-        notifications = listOf(
-            AppNotification("monthly", "Tagihan {name}", "Siapkan Rp {amount} untuk {name}.", 3, "08:15",
-                listOf("music", "movies", "storage", "wifi", "gym")),
-            AppNotification("today", "Bayar {name} hari ini", "Periksa saldo sebelum memperpanjang {name}.", 0, "17:45",
-                listOf("news", "language")),
-            AppNotification("plan", "Rencanakan tagihan", "Cek kembali jadwal langganan.", 7, "12:30", emptyList()),
-        ),
         notificationPreferences = NotificationPreferences(false), dailyReminder = false,
     )
 }

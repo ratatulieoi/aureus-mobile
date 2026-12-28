@@ -25,14 +25,15 @@ export function releaseFiles(apk, env) {
     ...version,
     sha256: env.SIGNED_SHA256,
     sizeBytes: apk.length,
-    notes: version.versionName === '0.1.3'
+    notes: version.versionName === '0.1.4'
       ? [
-          'Pembaruan Aureus 0.1.3',
-          '• Ketuk + untuk memilih jenis transaksi, atau tahan untuk mendikte pengeluaran dan pemasukan.',
-          '• Titik pemisah ribuan muncul saat Anda mengetik. Gunakan Favorit untuk transaksi rutin.',
-          '• Ketuk tombol 3D atau 2D di Laporan untuk mengubah tampilan grafik.',
-          '• Pilih periode dan atur waktu pengingat langganan hingga ke menit.',
-          '• Animasi dan suara baru menandai tindakan seperti menyimpan transaksi. Atur Efek suara di Pengaturan.',
+          'Pembaruan Aureus 0.1.4',
+          '• Ketuk matahari atau bulan di Beranda untuk mengganti tema. Aktifkan Tema otomatis di Pengaturan agar tampilan beralih ke terang pukul 05.00 dan gelap pukul 17.00.',
+          '• Di Penyimpanan lokal, periksa lokasi folder, waktu penyimpanan terakhir, dan jumlah transaksi dalam cadangan.',
+          '• Untuk memulihkan data, ketuk Pulihkan data dan pilih Data.aureus. Pemulihan mengganti semua data di aplikasi.',
+          '• Bagikan jumlah hari beruntun dari kalender tanpa menampilkan saldo atau rincian transaksi.',
+          '• Aureus menandai kolom kategori jika Anda lupa memilihnya saat mencatat transaksi.',
+          '• Jadwal pengingat khusus dihapus. Ketuk lonceng di Langganan untuk mengatur pengingat dua hari sebelum jatuh tempo.',
         ].join('\n')
       : `Aureus ${version.versionName} tersedia. Pasang pembaruan untuk mendapatkan perbaikan terbaru.`,
   };

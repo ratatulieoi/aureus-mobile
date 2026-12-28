@@ -105,7 +105,6 @@ private val artwork = mapOf(
     "sky-puff" to R.drawable.awan_sky_puff,
     "sky-wisp" to R.drawable.awan_sky_wisp,
     "sky-ridge" to R.drawable.awan_sky_ridge,
-    "sky-sun" to R.drawable.awan_sky_sun,
     "aureus" to R.drawable.awan_aureus,
     "account-wallet" to R.drawable.awan_account_wallet,
     "svc-auto" to R.drawable.awan_svc_auto,
@@ -234,19 +233,38 @@ fun categoryArt(snapshot: LedgerSnapshot, category: String, type: TransactionTyp
 
 @Composable
 fun AwanArt(id: String, modifier: Modifier = Modifier) {
-    Image(painterResource(artwork[id] ?: R.drawable.awan_other), null, modifier, contentScale = ContentScale.FillBounds)
+    val resource = artwork[id] ?: R.drawable.awan_other
+    val nightArt = LocalNightArt.current
+    if (nightArt == null || id == "aureus") {
+        Image(painterResource(resource), null, modifier, contentScale = ContentScale.FillBounds)
+    } else {
+        Image(nightArt(resource), null, modifier, contentScale = ContentScale.FillBounds)
+    }
+}
+
+internal data class CategoryTone(val day: Color, val night: Color, val edge: Color)
+
+private val slate = CategoryTone(Color(0xFFFFEFC9), Color(0xFF304264), Color(0xFF3F557C))
+private val blue = CategoryTone(Color(0xFFDCEFFF), Color(0xFF23486C), Color(0xFF305C85))
+private val teal = CategoryTone(Color(0xFFD8F3E8), Color(0xFF1D4657), Color(0xFF285C70))
+private val indigo = CategoryTone(Color(0xFFFFE2D3), Color(0xFF303B5D), Color(0xFF42517D))
+private val steel = CategoryTone(Color(0xFFECEEFA), Color(0xFF243D5A), Color(0xFF334E6C))
+private val fallback = steel.copy(day = Color(0xFFE7EDF2))
+internal val mistTiles = listOf(slate, blue, teal, indigo, steel)
+
+internal fun categoryTone(id: String): CategoryTone = when (id) {
+    "coffee", "meal", "coin", "car", "tools", "sport", "sparkle", "tag", "key", "bulb", "groceries", "bread", "dining", "taxi", "power" -> slate
+    "train", "scooter", "cloud", "chart", "transfer", "phone", "book", "banking", "camera", "globe", "water", "shirt", "people", "parking", "flight", "laundry", "wifi", "dental" -> blue
+    "bag", "music", "cash", "bicycle", "laptop", "game", "leaf", "shield", "basket", "fruit", "cleaning", "medicine", "toll", "rent" -> teal
+    "home", "movie", "health", "gift", "fuel", "briefcase", "heart", "pin", "paw", "parcel", "takeaway", "beauty", "hotel", "baby", "furniture" -> indigo
+    "other", "bill", "card", "bus", "clock", "flag", "target", "snack", "fitness", "haircut", "repair" -> steel
+    else -> fallback
 }
 
 @Composable
 fun ArtBadge(id: String, modifier: Modifier = Modifier) {
-    val color = when (id) {
-        "coffee", "meal", "coin", "car", "tools", "sport", "sparkle", "tag", "key", "bulb", "groceries", "bread", "dining", "taxi", "power" -> Color(0xFFFFEFC9)
-        "train", "scooter", "cloud", "chart", "transfer", "phone", "book", "banking", "camera", "globe", "water", "shirt", "people", "parking", "flight", "laundry", "wifi", "dental" -> Color(0xFFDCEFFF)
-        "bag", "music", "cash", "bicycle", "laptop", "game", "leaf", "shield", "basket", "fruit", "cleaning", "medicine", "toll", "rent" -> Color(0xFFD8F3E8)
-        "home", "movie", "health", "gift", "fuel", "briefcase", "heart", "pin", "paw", "parcel", "takeaway", "beauty", "hotel", "baby", "furniture" -> Color(0xFFFFE2D3)
-        "other", "bill", "card", "bus", "clock", "flag", "target", "snack", "fitness", "haircut", "repair" -> Color(0xFFECEEFA)
-        else -> Color(0xFFE7EDF2)
-    }
+    val tone = categoryTone(id)
+    val color = if (isNight) tone.night else tone.day
     Box(modifier.size(44.dp).background(color, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
         AwanArt(id, Modifier.fillMaxSize(.79f))
     }
@@ -260,9 +278,14 @@ private val groupColors = listOf(
 @Composable
 private fun ArtTile(id: String, selected: Boolean, modifier: Modifier, label: String? = null, tile: Color? = null, onSelect: () -> Unit) {
     val shape = RoundedCornerShape(if (tile != null) 14.dp else 16.dp)
-    val background = tile ?: if (selected) Color(0xFFDEF0FF) else Color.Transparent
+    val background = when {
+        isNight && selected -> Mist.selection
+        isNight && tile != null -> categoryTone(id).night
+        else -> tile ?: if (selected) Color(0xFFDEF0FF) else Color.Transparent
+    }
+    val mark = if (isNight) Mist.selectionBorder else Ink
     val tap = rememberTapSound()
-    Box(modifier.clip(shape).background(background).then(if (selected) Modifier.border(2.dp, Ink, shape) else Modifier)
+    Box(modifier.clip(shape).background(background).then(if (selected) Modifier.border(2.dp, mark, shape) else Modifier)
         .selectable(selected, null, PressIndication, role = Role.RadioButton) {
             if (!selected) tap()
             onSelect()
@@ -277,7 +300,8 @@ private fun ArtTile(id: String, selected: Boolean, modifier: Modifier, label: St
             }
         }
         if (selected) Icon(Icons.Rounded.Check, null, Modifier.align(Alignment.TopEnd).padding(2.dp)
-            .background(Ink, CircleShape).size(if (tile == null) 18.dp else 16.dp).padding(2.dp), tint = Color.White)
+            .background(mark, CircleShape).size(if (tile == null) 18.dp else 16.dp).padding(2.dp),
+            tint = if (isNight) MaterialTheme.colorScheme.onPrimary else Color.White)
     }
 }
 

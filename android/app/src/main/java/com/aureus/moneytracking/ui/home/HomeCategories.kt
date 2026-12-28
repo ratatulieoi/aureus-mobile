@@ -57,13 +57,15 @@ internal fun CategoryPicker(state: ScreenState, actions: AppActions, voice: Bool
         }
         return
     }
+    val link = if (isNight) Mist.link else MaterialTheme.colorScheme.primary
     AureusSheet(if (voice) "Catat dengan suara" else "Pilih kategori", onDismiss = dismiss) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-            MotionChoice("Pengeluaran", type == EXPENSE, Modifier.weight(1f)) { actions.setActiveType(EXPENSE) }
-            MotionChoice("Pemasukan", type == INCOME, Modifier.weight(1f)) { actions.setActiveType(INCOME) }
+            MotionChoice("Pengeluaran", type == EXPENSE, Modifier.weight(1f), Mist.expenseTab) { actions.setActiveType(EXPENSE) }
+            MotionChoice("Pemasukan", type == INCOME, Modifier.weight(1f), Mist.incomeTab) { actions.setActiveType(INCOME) }
             val mic = remember { MutableInteractionSource() }
             IconToggleButton(voice, { tap(); toggleVoice() }, modifier = Modifier.pressMotion(mic), interactionSource = mic) {
-                Icon(painterResource(R.drawable.glyph_mic), "Catat dengan suara")
+                Icon(painterResource(R.drawable.glyph_mic), "Catat dengan suara",
+                    tint = if (isNight && !voice) link else LocalContentColor.current)
             }
         }
         val categories = Categories.list(state.snapshot.categories, type)
@@ -80,11 +82,11 @@ internal fun CategoryPicker(state: ScreenState, actions: AppActions, voice: Bool
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         if (create) {
                             Icon(painterResource(R.drawable.glyph_plus), null, Modifier.size(56.dp).background(MaterialTheme.colorScheme.surfaceVariant,
-                                RoundedCornerShape(18.dp)).padding(16.dp), tint = MaterialTheme.colorScheme.primary)
+                                RoundedCornerShape(18.dp)).padding(16.dp), tint = link)
                         } else ArtBadge(categoryArt(state.snapshot, name, type), Modifier.size(56.dp))
                         Text(if (create) "Tambah kategori" else name, textAlign = TextAlign.Center,
                             style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
-                            color = if (create) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                            color = if (create) link else MaterialTheme.colorScheme.onSurface)
                     }
                 }
                 repeat(3 - line.size) { Spacer(Modifier.weight(1f)) }
@@ -94,7 +96,8 @@ internal fun CategoryPicker(state: ScreenState, actions: AppActions, voice: Bool
         Button(onClick = { dismiss(); actions.open(Page.CATEGORIES) }, interactionSource = manage,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).pressMotion(manage),
             shape = MaterialTheme.shapes.medium, colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = Ink)) {
+                containerColor = if (isNight) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = MaterialTheme.colorScheme.onSurface)) {
             Icon(painterResource(R.drawable.glyph_tag), null, Modifier.size(17.dp))
             Text("Kelola kategori", Modifier.padding(start = 8.dp))
         }

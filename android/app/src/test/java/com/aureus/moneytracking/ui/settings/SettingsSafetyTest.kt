@@ -8,6 +8,7 @@ import com.aureus.moneytracking.contract.LedgerState
 import com.aureus.moneytracking.contract.NotificationPreferences
 import com.aureus.moneytracking.contract.TransactionType.EXPENSE
 import com.aureus.moneytracking.contract.TransactionType.INCOME
+import com.aureus.moneytracking.storage.RestoreReview
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -16,19 +17,19 @@ import org.junit.Test
 
 class SettingsSafetyTest {
     private val catalog = CategoryCatalog(listOf("Gaji"), listOf("Belanja harian"))
-    private val data = LedgerSnapshot(emptyList(), emptyList(), catalog, emptyList(), NotificationPreferences(true))
+    private val data = LedgerSnapshot(emptyList(), emptyList(), catalog, NotificationPreferences(true))
     private val preview = BackupPreview(BACKUP_VERSION, data, emptyList())
 
     @Test fun replacingEvenAnEqualStateInvalidatesTheReviewAtEveryGate() {
         val ready = LedgerState.Ready(data, "generation")
         val recovery = LedgerState.Recovery("Tidak dapat dibaca")
         for ((original, replacement) in listOf(ready to ready.copy(), recovery to recovery.copy())) {
-            val review = RestoreReview(preview, original)
+            val review = RestoreReview(preview, original, "revision")
             assertTrue(review.appliesTo(original))
             assertFalse(review.appliesTo(replacement))
             assertFalse(review.appliesTo(LedgerState.Loading))
         }
-        assertFalse(RestoreReview(preview, ready).appliesTo(ready.copy(generation = "replacement")))
+        assertFalse(RestoreReview(preview, ready, "revision").appliesTo(ready.copy(generation = "replacement")))
     }
 
     @Test fun categoryErrorsFollowTheSelectedTypeAndNormalizationBeforeSubmitting() {

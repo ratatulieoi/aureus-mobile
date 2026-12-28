@@ -35,7 +35,7 @@ class CategoriesTest {
         val removed = Categories.replace(catalog, EXPENSE, catalog.expense - "Belanja")
         val pin = TransactionTemplate("pin", EXPENSE, 15_000, "Belanja", "Nasi")
         val snapshot = LedgerSnapshot(
-            listOf(original), emptyList(), removed, emptyList(), NotificationPreferences(false), templates = listOf(pin),
+            listOf(original), emptyList(), removed, NotificationPreferences(false), templates = listOf(pin),
         )
         validateLedger(snapshot)
         val afterDeletion = snapshot.copy(transactions = emptyList())

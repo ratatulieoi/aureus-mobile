@@ -1,17 +1,21 @@
 package com.aureus.moneytracking.storage
 
 import android.content.ContentResolver
+import android.content.Context
 import android.net.Uri
+import android.os.storage.StorageManager
 import android.provider.DocumentsContract as Documents
 import android.provider.DocumentsContract.Document
 import com.aureus.moneytracking.contract.BackupPreview
 import com.aureus.moneytracking.domain.BackupCodec
+import com.aureus.moneytracking.platform.decodeBackupText
 import com.aureus.moneytracking.platform.readBackupBytes
 import java.io.IOException
 import java.util.UUID
 
 internal const val DATA = "Data.aureus"
 internal const val REPORT = "Transaksi.csv"
+internal const val FOLDER_CHANGED = "Isi folder berubah. Periksa berkas atau ganti folder."
 internal class FolderProblem(message: String) : IOException(message)
 internal data class FolderBook(val preview: BackupPreview, val revision: String, val name: String, val base: String? = null)
 
@@ -42,15 +46,36 @@ internal class LedgerFolder(private val resolver: ContentResolver, val tree: Uri
         } ?: throw IOException()
     }
 
-    fun directory(make: Boolean): Uri {
-        if (name(root) == "Aureus") return root
+    fun directory(createIfMissing: Boolean = true): Uri {
+        val selected = name(root)
+        if (selected == "Aureus") return root
         val entries = children(root)
         if (DATA in entries || entries.keys.any { pending.matches(it) || previous.matches(it) }) return root
-        return entries["Aureus"] ?: if (make) create(root, Document.MIME_TYPE_DIR, "Aureus") else missing()
+        // Older versions created aureus/Aureus. Keep using that directory if it already exists.
+        entries["Aureus"]?.let { return it }
+        if (selected.equals("Aureus", ignoreCase = true)) return root
+        if (!createIfMissing) throw FolderProblem("Pilih folder yang berisi data Aureus.")
+        return create(root, Document.MIME_TYPE_DIR, "Aureus")
     }
 
-    private fun missing(): Nothing = throw FolderProblem("Data.aureus tidak ditemukan. Pilih folder yang berisi data Aureus.")
-    private fun conflict(): Nothing = throw FolderProblem("Data di folder berubah. Pilih Buka data dari folder untuk memeriksanya atau simpan data perangkat ke folder lain.")
+    // Only Android's external storage provider encodes a volume and path in its document IDs.
+    fun displayPath(context: Context, dir: Uri): String {
+        if (dir.authority == "com.android.externalstorage.documents") {
+            val id = Documents.getDocumentId(dir)
+            val volume = id.substringBefore(':')
+            val storage = if (volume == "primary") "Penyimpanan internal" else {
+                context.getSystemService(StorageManager::class.java)?.storageVolumes
+                    ?.firstOrNull { volume.equals(it.uuid, ignoreCase = true) }?.getDescription(context)
+                    ?: "Penyimpanan eksternal"
+            }
+            return (listOf(storage) + id.substringAfter(':', "").split('/').filter { it.isNotEmpty() }).joinToString(" / ")
+        }
+        val provider = dir.authority?.let { context.packageManager.resolveContentProvider(it, 0) }
+        val app = provider?.applicationInfo?.loadLabel(context.packageManager)?.toString()
+        return listOfNotNull(app, name(root), if (root == dir) null else name(dir)).joinToString(" / ")
+    }
+
+    private fun conflict(): Nothing = throw FolderProblem(FOLDER_CHANGED)
 
     private fun create(parent: Uri, mime: String, label: String): Uri {
         val uri = Documents.createDocument(resolver, parent, mime, label) ?: throw IOException()
@@ -62,7 +87,7 @@ internal class LedgerFolder(private val resolver: ContentResolver, val tree: Uri
 
     private fun book(label: String, uri: Uri): FolderBook {
         val bytes = read(uri)
-        return FolderBook(BackupCodec.decode(bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")), bytes.sha256(), label)
+        return FolderBook(BackupCodec.decode(decodeBackupText(bytes)), bytes.sha256(), label)
     }
 
     private fun stages(files: Map<String, Uri>) = files.keys.filter { label ->
@@ -76,7 +101,13 @@ internal class LedgerFolder(private val resolver: ContentResolver, val tree: Uri
         return files[DATA]?.let { book(DATA, it) }
     }
 
-    fun open(dir: Uri): FolderBook {
+    fun isDataFile(dir: Uri, document: Uri): Boolean {
+        if (document.authority != tree.authority) return false
+        val data = children(dir)[DATA] ?: return false
+        return Documents.getDocumentId(data) == Documents.getDocumentId(document)
+    }
+
+    fun open(dir: Uri): FolderBook? {
         val files = children(dir)
         val current = files[DATA]?.let { book(DATA, it) }
         val stages = stages(files)
@@ -86,7 +117,7 @@ internal class LedgerFolder(private val resolver: ContentResolver, val tree: Uri
             book(label, files.getValue(label)).also { if (it.revision != previous.matchEntire(label)!!.groupValues[1]) conflict() }
         }
         val base = current ?: old
-        val label = stages.singleOrNull() ?: return base ?: missing()
+        val label = stages.singleOrNull() ?: return base
         val (_, parent, target) = pending.matchEntire(label)!!.groupValues
         if (parent != (base?.revision ?: "new")) conflict()
         return book(label, files.getValue(label)).also { if (it.revision != target) conflict() }.copy(base = base?.revision)
@@ -114,7 +145,7 @@ internal class LedgerFolder(private val resolver: ContentResolver, val tree: Uri
         if (names.any {
                 it.equals(DATA, true) || it.equals(REPORT, true) || pending.matches(it) || previous.matches(it) || csvStage.matches(it)
             }) {
-            throw FolderProblem("Folder ini sudah berisi data atau laporan. Pilih folder kosong. Jika penyalinan terputus, periksa dan pindahkan berkas yang tersisa sebelum mencoba lagi.")
+            throw FolderProblem("Sudah ada berkas Aureus. Pilih folder kosong.")
         }
     }
 

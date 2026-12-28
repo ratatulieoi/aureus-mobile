@@ -3,12 +3,14 @@ package com.aureus.moneytracking.ui.dock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,6 +36,9 @@ import com.aureus.moneytracking.R
 import com.aureus.moneytracking.contract.TransactionType.*
 import com.aureus.moneytracking.ui.EntryRequest
 import com.aureus.moneytracking.ui.design.AwanArt
+import com.aureus.moneytracking.ui.design.Mist
+import com.aureus.moneytracking.ui.design.flowColors
+import com.aureus.moneytracking.ui.design.isNight
 import com.aureus.moneytracking.ui.design.motionClick
 import com.aureus.moneytracking.ui.design.motionEnabled
 import com.aureus.moneytracking.ui.entry.label
@@ -65,6 +70,8 @@ internal fun AddTypeChooser(mode: AddMode, onDismiss: () -> Unit, onChoose: (Ent
             Modifier.width(width).heightIn(max = with(density) { position.maxHeight.toDp() })
                 .expandFromAdd().semantics { dismiss("Tutup") { onDismiss(); true } },
             shape = MaterialTheme.shapes.large, shadowElevation = 6.dp,
+            color = if (isNight) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface,
+            border = if (isNight) BorderStroke(.6.dp, Color(0xFF3E5775)) else null,
         ) {
             Column(
                 Modifier.verticalScroll(rememberScrollState()).padding(8.dp),
@@ -101,13 +108,19 @@ private class AddMenuPosition(private val bounds: IntRect, private val gap: Int)
 
 @Composable
 private fun AddOptions(voice: Boolean, showArt: Boolean, onChoose: (EntryRequest.New) -> Unit) {
+    val night = isNight
+    val colors = MaterialTheme.colorScheme
+    val badge = if (night) colors.surface.copy(alpha = .64f) else Color.White.copy(alpha = .65f)
     for (type in listOf(EXPENSE, INCOME, TRANSFER)) {
         val useMic = voice && type != TRANSFER
-        val (art, tint) = when (type) {
-            EXPENSE -> "flow-out" to Color(0xFFFFE0CB)
-            INCOME -> "flow-in" to Color(0xFFCCF1DE)
-            TRANSFER -> "transfer" to MaterialTheme.colorScheme.secondaryContainer
+        val art = when (type) {
+            EXPENSE -> "flow-out"
+            INCOME -> "flow-in"
+            TRANSFER -> "transfer"
         }
+        val flow = if (type == TRANSFER) null else flowColors(type == INCOME)
+        val tint = flow?.fill ?: if (night) Mist.transferTab.first else colors.secondaryContainer
+        val accent = if (night) flow?.label ?: Mist.transferTab.second else LocalContentColor.current
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(MaterialTheme.shapes.medium).background(tint)
                 .motionClick(onClickLabel = if (useMic) "Catat dengan suara" else "Buka formulir manual") {
@@ -118,12 +131,12 @@ private fun AddOptions(voice: Boolean, showArt: Boolean, onChoose: (EntryRequest
         ) {
             if (showArt) AwanArt(art, Modifier.size(32.dp))
             Column(Modifier.weight(1f)) {
-                Text(type.label, style = MaterialTheme.typography.labelLarge)
+                Text(type.label, style = MaterialTheme.typography.labelLarge, color = accent)
                 if (voice && !useMic) Text("Isi manual", style = MaterialTheme.typography.bodySmall)
             }
             Icon(
                 painterResource(if (useMic) R.drawable.glyph_mic else R.drawable.glyph_edit), null,
-                Modifier.size(28.dp).background(Color.White.copy(alpha = .65f), CircleShape).padding(6.dp),
+                Modifier.size(28.dp).background(badge, CircleShape).padding(6.dp), tint = accent,
             )
         }
     }

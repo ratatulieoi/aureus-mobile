@@ -1,19 +1,21 @@
 package com.aureus.moneytracking.ui
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
-import com.aureus.moneytracking.contract.BackupPreview
 import com.aureus.moneytracking.contract.HistoryQuery
 import com.aureus.moneytracking.contract.LedgerPeriod
 import com.aureus.moneytracking.contract.LedgerRepository
 import com.aureus.moneytracking.contract.LedgerState
+import com.aureus.moneytracking.contract.ThemeMode
 import com.aureus.moneytracking.contract.TransactionType
 import com.aureus.moneytracking.contract.WriteResult
 import com.aureus.moneytracking.platform.AndroidReminderScheduler
 import com.aureus.moneytracking.storage.LedgerRepositoryFactory
 import com.aureus.moneytracking.storage.LocalStorage
+import com.aureus.moneytracking.storage.RestoreReview
 import com.aureus.moneytracking.ui.dock.DockTab
 import java.time.YearMonth
 import kotlinx.coroutines.channels.Channel
@@ -28,11 +30,15 @@ internal data class ShellState(
     val busy: Boolean = false,
     val failure: String? = null,
     val pendingStreak: Boolean? = null,
+    val pendingTheme: ThemeMode? = null,
+    val scheduledNight: Boolean? = null,
 )
 
 internal class AureusViewModel(application: Application, private val saved: SavedStateHandle) : AndroidViewModel(application) {
-    private val session = LedgerSession(LedgerRepositoryFactory.create(application), AndroidReminderScheduler(application), LocalStorage.get(application))
-    private val mutable = MutableStateFlow(ShellState())
+    private val storage = LocalStorage.get(application)
+    private val session = LedgerSession(LedgerRepositoryFactory.create(application), AndroidReminderScheduler(application), storage)
+    private val schedule = ThemeSchedule(application.getSharedPreferences("display", Context.MODE_PRIVATE))
+    private val mutable = MutableStateFlow(ShellState(scheduledNight = schedule.night()))
     val state = mutable.asStateFlow()
     private val messages = Channel<Feedback>(Channel.CONFLATED)
     val commits = messages.receiveAsFlow()
@@ -43,7 +49,14 @@ internal class AureusViewModel(application: Application, private val saved: Save
             mutable.value = value
         }
 
+    fun updateThemeClock() {
+        if (current.scheduledNight == null) return
+        val night = schedule.night()
+        if (night != current.scheduledNight) current = current.copy(scheduledNight = night)
+    }
+
     fun refresh() {
+        updateThemeClock()
         viewModelScope.launch {
             publish(session.refresh())
         }
@@ -55,8 +68,9 @@ internal class AureusViewModel(application: Application, private val saved: Save
             val previous = current.navigation ?: saved.get<Navigation>("navigation")
             previous?.takeIf { it.generation == ready.generation } ?: Navigation(ready.generation)
         }
+        val sameBook = navigation != null && navigation.generation == current.navigation?.generation
         current = current.copy(frame = frame, navigation = navigation,
-            pendingStreak = current.pendingStreak.takeIf { navigation?.generation == current.navigation?.generation })
+            pendingStreak = current.pendingStreak.takeIf { sameBook }, pendingTheme = current.pendingTheme.takeIf { sameBook })
     }
 
     fun dismissFailure() { current = current.copy(failure = null) }
@@ -103,6 +117,33 @@ internal class AureusViewModel(application: Application, private val saved: Save
         override fun setReportMonth(month: YearMonth) = navigate { report(month) }
         override fun setPeriod(period: LedgerPeriod) = navigate { this.period(period) }
         override fun setActiveType(type: TransactionType) = navigate { copy(activeType = type) }
+        override fun setAutomaticTheme(enabled: Boolean) {
+            if (!active() || current.busy || current.pendingTheme != null) return
+            schedule.setEnabled(enabled)
+            current = current.copy(scheduledNight = schedule.night())
+        }
+
+        override fun setTheme(value: ThemeMode) {
+            val generation = origin?.generation ?: return
+            if (!active() || current.busy || current.pendingTheme != null) return
+            messages.trySend(Feedback("", Cue.Switch))
+            if (current.scheduledNight != null) {
+                schedule.setNight(value == ThemeMode.DARK)
+                updateThemeClock()
+                return
+            }
+            // Start the reveal immediately. Never hold navigation or entry behind a display preference.
+            current = current.copy(pendingTheme = value)
+            viewModelScope.launch {
+                val (frame, result) = session.change(generation) { setTheme(value, generation) }
+                publish(frame)
+                if (current.navigation?.generation == generation) current = current.copy(
+                    pendingTheme = null,
+                    failure = (result as? WriteResult.Rejected)?.message ?: current.failure,
+                )
+            }
+        }
+
         override fun setShowStreak(value: Boolean) {
             val generation = origin?.generation ?: return
             if (!active() || current.busy) return
@@ -144,8 +185,8 @@ internal class AureusViewModel(application: Application, private val saved: Save
             submit(success, generation, onCommitted, transactionSave) { change(generation) }
         }
 
-        override fun restore(preview: BackupPreview, expected: LedgerState) =
-            submit("Cadangan dipulihkan") { this.restore(preview, expected) }
+        override fun restore(review: RestoreReview) =
+            submit("Data dipulihkan") { storage.restore(review) }
 
         private fun submit(
             success: String,

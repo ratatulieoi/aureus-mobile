@@ -20,7 +20,7 @@ internal fun LedgerEntry(
 ) {
     val shape = RoundedCornerShape(topStart = if (first) 21.dp else 0.dp, topEnd = if (first) 21.dp else 0.dp,
         bottomStart = if (last) 21.dp else 0.dp, bottomEnd = if (last) 21.dp else 0.dp)
-    Column(modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surface).padding(horizontal = 14.dp)) {
+    Column(modifier.fillMaxWidth().clip(shape).background(ledgerPanel).padding(horizontal = 14.dp)) {
         Row(Modifier.fillMaxWidth().motionClick(onClick = onClick)
             .heightIn(min = 66.dp).padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

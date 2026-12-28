@@ -60,7 +60,7 @@ fun AccountsScreen(state: ScreenState, actions: AppActions, hidden: Boolean) {
         ) {
             item {
                 PreferenceHeader("Akun", actions::back, "Tambah akun", if (state.busy) null else ({ tap(); adding = true }))
-                Column(Modifier.fillMaxWidth().background(Color(0xFFD5ECFF), RoundedCornerShape(21.dp)).padding(16.dp)) {
+                Column(Modifier.fillMaxWidth().background(if (isNight) Mist.raised else Color(0xFFD5ECFF), RoundedCornerShape(21.dp)).padding(16.dp)) {
                     Text("Total saldo per ${dateLabel(state.today)}", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Balance(balances.values.fold(BigInteger.ZERO, BigInteger::add), hidden, Modifier.padding(top = 4.dp))
@@ -136,7 +136,7 @@ private fun AccountRow(
     onTransfer: () -> Unit,
     onEdit: () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp).background(Color.White, RoundedCornerShape(21.dp))
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest, RoundedCornerShape(21.dp))
         .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)) {
         Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

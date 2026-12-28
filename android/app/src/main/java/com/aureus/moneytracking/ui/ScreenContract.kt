@@ -1,14 +1,15 @@
 package com.aureus.moneytracking.ui
 
-import com.aureus.moneytracking.contract.BackupPreview
 import com.aureus.moneytracking.contract.DEFAULT_ACCOUNT_ID
 import com.aureus.moneytracking.contract.HistoryQuery
 import com.aureus.moneytracking.contract.LedgerPeriod
 import com.aureus.moneytracking.contract.LedgerRepository
 import com.aureus.moneytracking.contract.LedgerSnapshot
 import com.aureus.moneytracking.contract.LedgerState
+import com.aureus.moneytracking.contract.ThemeMode
 import com.aureus.moneytracking.contract.TransactionType
 import com.aureus.moneytracking.contract.WriteResult
+import com.aureus.moneytracking.storage.RestoreReview
 import com.aureus.moneytracking.update.UpdateState
 import java.time.Instant
 import java.time.LocalDate
@@ -28,12 +29,14 @@ data class ScreenState(
     val busy: Boolean,
     val blockedSubscriptionIds: List<String>,
     val showStreak: Boolean,
+    val automaticTheme: Boolean,
+    val savingTheme: Boolean,
 ) {
     val snapshot: LedgerSnapshot get() = ready.snapshot
     val today: LocalDate = now.atZone(zone).toLocalDate()
 }
 
-enum class Page { SETTINGS, CATEGORIES, UNCATEGORIZED, REMINDERS, ACCOUNTS, BUDGETS, STORAGE, UPDATES, ABOUT, FAVORITES }
+enum class Page { SETTINGS, CATEGORIES, UNCATEGORIZED, ACCOUNTS, BUDGETS, STORAGE, UPDATES, ABOUT, FAVORITES }
 
 sealed interface EntryRequest : java.io.Serializable {
     data class New(
@@ -57,6 +60,8 @@ interface AppActions {
     fun setReportMonth(month: YearMonth)
     fun setPeriod(period: LedgerPeriod)
     fun setShowStreak(value: Boolean)
+    fun setTheme(value: ThemeMode)
+    fun setAutomaticTheme(enabled: Boolean)
     fun setActiveType(type: TransactionType)
 
     /** The shell binds the displayed generation, reports errors and calls onCommitted on the main thread. */
@@ -67,6 +72,6 @@ interface AppActions {
         change: suspend LedgerRepository.(generation: String) -> WriteResult,
     )
 
-    fun restore(preview: BackupPreview, expected: LedgerState)
+    fun restore(review: RestoreReview)
     fun retry()
 }

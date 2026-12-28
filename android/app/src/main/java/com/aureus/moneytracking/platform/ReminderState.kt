@@ -48,7 +48,7 @@ internal data class ReminderState(
             .filter { it.key !in delivered }
             .sortedWith(compareBy<PendingReminder> { it.reminder.at }.thenBy { it.key })
             .take(64).map { entry ->
-                // A carried occurrence may already own index zero of the freshly planned series.
+                // A delayed renewal and the next cycle can share an Android request code.
                 var id = entry.reminder.id
                 while (!used.add(id)) id = if (id == 1_999_999_999) 100_000_000 else id + 1
                 if (id == entry.reminder.id) entry else entry.copy(reminder = entry.reminder.copy(id = id))

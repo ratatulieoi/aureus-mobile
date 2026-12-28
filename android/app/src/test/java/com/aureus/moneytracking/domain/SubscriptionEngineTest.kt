@@ -20,12 +20,12 @@ class SubscriptionEngineTest {
     private val second = first.copy(id = "sub-2", name = "Internet", accountId = "main", color = "bg-blue-200 text-blue-800")
     private val draft = SubscriptionDraft("  Streaming  ", 50_000, start, 30, "bank")
     private val empty = LedgerSnapshot(
-        emptyList(), emptyList(), CategoryCatalog(listOf("Gaji"), listOf("Tagihan")), emptyList(),
+        emptyList(), emptyList(), CategoryCatalog(listOf("Gaji"), listOf("Tagihan")),
         NotificationPreferences(true), accounts = listOf(MoneyAccount("main", "Utama"), MoneyAccount("bank", "Bank")),
         budgets = listOf(CategoryBudget("Tagihan", 200_000)), monthStartDay = 25, theme = ThemeMode.DARK,
     )
     private val ledger = empty.copy(subscriptions = listOf(first))
-    private val reminder = NotificationDraft(" Bayar {name} ", " Siapkan Rp {amount}, {due}. ", 3, "21:35", listOf("sub-1"))
+
 
     @Test fun additionIncludesOneStartDatePaymentAndUsesLocalClockNotTheCurrentOffset() {
         val ny = ZoneId.of("America/New_York")
@@ -100,47 +100,12 @@ class SubscriptionEngineTest {
         assertThrows(BackupValidationException::class.java) { SubscriptionEngine.delete(original, "unknown") }
     }
 
-    @Test fun editsPreserveAssignmentsInDraftOrderAndDeletionUnlinksWithoutErasingHistoryOrRules() {
+    @Test fun deletionPreservesPaymentHistoryAndTheReminderPreference() {
         val initial = SubscriptionEngine.reconcile(ledger.copy(subscriptions = listOf(first, second)), now, jakarta).snapshot
-        val linked = SubscriptionEngine.addNotification(initial, "r1", reminder)
-        val another = SubscriptionEngine.addNotification(linked, "r2", reminder.copy(title = "Tagihan {name}"))
-        val links = mutableListOf("sub-2", "sub-1")
-        val edited = SubscriptionEngine.updateNotification(another, "r1", reminder.copy(daysBefore = 1, subscriptionIds = links))
-        links.clear()
-        val expected = AppNotification("r1", "Bayar {name}", "Siapkan Rp {amount}, {due}.", 1, "21:35", listOf("sub-2", "sub-1"))
-        assertEquals(listOf(expected, another.notifications.last()), edited.notifications)
-        val deleted = SubscriptionEngine.delete(edited, "sub-1")
+        val deleted = SubscriptionEngine.delete(initial, "sub-1")
         assertEquals(listOf("sub-2"), deleted.subscriptions.map { it.id })
-        assertEquals(listOf(listOf("sub-2"), emptyList()), deleted.notifications.map { it.subscriptionIds })
         assertEquals(initial.transactions, deleted.transactions)
         assertEquals(initial.notificationPreferences, deleted.notificationPreferences)
-        val removed = SubscriptionEngine.deleteNotification(deleted, "r1")
-        assertEquals(deleted.copy(notifications = listOf(deleted.notifications.last())), removed)
-        val off = ledger.copy(notificationPreferences = NotificationPreferences(false))
-        assertEquals(off.notificationPreferences, SubscriptionEngine.addNotification(off, "r", reminder).notificationPreferences)
-    }
-
-    @Test fun badRulesUnknownReferencesAndDuplicateContentAreRejected() {
-        val linked = SubscriptionEngine.addNotification(ledger, "r1", reminder)
-        for (bad in listOf(
-            reminder.copy(title = " "), reminder.copy(title = "x".repeat(101)), reminder.copy(message = "x".repeat(501)),
-            reminder.copy(daysBefore = -1), reminder.copy(daysBefore = 36_601), reminder.copy(time = "9:00"),
-            reminder.copy(time = "24:00"), reminder.copy(time = "09:00:00"), reminder.copy(time = "21:60"),
-            reminder.copy(subscriptionIds = listOf("unknown")), reminder.copy(subscriptionIds = listOf("sub-1", "sub-1")),
-        )) {
-            assertThrows(BackupValidationException::class.java) { SubscriptionEngine.updateNotification(linked, "r1", bad) }
-        }
-        assertThrows(BackupValidationException::class.java) { SubscriptionEngine.addNotification(linked, "r1", reminder.copy(daysBefore = 1)) }
-        assertThrows(BackupValidationException::class.java) { SubscriptionEngine.addNotification(linked, "r2", reminder.copy(subscriptionIds = emptyList())) }
-        assertThrows(BackupValidationException::class.java) { SubscriptionEngine.updateNotification(linked, "missing", reminder) }
-        assertThrows(BackupValidationException::class.java) { SubscriptionEngine.deleteNotification(linked, "missing") }
-    }
-
-    @Test fun assignmentsCanStillChangeForIdenticalRulesRetainedFromABackup() {
-        val rule = AppNotification("r1", "Bayar {name}", "Siapkan Rp {amount}, {due}.", 3, "21:35", listOf("sub-1"))
-        val restored = ledger.copy(notifications = listOf(rule, rule.copy(id = "r2")))
-        val edited = SubscriptionEngine.updateNotification(restored, "r1", reminder.copy(subscriptionIds = emptyList()))
-        assertEquals(listOf(rule.copy(subscriptionIds = emptyList()), rule.copy(id = "r2")), edited.notifications)
     }
 
     @Test fun renewalsAreDueOnTheLocalDayEvenBeforeNoonAndUseTheSubscriptionAccount() {

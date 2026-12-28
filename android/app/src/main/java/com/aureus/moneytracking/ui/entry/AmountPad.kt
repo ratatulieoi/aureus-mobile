@@ -4,6 +4,7 @@ import android.view.KeyEvent as AndroidKey
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.remember
 import com.aureus.moneytracking.ui.design.MotionIconButton
+import com.aureus.moneytracking.ui.design.isNight
 import com.aureus.moneytracking.ui.design.RollingText
 import com.aureus.moneytracking.ui.design.motionClick
 import com.aureus.moneytracking.ui.design.selectionColor
@@ -25,6 +26,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.type
@@ -145,6 +147,11 @@ internal fun AmountLine(
 @Composable
 internal fun AmountPad(enabled: Boolean, onKey: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val keyColor = if (isNight) colors.surfaceContainerHighest else colors.surfaceVariant
+    val operatorColor = if (isNight) colors.onSecondaryContainer else colors.primary
+    val operatorBorder = BorderStroke(1.dp, if (isNight) {
+        operatorColor.copy(alpha = .3f).compositeOver(colors.outlineVariant)
+    } else colors.outlineVariant)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         rows.forEach { row ->
             Row(Modifier.fillMaxWidth().weight(1f).heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -156,9 +163,9 @@ internal fun AmountPad(enabled: Boolean, onKey: (String) -> Unit) {
                         modifier = (if (operator) Modifier.width(50.dp) else Modifier.weight(1f))
                             .pressMotion(source, enabled),
                         shape = RoundedCornerShape(15.dp),
-                        border = if (operator) BorderStroke(1.dp, colors.outlineVariant) else null,
-                        color = if (operator) colors.surfaceBright else colors.surfaceVariant,
-                        contentColor = if (operator) colors.primary else colors.onSurface,
+                        border = if (operator) operatorBorder else null,
+                        color = if (operator) colors.surfaceBright else keyColor,
+                        contentColor = if (operator) operatorColor else colors.onSurface,
                     ) {
                         Box(Modifier.fillMaxHeight().heightIn(min = 48.dp).padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
                             if (key == ERASE) Icon(Icons.AutoMirrored.Outlined.Backspace, "Hapus digit terakhir")

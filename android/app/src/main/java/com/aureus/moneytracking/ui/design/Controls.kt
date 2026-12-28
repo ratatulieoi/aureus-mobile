@@ -19,11 +19,12 @@ import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -57,8 +58,8 @@ fun PrimaryButton(
         enabled = enabled,
         shape = MaterialTheme.shapes.medium,
         colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.onSurface,
-            contentColor = MaterialTheme.colorScheme.surface,
+            containerColor = if (isNight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            contentColor = if (isNight) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.surface,
         ),
     ) {
         RollingText(text, textAlign = TextAlign.Center)
@@ -84,16 +85,16 @@ fun VoiceButton(
     val colors = MaterialTheme.colorScheme
     val source = remember { MutableInteractionSource() }
     val tap = rememberTapSound()
-    FilledIconButton(
+    IconButton(
         onClick = { tap(); onClick() },
         interactionSource = source,
         modifier = modifier.size(48.dp).pressMotion(source, enabled).semantics {
             if (listening) stateDescription = "Sedang mendengarkan"
         },
         enabled = enabled,
-        colors = IconButtonDefaults.filledIconButtonColors(
-            containerColor = selectionColor(if (listening) colors.error else Color(0xFFFFCA49)),
-            contentColor = if (listening) colors.onError else Ink,
+        colors = IconButtonDefaults.iconButtonColors(
+            containerColor = selectionColor(if (listening) colors.error else Color.Transparent),
+            contentColor = if (listening) colors.onError else colors.onSurface,
         ),
     ) {
         if (listening) {
@@ -149,7 +150,8 @@ fun AureusSheet(
         modifier = modifier,
         sheetState = sheet,
         dragHandle = null,
-        scrimColor = androidx.compose.ui.graphics.Color(0x65081A2B),
+        properties = ModalBottomSheetProperties(isAppearanceLightStatusBars = !isNight, isAppearanceLightNavigationBars = !isNight),
+        scrimColor = if (isNight) Color(0x80050D18) else Color(0x65081A2B),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {

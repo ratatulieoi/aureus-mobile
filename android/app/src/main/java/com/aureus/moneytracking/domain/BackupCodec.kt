@@ -11,10 +11,10 @@ object BackupCodec {
         val root = FinancialJson.parse(text).obj("backup")
         val version = root.required("version", "backup").text("backup.version")
         if (version != BACKUP_VERSION) invalid("backup.version", "versi cadangan tidak didukung")
-        CalendarDates.instant(root.required("exportDate", "backup").text("backup.exportDate"), "backup.exportDate")
+        val exportedAt = CalendarDates.instant(root.required("exportDate", "backup").text("backup.exportDate"), "backup.exportDate")
         val snapshot = LedgerJson.ledger(root, backup = true)
         val warnings = listOf("Pemulihan mengganti seluruh data saat ini dan menonaktifkan pengingat langganan.")
-        return BackupPreview(version, snapshot, warnings)
+        return BackupPreview(version, snapshot, warnings, exportedAt)
     }
 
     @Throws(BackupValidationException::class)
@@ -25,7 +25,7 @@ object BackupCodec {
             put("exportDate", wireInstant(exportedAt.truncatedTo(ChronoUnit.MILLIS)))
             put("transactionCount", validated.transactions.size)
             put("subscriptionCount", validated.subscriptions.size)
-            put("notificationCount", validated.notifications.size)
+            put("notificationCount", 0) // Required by backup format 7.0.
             put("accountCount", validated.accounts.size)
             put("templateCount", validated.templates.size)
             put("budgetCount", validated.budgets.size)

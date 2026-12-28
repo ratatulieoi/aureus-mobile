@@ -19,19 +19,25 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.core.view.WindowCompat
 import com.aureus.moneytracking.ui.AureusApp
 import com.aureus.moneytracking.ui.AureusViewModel
 import com.aureus.moneytracking.update.AndroidUpdater
 import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
 
+// Older task bundles may contain serialized destinations that no longer exist.
+private const val UI_STATE = "aureus.ui.v2"
+
 class MainActivity : ComponentActivity() {
     private val model by viewModels<AureusViewModel>()
     private var intro by mutableStateOf<CompletableDeferred<Unit>?>(null)
-    private var lightBars = true
+    private var lightStatus = true
+    private var lightNavigation = true
     private val clockChanges = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = model.refresh()
+        override fun onReceive(context: Context, intent: Intent) {
+            // Minute ticks only update the display. Never reconcile payments or alarms for them.
+            if (intent.action == Intent.ACTION_TIME_TICK) model.updateThemeClock() else model.refresh()
+        }
     }
 
     override fun attachBaseContext(newBase: Context) {
@@ -45,9 +51,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
-        super.onCreate(savedInstanceState)
+        val compatible = savedInstanceState?.takeIf { it.getBoolean(UI_STATE) }
+        super.onCreate(compatible)
         volumeControlStream = AudioManager.STREAM_MUSIC
-        if (savedInstanceState == null &&
+        if (compatible == null &&
             Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
         ) {
             intro = CompletableDeferred()
@@ -64,11 +71,17 @@ class MainActivity : ComponentActivity() {
         setContent { AureusApp(model, updater.state, intro, ::showApp) }
     }
 
-    private fun showApp(light: Boolean) {
-        if (intro == null && lightBars == light) return
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(UI_STATE, true)
+    }
+
+    private fun showApp(status: Boolean, navigation: Boolean) {
+        if (intro == null && lightStatus == status && lightNavigation == navigation) return
         intro?.cancel()
         intro = null
-        lightBars = light
+        lightStatus = status
+        lightNavigation = navigation
         updateSystemBarAppearance()
     }
 
@@ -79,16 +92,16 @@ class MainActivity : ComponentActivity() {
             enableEdgeToEdge(overNavy, overNavy)
             return
         }
-        enableEdgeToEdge()
-        WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = lightBars
-            isAppearanceLightNavigationBars = lightBars
-        }
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { !lightStatus },
+            navigationBarStyle = SystemBarStyle.auto(0xE6FFFFFF.toInt(), 0x801B1B1B.toInt()) { !lightNavigation },
+        )
     }
 
     override fun onStart() {
         super.onStart()
         val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_TIME_TICK)
             addAction(Intent.ACTION_DATE_CHANGED)
             addAction(Intent.ACTION_TIME_CHANGED)
             addAction(Intent.ACTION_TIMEZONE_CHANGED)
@@ -102,7 +115,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        showApp(lightBars)
+        showApp(lightStatus, lightNavigation)
         unregisterReceiver(clockChanges)
         super.onStop()
     }

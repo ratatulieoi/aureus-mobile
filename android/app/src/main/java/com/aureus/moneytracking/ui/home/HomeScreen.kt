@@ -89,8 +89,6 @@ internal fun homeData(
     )
 }
 
-internal val SkyInk = Color(0xFF132D40)
-internal val SkyBlue = Color(0xFF8FC9FC)
 internal val HomePaper: Color
     @Composable get() = MaterialTheme.colorScheme.surface
 
@@ -197,7 +195,7 @@ private fun HomeLink(icon: Int, title: String, value: String = "", subtitle: Str
     Row(Modifier.fillMaxWidth().motionClick(role = null, onClick = open).heightIn(min = 52.dp).padding(vertical = 6.dp),
         Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
         Icon(painterResource(icon), null, Modifier.size(20.dp),
-            tint = if (icon == R.drawable.awan_account_wallet) Color.Unspecified else SkyInk)
+            tint = if (icon == R.drawable.awan_account_wallet) Color.Unspecified else MaterialTheme.colorScheme.onSurface)
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.labelLarge)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

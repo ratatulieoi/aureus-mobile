@@ -104,7 +104,7 @@ internal fun DeliveryControl(state: ScreenState, actions: AppActions, daily: Boo
             if (it) enable() else save(false, state.ready.generation)
         }
         if (requestedFor != null) Note("Menunggu izin Android")
-        if (!daily) Note("Untuk semua langganan aktif.")
+        if (!daily) Note("Pukul 09.00 untuk semua langganan aktif.")
         val blocked = blocker
         if (blocked != null && (enabled || denied || blocked == Blocker.Unknown)) {
             InlineError(when {

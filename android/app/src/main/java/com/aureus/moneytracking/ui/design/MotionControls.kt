@@ -64,14 +64,27 @@ internal fun MotionTextButton(
 }
 
 @Composable
-internal fun MotionChoice(label: String, active: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun MotionChoice(
+    label: String, active: Boolean, modifier: Modifier = Modifier,
+    nightTint: Pair<Color, Color>? = null, onClick: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
+    val fill = when {
+        !isNight -> if (active) colors.onSurface else colors.surfaceContainerHigh
+        !active -> colors.surfaceContainer
+        else -> nightTint?.first ?: colors.primary
+    }
+    val ink = when {
+        !isNight -> if (active) colors.surface else colors.onSurface
+        !active -> colors.onSurfaceVariant
+        else -> nightTint?.second ?: colors.onPrimary
+    }
     val source = remember { MutableInteractionSource() }
     Box(modifier.pressMotion(source).clip(RoundedCornerShape(14.dp))
-        .background(selectionColor(if (active) colors.onSurface else colors.surfaceContainerHigh))
+        .background(selectionColor(fill))
         .semantics { selected = active }.clickable(source, LocalIndication.current, role = Role.Button,
             onClick = clickAction(!active, onClick))
         .heightIn(min = 44.dp).padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = selectionColor(if (active) colors.surface else colors.onSurface))
+        Text(label, style = MaterialTheme.typography.labelMedium, color = selectionColor(ink))
     }
 }

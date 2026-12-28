@@ -32,10 +32,11 @@ private val periodPresets = listOf(1, 7, 14, 30, 90, 180, 365).map { LedgerPerio
 @Composable
 internal fun HomePeriodControl(
     period: LedgerPeriod, today: LocalDate, hidden: Boolean, onHide: () -> Unit, onPeriod: (LedgerPeriod) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val tap = rememberTapSound()
     var open by rememberSaveable { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth(), Arrangement.Center, Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth(), Arrangement.Center, Alignment.CenterVertically) {
         Row(
             Modifier.weight(1f, fill = false).motionClick(onClickLabel = "Pilih periode ringkasan") { tap(); open = true }
                 .heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically,

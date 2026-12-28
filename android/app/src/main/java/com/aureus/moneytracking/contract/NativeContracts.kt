@@ -92,30 +92,12 @@ data class SubscriptionDraft(
     val icon: String? = null,
 )
 
-data class AppNotification(
-    val id: String,
-    val title: String,
-    val message: String,
-    val daysBefore: Int,
-    val time: String,
-    val subscriptionIds: List<String>,
-)
-
-data class NotificationDraft(
-    val title: String,
-    val message: String,
-    val daysBefore: Int,
-    val time: String,
-    val subscriptionIds: List<String> = emptyList(),
-)
-
 data class NotificationPreferences(val enabled: Boolean)
 
 data class LedgerSnapshot(
     val transactions: List<Transaction>,
     val subscriptions: List<Subscription>,
     val categories: CategoryCatalog,
-    val notifications: List<AppNotification>,
     val notificationPreferences: NotificationPreferences,
     val accounts: List<MoneyAccount> = listOf(MoneyAccount(DEFAULT_ACCOUNT_ID, "Tunai")),
     val templates: List<TransactionTemplate> = emptyList(),
@@ -142,7 +124,12 @@ sealed interface WriteResult {
     data class Rejected(val message: String) : WriteResult
 }
 
-data class BackupPreview(val version: String, val snapshot: LedgerSnapshot, val warnings: List<String>)
+data class BackupPreview(
+    val version: String,
+    val snapshot: LedgerSnapshot,
+    val warnings: List<String>,
+    val exportedAt: Instant? = null,
+)
 class BackupValidationException(message: String) : Exception(message)
 
 /**
@@ -186,9 +173,6 @@ interface LedgerRepository {
     suspend fun deleteSubscription(id: String, generation: String): WriteResult
     suspend fun setSubscriptionOrder(ids: List<String>, manual: Boolean, generation: String): WriteResult
     suspend fun reorderSubscriptions(activeId: String, overId: String, generation: String): WriteResult
-    suspend fun addNotification(draft: NotificationDraft, generation: String): WriteResult
-    suspend fun updateNotification(id: String, draft: NotificationDraft, generation: String): WriteResult
-    suspend fun deleteNotification(id: String, generation: String): WriteResult
     suspend fun setNotificationsEnabled(enabled: Boolean, generation: String): WriteResult
 }
 

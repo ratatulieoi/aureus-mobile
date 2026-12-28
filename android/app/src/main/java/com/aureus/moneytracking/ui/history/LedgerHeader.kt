@@ -8,12 +8,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aureus.moneytracking.ui.design.isNight
 import java.time.YearMonth
 
 @Composable
@@ -29,7 +29,8 @@ internal fun LedgerHeader(
                 fontSize = (width * .0742f).coerceIn(23.25f, 30.3f).sp,
                 lineHeight = (width * .0742f * 1.17f).coerceIn(27.2f, 35.45f).sp,
                 letterSpacing = (-1.6).sp))
-        Box(if (onAll != null) Modifier.background(Color(0xFFFDFDF9), RoundedCornerShape(16.dp)) else Modifier) {
+        val monthField = if (isNight) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface
+        Box(if (onAll != null) Modifier.background(monthField, RoundedCornerShape(16.dp)) else Modifier) {
             MonthControl(month, current, onMonth, onAll, compact = true)
         }
         actions()

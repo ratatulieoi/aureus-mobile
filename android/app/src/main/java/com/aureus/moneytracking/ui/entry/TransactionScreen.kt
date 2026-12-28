@@ -144,13 +144,25 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
                 if (next != null) form = form.copy(amount = next)
             }
         }
-        fun draft(): TransactionDraft? {
-            if (stale || voice.active || amountRejected || form.transfer && feeRejected) return null
-            return displayedForm().draft(snapshot, original, state.today, originalDay)
+        fun validate(): EntryCheck {
+            if (stale || voice.active || amountRejected || form.transfer && feeRejected) return EntryCheck.Incomplete
+            return displayedForm().validate(snapshot, original, state.today, originalDay)
+        }
+        val validation = validate()
+        var categoryAttempts by remember(form.type, form.category, validation == EntryCheck.NeedsCategory) {
+            mutableIntStateOf(0)
         }
         fun save(another: Boolean) {
             if (!enabled) return
-            val draft = draft() ?: return
+            val draft = when (val result = validate()) {
+                EntryCheck.Incomplete -> return
+                EntryCheck.NeedsCategory -> {
+                    if (descriptionFocused) focus.clearFocus()
+                    categoryAttempts++
+                    return
+                }
+                is EntryCheck.Ready -> result.draft
+            }
             val submitted = form
             manual()
             actions.write(if (original == null) "Transaksi disimpan" else "Perubahan disimpan", transactionSave = true, onCommitted = {
@@ -166,9 +178,11 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
             }
         }
         // A pending write disables the button without making a pinned draft look unpinned.
-        val currentDraft = draft()
-        val canSave = enabled && currentDraft != null
+        val currentDraft = (validation as? EntryCheck.Ready)?.draft
+        val canSubmit = enabled && validation != EntryCheck.Incomplete
         val pinned = currentDraft?.let { ready -> snapshot.templates.find { it.draft(ready.date) == ready } }
+        val colors = MaterialTheme.colorScheme
+        val night = isNight
         val compact = LocalDensity.current.fontScale > 1.3f || LocalConfiguration.current.screenWidthDp < 340
         val keypadRowMinimum = with(LocalDensity.current) {
             MaterialTheme.typography.titleLarge.lineHeight.toDp() + 8.dp
@@ -193,7 +207,10 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
                             val closeSource = remember { MutableInteractionSource() }
                             FilledIconButton(onClick = ::close, enabled = !state.busy,
                                 interactionSource = closeSource, modifier = Modifier.pressMotion(closeSource, !state.busy),
-                                colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface)) {
+                                colors = IconButtonDefaults.filledIconButtonColors(
+                                    containerColor = if (night) colors.surfaceContainerHighest else colors.surfaceVariant,
+                                    contentColor = colors.onSurface,
+                                )) {
                                 Icon(painterResource(R.drawable.glyph_close), "Batal")
                             }
                             Text(if (original == null) "Catat transaksi" else "Edit transaksi",
@@ -216,7 +233,7 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
                             onClear = { if (form.amount.isNotEmpty()) tap(); manual(); form = form.copy(amount = ""); amountRejected = false },
                             modifier = Modifier.focusRequester(amountFocus),
                         )
-                        EntryDetails(state, displayed, original, { name ->
+                        EntryDetails(state, displayed, original, categoryAttempts, { name ->
                             if (name != form.category) tap()
                             manual(); form = form.copy(category = name); focusAmount()
                         }, {
@@ -243,7 +260,7 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
                             colors = TextFieldDefaults.colors(
                                 focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
                                 disabledContainerColor = Color.Transparent, errorContainerColor = Color.Transparent,
-                                unfocusedIndicatorColor = MaterialTheme.colorScheme.outlineVariant,
+                                unfocusedIndicatorColor = colors.outlineVariant,
                             ),
                             trailingIcon = {
                                 Row {
@@ -252,7 +269,7 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
                                         listening = voice.listening,
                                         enabled = enabled && (voice.canStart || voice.listening),
                                     )
-                                    FavoriteButton(pinned != null, canSave) { onAdded ->
+                                    FavoriteButton(pinned != null, enabled && currentDraft != null) { onAdded ->
                                         if (pinned != null) actions.write("Favorit dilepas") { deleteTemplate(pinned.id, it) }
                                         else if (currentDraft != null) actions.write("Ditambahkan ke favorit", onCommitted = onAdded) {
                                             if (original != null && initial == form) pinTransaction(original.id, it) else pinDraft(currentDraft, it)
@@ -296,24 +313,26 @@ fun TransactionScreen(state: ScreenState, actions: AppActions, request: EntryReq
             }
             val saveButton: @Composable (Modifier) -> Unit = { modifier ->
                 val saveSource = remember { MutableInteractionSource() }
-                Button(onClick = { save(false) }, enabled = canSave, interactionSource = saveSource,
-                    modifier = modifier.heightIn(min = 50.dp).pressMotion(saveSource, canSave),
+                Button(onClick = { save(false) }, enabled = canSubmit, interactionSource = saveSource,
+                    modifier = modifier.heightIn(min = 50.dp).pressMotion(saveSource, canSubmit),
                     shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onSurface,
-                        contentColor = MaterialTheme.colorScheme.surface,
-                        disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        disabledContentColor = MaterialTheme.colorScheme.onSurface)) {
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (night) colors.primary else colors.onSurface,
+                        contentColor = if (night) colors.onPrimary else colors.surface,
+                        disabledContainerColor = colors.surfaceVariant,
+                        disabledContentColor = if (night) colors.onSurfaceVariant else colors.onSurface,
+                    )) {
                     Text(AnnotatedString(if (original == null) "Simpan" else "Simpan perubahan"),
                         Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
                 }
             }
             if (compact) Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (original == null) SaveAnother(canSave, Modifier.fillMaxWidth()) { save(true) }
+                if (original == null) SaveAnother(canSubmit, Modifier.fillMaxWidth()) { save(true) }
                 else MotionTextButton(onClick = { pick(Picker.Delete) }, enabled = enabled) { Text("Hapus transaksi", color = MaterialTheme.colorScheme.error) }
                 saveButton(Modifier.fillMaxWidth())
             } else Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (original == null) SaveAnother(canSave, Modifier.weight(1.15f)) { save(true) }
+                if (original == null) SaveAnother(canSubmit, Modifier.weight(1.15f)) { save(true) }
                 else MotionIconButton(onClick = { pick(Picker.Delete) }, enabled = enabled) {
                     Icon(painterResource(R.drawable.glyph_trash), "Hapus transaksi", tint = MaterialTheme.colorScheme.error)
                 }

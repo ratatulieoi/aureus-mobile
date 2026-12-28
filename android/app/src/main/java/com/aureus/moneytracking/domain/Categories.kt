@@ -7,7 +7,6 @@ fun emptyLedger(): LedgerSnapshot = LedgerSnapshot(
     transactions = emptyList(),
     subscriptions = emptyList(),
     categories = Categories.defaults(),
-    notifications = emptyList(),
     notificationPreferences = NotificationPreferences(false),
 )
 

@@ -29,15 +29,6 @@ import java.time.temporal.ChronoUnit
 internal fun Subscription.dueOn(day: LocalDate): Boolean = day == nextPaymentDate ||
     (!paused && !manual && day > nextPaymentDate && ChronoUnit.DAYS.between(nextPaymentDate, day) % cycleDays == 0L)
 
-internal fun Subscription.tone() = when (color.substringBefore(' ')) {
-    "bg-blue-200" -> Color(0xFFACD6FF)
-    "bg-green-200" -> Color(0xFF8DE3C6)
-    "bg-yellow-200" -> Color(0xFFF9DD78)
-    "bg-purple-200" -> Color(0xFFD6C4FF)
-    "bg-pink-200" -> Color(0xFFFFB6BB)
-    else -> Color(0xFFFFC582)
-}
-
 @Composable
 internal fun BillingCalendar(
     month: YearMonth,
@@ -55,10 +46,13 @@ internal fun BillingCalendar(
         }
     }
     val colors = MaterialTheme.colorScheme
+    val night = isNight
+    val binding = if (night) colors.outline else colors.onSurface
+    val selection = if (night) Mist.selectionBorder else colors.onSurface
     val shape = RoundedCornerShape(21.dp)
     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 8.dp)
         .semantics { contentDescription = "Kalender tagihan" }
-        .background(Color(0xFFEFD596), shape).padding(bottom = 4.dp)) {
+        .background(if (night) Mist.raised else Color(0xFFEFD596), shape).padding(bottom = 4.dp)) {
         val dayHeight = ((maxWidth + PageGutter * 2) * .091f).coerceIn(33.dp, 39.dp)
         Column(Modifier.fillMaxWidth().background(SubscriptionPaper, shape).padding(start = 10.dp, top = 8.dp, end = 10.dp, bottom = 9.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -102,10 +96,17 @@ internal fun BillingCalendar(
                             }, contentAlignment = Alignment.Center) {
                                 val dateShape = RoundedCornerShape(11.dp)
                                 val ring = if (due.isEmpty()) Modifier else Modifier.border(2.dp,
-                                    selectionColor(if (date == selectedDay) colors.onSurface else colors.onSurface.copy(alpha = 0f)), dateShape)
-                                val fill = active?.tone() ?: if (paused) Color(0xFFECEDEC) else Color.Transparent
+                                    selectionColor(if (date == selectedDay) selection else selection.copy(alpha = 0f)), dateShape)
+                                val tone = active?.tone()
+                                val fill = when {
+                                    tone != null -> tone.accent
+                                    paused -> if (night) colors.outlineVariant else Color(0xFFECEDEC)
+                                    else -> Color.Transparent
+                                }
+                                val inset = if (night && due.isNotEmpty()) 3.dp else 0.dp
                                 Box(Modifier.padding(1.dp).widthIn(max = 42.dp).fillMaxWidth()
-                                    .heightIn(min = dayHeight - 2.dp).background(fill, dateShape).then(ring),
+                                    .heightIn(min = dayHeight - 2.dp).then(ring)
+                                    .padding(inset).background(fill, RoundedCornerShape(11.dp - inset)),
                                     contentAlignment = Alignment.Center) {
                                     RollingText(day.toString(), style = MaterialTheme.typography.titleSmall.copy(
                                         fontFamily = SubscriptionHeadingFont, fontSize = 14.sp,
@@ -115,8 +116,10 @@ internal fun BillingCalendar(
                                             date == today -> TextDecoration.Underline
                                             else -> null
                                         }), color = when {
+                                            night && tone != null -> colors.onPrimary
+                                            night && paused -> colors.onSurface
                                             due.isNotEmpty() -> Color(0xFF243042)
-                                            date < today -> Color(0xFF73808B)
+                                            date < today -> if (night) colors.outline else Color(0xFF73808B)
                                             else -> colors.onSurface
                                         })
                                 }
@@ -130,11 +133,11 @@ internal fun BillingCalendar(
             }
         }
         Row(Modifier.offset(x = maxWidth * .16f, y = (-10).dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            repeat(2) { Spacer(Modifier.size(7.dp, 22.dp).background(colors.onSurface, CircleShape)) }
+            repeat(2) { Spacer(Modifier.size(7.dp, 22.dp).background(binding, CircleShape)) }
         }
         Row(Modifier.align(Alignment.TopEnd).offset(x = -(maxWidth * .21f), y = (-10).dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            repeat(2) { Spacer(Modifier.size(7.dp, 22.dp).background(colors.onSurface, CircleShape)) }
+            repeat(2) { Spacer(Modifier.size(7.dp, 22.dp).background(binding, CircleShape)) }
         }
     }
 }

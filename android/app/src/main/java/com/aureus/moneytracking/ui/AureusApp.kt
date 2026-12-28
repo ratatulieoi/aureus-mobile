@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
 import com.aureus.moneytracking.ui.settings.*
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -16,7 +17,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -31,10 +31,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.aureus.moneytracking.contract.LedgerState
+import com.aureus.moneytracking.contract.ThemeMode
 import com.aureus.moneytracking.storage.LocalStorage
 import com.aureus.moneytracking.ui.accounts.AccountsScreen
 import com.aureus.moneytracking.ui.accounts.BudgetsScreen
-import com.aureus.moneytracking.ui.design.AureusTheme
+import com.aureus.moneytracking.ui.design.SkyTheme
 import com.aureus.moneytracking.ui.design.InlineError
 import com.aureus.moneytracking.ui.design.PageGutter
 import com.aureus.moneytracking.ui.design.motionEnabled
@@ -51,7 +52,6 @@ import com.aureus.moneytracking.ui.history.HistoryView
 import com.aureus.moneytracking.ui.history.MonthReport
 import com.aureus.moneytracking.ui.settings.CategoriesScreen
 import com.aureus.moneytracking.ui.settings.SettingsScreen
-import com.aureus.moneytracking.ui.subscriptions.RemindersScreen
 import com.aureus.moneytracking.ui.subscriptions.SubscriptionsScreen
 import com.aureus.moneytracking.ui.updates.UpdateNotice
 import com.aureus.moneytracking.ui.updates.UpdatePrompt
@@ -65,7 +65,7 @@ internal fun AureusApp(
     model: AureusViewModel,
     updates: StateFlow<UpdateState>,
     splashExit: Deferred<Unit>?,
-    showApp: (lightBars: Boolean) -> Unit,
+    showApp: (lightStatus: Boolean, lightNavigation: Boolean) -> Unit,
 ) {
     val shell by model.state.collectAsStateWithLifecycle()
     val update by updates.collectAsStateWithLifecycle()
@@ -79,8 +79,21 @@ internal fun AureusApp(
     val ledger = shell.frame.ledger
     val route = shell.navigation
     val actions = remember(model, route?.generation, route?.screenKey) { model.actions(route) }
-    AureusTheme {
-        val light = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val context = LocalContext.current
+    val privacy = remember(context) { context.getSharedPreferences("display", android.content.Context.MODE_PRIVATE) }
+    var hidden by remember(privacy) { mutableStateOf(privacy.getBoolean("hideAmounts", false)) }
+    val night = shell.scheduledNight ?: when (shell.pendingTheme ?: (ledger as? LedgerState.Ready)?.snapshot?.theme) {
+        ThemeMode.DARK -> true
+        ThemeMode.LIGHT -> false
+        ThemeMode.SYSTEM, null -> isSystemInDarkTheme()
+    }
+    SkyTheme(
+        night = night,
+        homeGeneration = route?.takeIf { it.visibleTab == DockTab.HOME && it.current == null }?.generation,
+        hidden = hidden,
+        enabled = !shell.busy && shell.pendingTheme == null && shell.failure == null && splashExit == null,
+        onChange = { actions.setTheme(if (it) ThemeMode.DARK else ThemeMode.LIGHT) },
+    ) { lightStatus, lightNavigation ->
         val storage = if (splashExit != null) {
             LocalStorage.get(LocalContext.current).status.collectAsStateWithLifecycle().value
         } else null
@@ -88,9 +101,9 @@ internal fun AureusApp(
             shell.failure == null && shell.frame.warning == null && storage?.issue == null
         var screenReady by remember(splashExit, route?.generation) { mutableStateOf(false) }
         val onContent = { success: Boolean ->
-            if (success) screenReady = true else showApp(light)
+            if (success) screenReady = true else showApp(lightStatus, lightNavigation)
         }
-        if (!covered) SideEffect { showApp(light) }
+        if (!covered) SideEffect { showApp(lightStatus, lightNavigation) }
         val content = if (covered) Modifier.clearAndSetSemantics { hideFromAccessibility() } else Modifier
         Box(Modifier.fillMaxSize().onPreviewKeyEvent { event ->
             val key = event.nativeKeyEvent
@@ -116,10 +129,14 @@ internal fun AureusApp(
                         val state = ScreenState(
                             ledger, clock.now, clock.zone, nav.activeType, nav.period, nav.history(clock.month),
                             nav.reportMonth(clock.month), update, shell.busy, shell.frame.blocked, shell.pendingStreak ?: ledger.snapshot.showStreak,
+                            automaticTheme = shell.scheduledNight != null, savingTheme = shell.pendingTheme != null,
                         )
-                        LocalStorageGate(state, actions) {
+                        LocalStorageGate(state, actions, onStoragePage = nav.current?.page == Page.STORAGE) {
                             Box(Modifier.fillMaxSize()) {
-                                Screens(state, nav, actions, model::select, if (covered) onContent else null)
+                                Screens(state, nav, actions, model::select, if (covered) onContent else null, hidden) {
+                                    hidden = !hidden
+                                    privacy.edit().putBoolean("hideAmounts", hidden).apply()
+                                }
                                 if (!covered && !shell.busy && shell.failure == null && nav.current?.entry == null) {
                                     if (nav.current?.page != Page.UPDATES) UpdateNotice(update)
                                     UpdatePrompt(update)
@@ -130,8 +147,8 @@ internal fun AureusApp(
                 }
             }
             if (covered) {
-                val welcomeReady = ledger is LedgerState.Ready && storage?.welcome == true
-                LaunchIntro(checkNotNull(splashExit), welcomeReady || screenReady) { showApp(light) }
+                val welcomeReady = ledger is LedgerState.Ready && storage?.choosingLocation == true
+                LaunchIntro(checkNotNull(splashExit), welcomeReady || screenReady) { showApp(lightStatus, lightNavigation) }
             } else {
                 FeedbackHost(model.commits, model.state, shell)
             }
@@ -150,7 +167,7 @@ internal fun AureusApp(
 @Composable
 private fun Screens(
     state: ScreenState, nav: Navigation, actions: AppActions, select: (tab: DockTab, fromDock: Boolean) -> Unit,
-    onContent: ((success: Boolean) -> Unit)?,
+    onContent: ((success: Boolean) -> Unit)?, hidden: Boolean, onHide: () -> Unit,
 ) {
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -161,9 +178,6 @@ private fun Screens(
             focus.clearFocus(force = true)
         } else if (!state.busy) actions.back()
     }
-    val context = LocalContext.current
-    val privacy = remember(context) { context.getSharedPreferences("display", android.content.Context.MODE_PRIVATE) }
-    var hidden by remember(privacy) { mutableStateOf(privacy.getBoolean("hideAmounts", false)) }
     // Keep one result per tab in memory. Never put transactions in the saved-state Bundle.
     val book = state.snapshot
     val home = remember(book.transactions, book.categories, book.budgets, book.monthStartDay, state.today, state.zone, state.period) {
@@ -229,10 +243,9 @@ private fun Screens(
                 Page.STORAGE -> LocalStoragePanel(state, actions)
                 Page.FAVORITES -> FavoritesPage(state, actions)
                 Page.UPDATES -> UpdatesPage(state, actions)
-                Page.ABOUT -> About(state.update.installedVersion, actions::back)
+                Page.ABOUT -> About(actions::back)
                 Page.CATEGORIES -> CategoriesScreen(state, actions)
                 Page.UNCATEGORIZED -> UncategorizedScreen(state, actions)
-                Page.REMINDERS -> RemindersScreen(state, actions)
                 Page.ACCOUNTS -> AccountsScreen(state, actions, hidden)
                 Page.BUDGETS -> BudgetsScreen(state, actions, hidden)
                 null -> TransactionScreen(state, actions, checkNotNull(entry))
@@ -275,10 +288,7 @@ private fun Screens(
             }) {
                 holder.SaveableStateProvider(nav.screenKey) {
                     when (tab) {
-                        DockTab.HOME -> HomeScreen(state, actions, clearance, hidden, home) {
-                            hidden = !hidden
-                            privacy.edit().putBoolean("hideAmounts", hidden).apply()
-                        }
+                        DockTab.HOME -> HomeScreen(state, actions, clearance, hidden, home, onHide)
                         DockTab.HISTORY -> HistoryScreen(state, actions, clearance, history)
                         DockTab.SUBSCRIPTIONS -> SubscriptionsScreen(state, actions, clearance)
                         DockTab.REPORTS -> ReportsScreen(state, actions, clearance, report)

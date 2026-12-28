@@ -12,7 +12,6 @@ internal const val MAX_AMOUNT = 999_999_999_999_999L
 internal val INDONESIAN: Locale = Locale.forLanguageTag("id-ID")
 internal val JS_SPACE = Regex("[\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]+")
 private val validId = Regex("[A-Za-z0-9._~:+-]+")
-private val timePattern = Regex("(?:[01][0-9]|2[0-3]):[0-5][0-9]")
 
 internal fun String.jsTrim(): String = trim { it == '\uFEFF' || it.isWhitespace() && it !in '\u001C'..'\u001F' }
 internal fun String.folded(): String = lowercase(INDONESIAN)
@@ -67,7 +66,6 @@ internal fun LedgerSnapshot.frozen(): LedgerSnapshot = copy(
     transactions = immutable(transactions),
     subscriptions = immutable(subscriptions),
     categories = CategoryCatalog(immutable(categories.income), immutable(categories.expense)),
-    notifications = immutable(notifications.map { it.copy(subscriptionIds = immutable(it.subscriptionIds)) }),
     accounts = immutable(accounts),
     templates = immutable(templates),
     budgets = immutable(budgets),
@@ -75,11 +73,11 @@ internal fun LedgerSnapshot.frozen(): LedgerSnapshot = copy(
     categoryIcons = Collections.unmodifiableMap(LinkedHashMap(categoryIcons)),
 )
 
-private fun checkText(value: String, path: String, max: Int) {
+internal fun checkText(value: String, path: String, max: Int) {
     if (requiredText(value, path, max) != value) invalid(path, "hapus spasi di awal dan akhir teks")
 }
 
-private fun checkId(value: String, path: String, max: Int = 128) {
+internal fun checkId(value: String, path: String, max: Int = 128) {
     if (identifier(value, path, max) != value) invalid(path, "ID tidak valid")
 }
 
@@ -172,7 +170,7 @@ fun validateLedger(snapshot: LedgerSnapshot) {
     }
 
     // The renewal ID adds 19 characters to a subscription ID.
-    val subscriptions = validateRecords(snapshot.subscriptions, "subscriptions", 109, { it.id }) { sub, path ->
+    validateRecords(snapshot.subscriptions, "subscriptions", 109, { it.id }) { sub, path ->
         checkText(sub.name, "$path.name", 100)
         sub.icon?.let { checkId(it, "$path.icon") }
         checkAccounts(sub.accountId, null, path)
@@ -181,16 +179,6 @@ fun validateLedger(snapshot: LedgerSnapshot) {
         if (sub.startDate.year !in 1..9999) invalid("$path.startDate", "tanggal mulai tidak valid")
         if (sub.nextPaymentDate.year !in 1..9999 || sub.nextPaymentDate < sub.startDate) {
             invalid("$path.nextPaymentDate", "tanggal jatuh tempo tidak valid")
-        }
-    }
-    validateRecords(snapshot.notifications, "notifications", idOf = { it.id }) { rule, path ->
-        checkText(rule.title, "$path.title", 100)
-        checkText(rule.message, "$path.message", 500)
-        if (rule.daysBefore !in 0..36_600) invalid("$path.daysBefore", "jumlah hari tidak valid")
-        if (!timePattern.matches(rule.time)) invalid("$path.time", "waktu tidak valid")
-        val assigned = mutableSetOf<String>()
-        rule.subscriptionIds.forEachIndexed { index, id ->
-            if (id !in subscriptions || !assigned.add(id)) invalid("$path.subscriptionIds[$index]", "langganan tidak ditemukan atau duplikat")
         }
     }
 }

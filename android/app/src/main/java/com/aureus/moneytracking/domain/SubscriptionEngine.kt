@@ -92,8 +92,7 @@ internal object SubscriptionEngine {
     fun delete(snapshot: LedgerSnapshot, id: String): LedgerSnapshot {
         val index = snapshot.subscriptionIndex(id)
         val subscriptions = snapshot.subscriptions.toMutableList().apply { removeAt(index) }
-        val notifications = snapshot.notifications.map { it.copy(subscriptionIds = it.subscriptionIds - id) }
-        return snapshot.copy(subscriptions = subscriptions, notifications = notifications).checked()
+        return snapshot.copy(subscriptions = subscriptions).checked()
     }
 
     fun reorder(snapshot: LedgerSnapshot, activeId: String, overId: String): LedgerSnapshot {
@@ -106,40 +105,6 @@ internal object SubscriptionEngine {
 
     private fun LedgerSnapshot.subscriptionIndex(id: String): Int = subscriptions.indexOfFirst { it.id == id }.also {
         if (it < 0) invalid("id", "Langganan tidak ditemukan")
-    }
-
-    fun addNotification(snapshot: LedgerSnapshot, id: String, draft: NotificationDraft): LedgerSnapshot {
-        val rule = snapshot.notification(id, draft, original = null)
-        return snapshot.copy(notifications = snapshot.notifications + rule).checked()
-    }
-
-    fun updateNotification(snapshot: LedgerSnapshot, id: String, draft: NotificationDraft): LedgerSnapshot {
-        val index = snapshot.notificationIndex(id)
-        val notifications = snapshot.notifications.toMutableList()
-        notifications[index] = snapshot.notification(id, draft, notifications[index])
-        return snapshot.copy(notifications = notifications).checked()
-    }
-
-    fun deleteNotification(snapshot: LedgerSnapshot, id: String): LedgerSnapshot {
-        val index = snapshot.notificationIndex(id)
-        val notifications = snapshot.notifications.toMutableList().apply { removeAt(index) }
-        return snapshot.copy(notifications = notifications).checked()
-    }
-
-    private fun LedgerSnapshot.notificationIndex(id: String): Int = notifications.indexOfFirst { it.id == id }.also {
-        if (it < 0) invalid("id", "Notifikasi tidak ditemukan")
-    }
-
-    private fun LedgerSnapshot.notification(id: String, draft: NotificationDraft, original: AppNotification?): AppNotification {
-        val rule = AppNotification(id, draft.title.jsTrim(), draft.message.jsTrim(), draft.daysBefore, draft.time, draft.subscriptionIds)
-        fun sameContent(other: AppNotification) = other.title == rule.title && other.message == rule.message &&
-            other.daysBefore == rule.daysBefore && other.time == rule.time
-
-        // Assignment-only edits must still work for identical rules retained from a backup.
-        if ((original == null || !sameContent(original)) && notifications.any(::sameContent)) {
-            invalid("notifications", "Notifikasi ini sudah ada")
-        }
-        return rule
     }
 
     private fun LedgerSnapshot.checked(): LedgerSnapshot = frozen().also { validateLedger(it) }
